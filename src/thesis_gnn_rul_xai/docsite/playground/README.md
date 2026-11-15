@@ -1199,14 +1199,14 @@ the file could say which. That last number is the reading **after** the noise
 filter and the rescaling, not the raw one: it is what the model was given, and
 it is the only version of it the stored windows hold. An explanation stored
 before the readings were kept is coloured by the window's place in the sequence
-instead, and its legend says so. (Corrected 2026-10-03: this called the first
+instead, and the chart's colour bar says so. (Corrected 2026-10-03: this called the first
 column the true remaining life. It is the label the network is scored against,
 taken from the dataset's targets, and where it is capped it is below the true
 remaining life of any window with more than 125 cycles left. Found by searching for the wording that
 a review had corrected elsewhere.)
 
-An explanation names the paper's figure when a chart follows one, as in "As
-the paper's Fig. 9, left." A method added by this project states that origin
+An explanation names the paper's figure when a chart follows one, as in "SHAP
+summary plot, as the paper's Fig. 9, left." A method added by this project states that origin
 once in its introduction instead of repeating "Not in the paper" on every
 chart. The distinction remains visible without making each caption carry the
 same warning (working rule 5).
@@ -1261,10 +1261,117 @@ remaining life. For held-back engine 5 of seed 42 of the default configuration
 the capped label is below the life truly left in 114 of its 240 windows. Found
 by a review of the wording around the capped label.)
 
-**All values** draws each sensor's row 38 pixels tall on a screen 700 pixels
-wide or more (28 below that; it was 20 everywhere until 2026-11-14), so the
-windows that share a value stand in a column of dots instead of on top of one
-another.
+**SHAP summary** ("Occlusion summary" for an occlusion explanation; the tab
+was named "All values" until 2026-11-14) is the chart the SHAP library calls a
+summary plot, laid out the way that library draws it, because that is the form
+a reader who has met SHAP values before will recognise. The author asked for
+it after finding the earlier chart's axis, "value, in cycles of remaining
+life", impossible to read. What it shows, part by part:
+
+- **A row** is one sensor. The rows are ordered by the average size of the
+  sensor's values, largest at the top.
+- **A dot** is that sensor in one window, or at one test engine when the
+  explanation is of the test engines.
+- **A ring** is drawn round the dots of the cycle chosen with the control
+  above the tabs (the engine, for the test engines): one ringed dot in every
+  row. Moving the control moves the rings, and the chosen cycle is named
+  beside a ring at the chart's top right, or under a chart narrower than 700
+  pixels.
+- **Its place along the bottom** is the sensor's value there: how many cycles
+  that sensor's reading added to the predicted remaining life, right of the
+  zero line, or took from it, left of the line. Both sides are labelled at the
+  zero line itself, and the axis reads "SHAP value (cycles added to or taken
+  from the predicted remaining life)".
+- **Its colour** is what the sensor was reading there, from the lowest reading
+  that sensor has in the chart (blue) through violet to its highest (red). The
+  reading is the one the model was given, after the noise filter and the
+  rescaling. A bar at the right names the scale, high at its top; a chart
+  narrower than 700 pixels puts the same scale under itself, where it costs
+  the dots no width.
+
+The chart has no axis for time, which is the thing most easily misread about
+it, because the control above the tabs chooses one cycle. Every saved cycle of
+the engine has its own fourteen values, one per sensor, and the chart draws
+all of them at once: for the engine of the worked example below, 240 cycles
+times 14 sensors, which is 3,360 dots. Within a row a dot is placed by its
+value alone, so two cycles far apart in time can stand at the same place. In
+that engine `T24` added 1.99 cycles to the prediction at cycle 41 and 1.99
+again at cycle 166, 125 cycles later, and the two dots sit side by side. What
+the chart answers is how a sensor's values are spread and how they go with its
+reading. When each value happened is what **Over time** shows, with the same
+numbers drawn along the cycles; the fourteen values of one cycle alone are
+what the Engine tab shows.
+
+The rings tie the two views together. They were added on 2026-11-14, after
+the author asked how this chart was temporal and whether each cycle should not
+have its own. With cycle 150 of the same engine chosen, the fourteen ringed
+dots stand at
+
+```
+Nc   -5.17   T24  +14.68   T50  +4.02   W31  -6.13   T30  +6.51
+htBleed +7.13   Ps30  +2.33   P30  -3.64   phi  -3.58   W32  -2.77
+BPR  +1.56   NRf   +1.55   Nf   +2.17   P15  -0.27
+
+sum of the fourteen = +18.40          91.80 + 18.40 = 110.20
+```
+
+and 110.20 cycles is what the network predicts at cycle 150. (The fourteen
+figures as rounded here add up to 18.39; the 18.40 is the sum before
+rounding.) The 91.80 is explained in the worked example below.
+
+Do not confuse the two numbers a dot carries. Its place is a number about the
+**prediction**, in cycles. Its colour is a number about the **engine**: the
+sensor's own reading. The chart exists to set one against the other. A row
+whose red dots lie left of zero says that a high reading of that sensor went
+with a lower predicted life in this network. It does not say that the sensor
+causes the wear.
+
+A worked example, from the stored explanation
+`shap_engine_unit5_seed42_a7c23d2_20261019T125113Z` of the run
+`fd001_physics_row_cap_5seed_varsplit_noearlystop_exponential_cfgba82e3_f4f40ad_20261002T170506Z`
+(held-back engine 5, seed 42, 240 windows; `reports/` is not committed). For
+the average training window that network predicts 91.80 cycles. For the
+engine's last window, which ends at cycle 269, it predicts 3.83. The fourteen
+values of that window account for the whole difference:
+
+```
+Nc   -24.15   T50   -19.17   T24  -18.46   htBleed  -13.08   T30  -11.31
+BPR   -8.34   Ps30   -7.75   Nf    -3.06   NRf       -2.56   P15   -0.53
+W32   +1.60   phi    +2.59   P30   +6.67   W31       +9.59
+
+sum of the fourteen = -87.97          91.80 - 87.97 = 3.83
+```
+
+So the dot for `Nc` in that window stands at -24.15 on the bottom axis: of the
+87.97 cycles between the two predictions, the method assigns 24.15 to `Nc`'s
+reading. That reading is 4.29 after rescaling, the highest `Nc` has in this
+engine's 240 windows, where it runs from -0.14 to 4.29, so the dot is drawn
+red. `W31` stands at +9.59 in the same window with a reading of -2.16, a blue
+dot right of zero. That the values add up to the difference is the property
+the method is checked by (Equation 14 of the paper; see
+`explain/README.md`).
+
+(Correction, 2026-11-14: the paragraph above ended by saying that a line under
+the chart gives the 91.80 of the explanation on show. That line was added and
+removed on the same day, the removal at the author's request, so the page no
+longer prints that number. It is stored with the explanation, as
+`baseline_prediction` in its `summary.json`.)
+
+Each sensor's row is 38 pixels tall on a screen 700 pixels wide or more (28
+below that; it was 20 everywhere until 2026-11-14), so the windows that share
+a value stand in a column of dots instead of on top of one another. A column
+stops two pixels short of the row's edge, so two crowded rows stay two rows.
+
+Two things the earlier chart had were dropped that day. The red frame round
+the four largest sensors and the blue one round the other ten, which the
+paper's Fig. 9 draws (finding F-15 quotes its caption), are gone from this
+chart, because the SHAP library's plot has none and the **Sensor ranking**
+tab shows that grouping. And the colour scale went from two colours to three,
+because the old one was too faint on the dark page: at the dots' old opacity
+of 0.8 its weakest step stood 3.01 to 1 against the light page and 2.10 to 1
+against the dark one, where a drawn mark needs 3 to 1. The new scale stands
+3.44 and 3.36 at an opacity of 0.9, and a test recomputes that pair from the
+colours in the two files.
 
 **Over time** holds the same numbers twice. First one chart per sensor: the
 engine's cycles along the bottom, the sensor's value up the side, both with

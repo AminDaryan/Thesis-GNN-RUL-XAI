@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -2039,8 +2040,18 @@ def test_an_explanation_opens_on_its_charts_with_one_control_for_each_thing():
     # and no tab that repeats the engine panel's graph.
     view = script.split("function drawExplanation", 1)[1].split("function engineFigure", 1)[0]
     for gone in ("Equation 14 says", "Table 12 cannot hold", "not evidence that the sensor causes",
-                 "share of the prediction's difference", "caveatList(", 'label: "Sensor graph"'):
+                 "share of the prediction's difference", "caveatList(", 'label: "Sensor graph"',
+                 "add up to its prediction minus", "Sensors are ordered by the average size", "pg-swarm-note"):
         assert gone not in view, gone
+    assert "pg-swarm-note" not in css
+
+    # The summary plot is the one chart that pools every cycle. Its caption says so, and the cycle chosen above
+    # the charts is ringed in it: when it is drawn, and again whenever the slider moves or the tab is opened.
+    assert ", so the chart has no time axis" in view and "The ringed dots are the " in view
+    assert "beeswarm(rows, symbols, W, undefined, valueName, e.index, swarmWords(sum))" in view
+    chosen = script.split("function wireExplanationSelection", 1)[1].split("function drawExplanation", 1)[0]
+    assert 'if (e.chart === "values") { markSwarm(box, data.summary, data.values, e.index); }' in chosen
+    assert ".pg-legend i.pg-key-ring {" in css
     assert "function sensorGraph(" not in script
     assert view.count("Occlusion is a comparison added by this project; the paper does not use it.") == 1
 
@@ -2076,7 +2087,7 @@ vm.createContext(context);
 const source = fs.readFileSync('src/thesis_gnn_rul_xai/docsite/assets/playground.js', 'utf8');
 vm.runInContext(source.replace('window.thesisPlayground = start;', `
   window.test = {sensorHistory, historyScale, historyColumns, ribbons, ribbonCamera, ribbonSize, beeswarm, signedValue,
-    RIBBON_VIEW, setup: function (helpers, state) { T = helpers; S = state; }};`), context);
+    mixColour, RIBBON_VIEW, setup: function (helpers, state) { T = helpers; S = state; }};`), context);
 const P = context.window.test;
 const escapeHtml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
   .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -2123,11 +2134,64 @@ const size = P.ribbonSize(width), cam = P.ribbonCamera(view, size.W, size.H);
 const rise = (u, v) => cam.at(u, v, 0)[1] - cam.at(u, v, 0.4)[1];
 assert.ok(Math.abs(rise(-1, -1) - rise(1, 1)) < 1e-9 && rise(0, 0) > 0);
 
-// Every value as one dot: a row is 38 units tall on a wide screen, and each name says what it stands for.
-const swarm = P.beeswarm(rows, sensors, 1200);
-assert.ok(swarm.includes('viewBox="0 0 1200 ' + (10 + 38 * n + 36) + '"'));
+// The summary plot. Every value is one dot: a row is 38 units tall on a wide screen, and each name says what it stands for.
+const swarm = P.beeswarm(rows, sensors, 1200, undefined, 'SHAP value');
+assert.ok(swarm.includes('viewBox="0 0 1200 ' + (26 + 38 * n + 44) + '"'));
 assert.equal(count(swarm, '<circle'), rows.length * n);
 for (const s of sensors) assert.ok(swarm.includes('data-sensor-tip="' + s + '">' + s + '</text>'), s);
+// The axis says what a value is and in what unit, and each side of zero says what it means.
+assert.ok(swarm.includes('>SHAP value (cycles added to or taken from the predicted remaining life)</text>'));
+assert.ok(swarm.includes('\u2190 lowers the predicted remaining life</text>'));
+assert.ok(swarm.includes('raises the predicted remaining life \u2192</text>'));
+// The zero line is a solid one, where a value neither raised nor lowered the prediction.
+const lo = Math.min(0, ...rows.flatMap(r => sensors.map(s => r[s]))), hi = Math.max(0, ...rows.flatMap(r => sensors.map(s => r[s])));
+const pad = (hi - lo) * 0.04, x0 = 76 + (0 - (lo - pad)) / (hi + pad - (lo - pad)) * (1200 - 76 - 96);
+assert.ok(swarm.includes('<line x1="' + x0.toFixed(1) + '" x2="' + x0.toFixed(1) + '" y1="22" y2="' + (26 + 38 * n) + '" stroke="var(--fig-axis)" stroke-width="1.2"/>'));
+// A dot stands at its own value: the largest value of all is the right-most dot.
+const far = 76 + (hi - (lo - pad)) / (hi + pad - (lo - pad)) * (1200 - 76 - 96);
+assert.ok(swarm.includes(' cx="' + far.toFixed(1) + '" cy="'));
+// The chart pools every window, so it has no time axis. What ties it to the cycle chosen above the charts is a ring
+// round that cycle's dot in every row, with the cycle named at the top right. Asked for no cycle, it rings nothing.
+assert.ok(!swarm.includes('pg-swarm-now') && !swarm.includes('data-swarm-now'));
+const chosen = Math.min(3, rows.length - 1), words = r => 'cycle ' + r.end_cycle;
+const ringed = P.beeswarm(rows, sensors, 1200, undefined, 'SHAP value', chosen, words);
+assert.equal(count(ringed, '<circle'), rows.length * n + n + 1);
+assert.equal(count(ringed, 'fill="none" stroke="var(--fig-ink)" stroke-width="1.6"/>'), n + 1);
+assert.ok(ringed.includes('<tspan data-swarm-now>cycle ' + rows[chosen].end_cycle + '</tspan>, chosen above</text>'));
+// Every ring has the centre of a dot of the chosen cycle, one in each sensor's row, and is drawn after all the dots.
+const centres = text => [...text.matchAll(/ cx="([^"]+)" cy="([^"]+)"/g)].map(m => m[1] + ',' + m[2]);
+const held = ringed.indexOf('<g class="pg-swarm-now"');
+assert.ok(held > ringed.lastIndexOf('<circle data-i='));
+const own = centres(ringed.split('<circle').filter(c => c.startsWith(' data-i="' + chosen + '" ')).join(''));
+assert.equal(own.length, n);
+assert.deepEqual(centres(ringed.slice(held, ringed.indexOf('</g>', held))), own);
+// The name of the ringed cycle takes room from the words at the zero line, never the other way round.
+assert.ok(ringed.includes('\u2190 lowers the predicted remaining life</text>'));
+// The colour is named by a bar at the side, high at its top, as the SHAP library draws it; no frame groups the rows.
+// Which the colour is depends on what the stored explanation kept: each sensor's reading, since 2026-09-16.
+const kept = rows[0]['reading_' + sensors[0]] !== undefined;
+const scaleWords = kept ? ['Sensor reading', 'Low', 'High'] : ['Place in the sequence', 'First', 'Last'];
+assert.ok(swarm.includes('fill="url(#pg-swarm-scale)"') && swarm.includes('>' + scaleWords[0] + '</text>'));
+assert.ok(swarm.indexOf('>' + scaleWords[2] + '</text>') < swarm.indexOf('>' + scaleWords[1] + '</text>'));
+assert.ok(!swarm.includes('four largest') && !swarm.includes('pg-legend'));
+assert.equal(count(swarm, '<rect'), 1);
+// Low is blue, the middle violet and high red.
+assert.deepEqual([0, 0.5, 1].map(P.mixColour).join(' '), 'rgb(36,128,226) rgb(146,90,210) rgb(228,48,88)');
+// A narrow chart keeps its width for the dots: the scale goes under it, and the axis title is the short one.
+const narrow = P.beeswarm(rows, sensors, 340, undefined, 'SHAP value');
+assert.ok(narrow.includes('viewBox="0 0 340 ' + (26 + 28 * n + 44) + '"'));
+assert.ok(narrow.includes('<span>' + scaleWords[0] + '</span><span>' + scaleWords[1] + '<i class="pg-key-scale"') && !narrow.includes('<rect'));
+assert.ok(narrow.includes('>SHAP value (cycles of predicted remaining life)</text>'));
+// There the ringed cycle is named under the chart too, beside the scale, and the words at the zero line keep their room.
+const small = P.beeswarm(rows, sensors, 340, undefined, 'SHAP value', chosen, words);
+assert.ok(small.includes('<span><i class="pg-key-ring"></i><span data-swarm-now>cycle ' + rows[chosen].end_cycle + '</span>, chosen above</span></div>'));
+assert.equal(count(small, 'fill="none" stroke="var(--fig-ink)"'), n);
+for (const hint of ['\u2190 lowers</text>', 'raises \u2192</text>']) assert.equal(small.includes(hint), narrow.includes(hint), hint);
+// An explanation stored before the readings were kept is coloured by the window's place, and the bar says so.
+const bare = rows.map(r => Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith('reading_'))));
+const placed = P.beeswarm(bare, sensors, 1200, undefined, 'SHAP value');
+assert.ok(placed.includes('>Place in the sequence</text>') && placed.indexOf('>Last</text>') < placed.indexOf('>First</text>'));
+assert.ok(!placed.includes('Sensor reading'));
 assert.ok(E.locations.T24.name.startsWith('Temperature'));
 """
     done = subprocess.run([node, "-e", script], input=json.dumps(data), text=True, encoding="utf-8",
@@ -2507,3 +2571,83 @@ assert.equal(P.resultRows().length, 4);
     done = subprocess.run([node, "-e", script], input=json.dumps(playground.options()), text=True, encoding="utf-8",
                           capture_output=True, cwd=ROOT, timeout=120)
     assert done.returncode == 0, done.stderr
+
+
+def test_the_summary_plot_s_worked_example_is_what_the_stored_explanation_holds():
+    """Every number the folder README quotes for the summary plot, recomputed from the explanation it names."""
+    run = "fd001_physics_row_cap_5seed_varsplit_noearlystop_exponential_cfgba82e3_f4f40ad_20261002T170506Z"
+    name = "shap_engine_unit5_seed42_a7c23d2_20261019T125113Z"
+    if not (ROOT / "reports" / run / "explanations" / name / "summary.json").is_file():
+        pytest.skip("The stored explanation the README's worked example names is needed; reports/ is not committed.")
+    readme = (ROOT / "src" / "thesis_gnn_rul_xai" / "docsite" / "playground" / "README.md").read_text(encoding="utf-8")
+    assert run in readme and name in readme
+    data = playground.explanation_detail(ROOT, run, name)
+    rows, sensors = data["values"], list(data["summary"]["mean_abs"])
+    at = {row["end_cycle"]: row for row in rows}
+
+    # The chart draws every value of every saved cycle: 240 cycles, 14 sensors, 3,360 dots.
+    assert (len(rows), len(sensors), len(rows) * len(sensors)) == (240, 14, 3360)
+    assert "240 cycles\ntimes 14 sensors, which is 3,360 dots" in readme
+
+    # A window's values add up to its prediction minus the one for the average training window.
+    start = data["summary"]["baseline_prediction"]
+    assert f"{start:.2f}" == "91.80"
+    quoted = {
+        269: "Nc -24.15 T50 -19.17 T24 -18.46 htBleed -13.08 T30 -11.31 BPR -8.34 Ps30 -7.75 Nf -3.06 NRf -2.56 "
+             "P15 -0.53 W32 +1.60 phi +2.59 P30 +6.67 W31 +9.59",
+        150: "Nc -5.17 T24 +14.68 T50 +4.02 W31 -6.13 T30 +6.51 htBleed +7.13 Ps30 +2.33 P30 -3.64 phi -3.58 "
+             "W32 -2.77 BPR +1.56 NRf +1.55 Nf +2.17 P15 -0.27",
+    }
+    for cycle, (total, predicted) in {269: ("-87.97", "3.83"), 150: ("+18.40", "110.20")}.items():
+        row, words = at[cycle], quoted[cycle].split()
+        assert dict(zip(words[::2], words[1::2], strict=True)) == {s: f"{row[s]:+.2f}" for s in sensors}
+        for sensor, value in zip(words[::2], words[1::2], strict=True):
+            assert re.search(rf"\b{sensor} +{re.escape(value)}\b", readme), (cycle, sensor)
+        assert f"{sum(row[s] for s in sensors):+.2f}" == total and f"{row['predicted']:.2f}" == predicted
+        assert f"sum of the fourteen = {total}" in readme
+        assert abs(start + sum(row[s] for s in sensors) - row["predicted"]) < 0.005
+    assert f"{sum(float(v) for v in quoted[150].split()[1::2]):.2f}" == "18.39"
+
+    # The colour of a dot is the sensor's own reading: Nc at the last cycle reads the highest it does in this engine.
+    readings = [row["reading_Nc"] for row in rows]
+    assert (f"{min(readings):.2f}", f"{max(readings):.2f}", f"{at[269]['reading_Nc']:.2f}") == ("-0.14", "4.29", "4.29")
+    assert f"{at[269]['reading_W31']:.2f}" == "-2.16"
+
+    # A dot's place is its value and not its time: two cycles 125 apart hold the same value of T24.
+    assert (f"{at[41]['T24']:.2f}", f"{at[166]['T24']:.2f}") == ("1.99", "1.99")
+    assert "added 1.99 cycles to the prediction at cycle 41 and 1.99\nagain at cycle 166, 125 cycles later" in readme
+
+
+def test_the_summary_plot_s_colour_scale_is_readable_on_both_pages():
+    """Every step of the blue-to-red scale stands at least 3 to 1 against a figure's background, light and dark."""
+    import re
+
+    assets = ROOT / "src" / "thesis_gnn_rul_xai" / "docsite" / "assets"
+    css = (assets / "app.css").read_text(encoding="utf-8")
+    script = (assets / "playground.js").read_text(encoding="utf-8")
+    found = re.search(r"var SWARM_SCALE = (\[\[.*?\]\]), SWARM_OPACITY = ([0-9.]+);", script)
+    assert found, "The summary plot's colour scale is no longer where this test reads it."
+    stops, opacity = json.loads(found.group(1)), float(found.group(2))
+    pages = [tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5)) for colour in re.findall(r"--page:\s*(#[0-9a-fA-F]{6})", css)]
+    assert len(stops) == 3 and len(pages) == 2
+
+    def luminance(colour) -> float:
+        linear = [c / 255 / 12.92 if c / 255 <= 0.04045 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in colour]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    def at(share: float) -> list[float]:
+        place = share * (len(stops) - 1)
+        first = min(len(stops) - 2, int(place))
+        return [a + (b - a) * (place - first) for a, b in zip(stops[first], stops[first + 1], strict=True)]
+
+    lowest = []
+    for page in pages:
+        ratios = []
+        for step in range(51):
+            # A dot is drawn partly see-through, so its colour on the screen is mixed with the page.
+            seen = [c * opacity + ground * (1 - opacity) for c, ground in zip(at(step / 50), page, strict=True)]
+            lighter, darker = sorted((luminance(seen), luminance(page)), reverse=True)
+            ratios.append((lighter + 0.05) / (darker + 0.05))
+        lowest.append(round(min(ratios), 2))
+    # Light page, then dark. The two-colour scale used until 2026-11-14 gave 3.01 and 2.10 at its opacity of 0.8.
+    assert lowest == [3.44, 3.36] and min(lowest) >= 3

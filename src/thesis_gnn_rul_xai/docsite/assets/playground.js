@@ -672,14 +672,18 @@
     watch.observe(panel);
   }
 
-  // The blue-to-red scale the paper's Fig. 9 colours its dots with: a low
-  // reading blue, a high one red. Fixed colours, because the mix is computed
-  // here rather than by the stylesheet.
-  var SWARM_LOW = [47, 127, 209], SWARM_HIGH = [179, 38, 30];
+  // The scale a summary plot colours its dots with, as the SHAP library's
+  // own plot does: a low reading blue, a middling one violet, a high one
+  // red. Fixed colours, because the mix is computed here rather than by the
+  // stylesheet. At the dots' opacity every step of it stands at least 3 to 1
+  // against the page in both themes; the two-colour scale used until
+  // 2026-11-14 fell to 2.1 to 1 on the dark page.
+  var SWARM_SCALE = [[36, 128, 226], [146, 90, 210], [228, 48, 88]], SWARM_OPACITY = 0.9;
 
   function mixColour(share) {
-    var t = Math.max(0, Math.min(1, share));
-    return "rgb(" + SWARM_LOW.map(function (low, i) { return Math.round(low + (SWARM_HIGH[i] - low) * t); }).join(",") + ")";
+    var t = Math.max(0, Math.min(1, share)) * (SWARM_SCALE.length - 1);
+    var i = Math.min(SWARM_SCALE.length - 2, Math.floor(t)), f = t - i;
+    return "rgb(" + SWARM_SCALE[i].map(function (low, k) { return Math.round(low + (SWARM_SCALE[i + 1][k] - low) * f); }).join(",") + ")";
   }
 
   // What a sensor's name stands for is shown beside the pointer wherever the
@@ -690,45 +694,81 @@
     return known ? ' data-sensor-tip="' + esc(s) + '"' + (note ? ' data-tip-note="' + esc(note) + '"' : "") : "";
   }
 
-  // Every value of every sensor as one dot, the way the paper's Fig. 9 (left)
-  // draws it: the sensors ranked by the average size of their values, a red
-  // frame round the four largest and a blue one round the rest, and each dot
-  // coloured by the sensor's own reading at that window. An explanation
+  // The summary plot of an explanation, laid out as the SHAP library draws
+  // it: one row per sensor, ranked by the average size of its values, and
+  // one dot per window. A dot's place along the bottom is its value, right
+  // of the zero line when the sensor raised the prediction and left of it
+  // when it lowered it; its colour is the sensor's own reading at that
+  // window, low to high, named by the bar on the right. An explanation
   // stored before the readings were kept colours by the window's place in
-  // the sequence instead, and the legend says which. unit is left out for
-  // values in cycles and "" for shares of the score before the sigmoid.
-  function beeswarm(rows, ranked, width, unit) {
+  // the sequence instead, and the bar says so. unit is left out for values
+  // in cycles and "" for shares of the score before the sigmoid; name is
+  // what the axis calls a value, "SHAP value" or "Occlusion value".
+  //
+  // The chart pools every window, so it has no axis for time: a sensor's row
+  // shows how its values are spread, not when each happened. To tie it back
+  // to the cycle chosen above the charts, the dots of the window at index
+  // current are ringed, and words(row) names that window beside a ring at
+  // the chart's top right, "cycle 150" or "engine 12".
+  function beeswarm(rows, ranked, width, unit, name, current, words) {
     var inCycles = unit === undefined;
     var hasReadings = rows.length > 0 && rows[0]["reading_" + ranked[0]] !== undefined;
     // A row is tall enough for the dots that share a value to stand in a
-    // column beside one another, so a crowd of windows reads as a crowd.
+    // column beside one another, so a crowd of windows reads as a crowd. A
+    // wide chart keeps room on its right for the colour bar; a narrow one
+    // puts the same scale under the chart, where it costs no width.
     var W = width || 640, wide = W >= 700;
-    var rowH = wide ? 38 : 28, left = 64, right = 18, top = 10, bottom = 36, dot = wide ? 2.8 : 2.4, step = wide ? 6 : 5.2;
-    var H = top + rowH * ranked.length + bottom;
+    var rowH = wide ? 38 : 28, left = wide ? 76 : 64, right = wide ? 96 : 14, top = 26, bottom = 44;
+    var dot = wide ? 2.8 : 2.4, step = wide ? 6 : 5.2;
+    var H = top + rowH * ranked.length + bottom, base = H - bottom, plotW = W - left - right;
     var xs = [];
     rows.forEach(function (r) { ranked.forEach(function (s) { xs.push(r[s]); }); });
     var lo = Math.min(0, Math.min.apply(null, xs)), hi = Math.max(0, Math.max.apply(null, xs));
     var pad = (hi - lo) * 0.04 || 1;
     lo -= pad; hi += pad;
-    var X = function (v) { return left + (v - lo) / (hi - lo) * (W - left - right); };
-    var frame = function (from, to, colour) {
-      return '<rect x="' + (left - 6) + '" y="' + (top + from * rowH + 1) + '" width="' + (W - left - right + 12) +
-        '" height="' + ((to - from) * rowH - 2) + '" rx="4" fill="none" stroke="' + colour + '" stroke-width="1.4"/>';
-    };
-    var out = '<svg class="pg-plot" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Every value of every sensor">';
-    out += frame(0, Math.min(4, ranked.length), "var(--fig-burn)");
-    if (ranked.length > 4) { out += frame(4, ranked.length, "var(--fig-accent)"); }
-    out += '<line x1="' + X(0).toFixed(1) + '" x2="' + X(0).toFixed(1) + '" y1="' + top + '" y2="' + (H - bottom) + '" stroke="var(--fig-axis)" stroke-dasharray="3 3"/>';
-    niceTicks(lo, hi, 7).forEach(function (t) {
-      out += '<text x="' + X(t).toFixed(1) + '" y="' + (H - bottom + 15) + '" text-anchor="middle" class="pg-tick">' + tickLabel(t) + "</text>";
-    });
-    out += '<text x="' + ((left + W - right) / 2) + '" y="' + (H - 4) + '" text-anchor="middle" class="pg-axis">' +
-      (inCycles ? "value, in cycles of remaining life" : "share of the score before the sigmoid") + "</text>";
+    var X = function (v) { return left + (v - lo) / (hi - lo) * plotW; };
+    var x0 = X(0);
+    var what = inCycles ? "the predicted remaining life" : "the score";
+    var title = !inCycles ? "share of the score before the sigmoid"
+      : (name || "Value") + (plotW >= 420 ? " (cycles added to or taken from the predicted remaining life)" : " (cycles of predicted remaining life)");
+    var scaleName = hasReadings ? "Sensor reading" : "Place in the sequence";
+    var scaleEnds = hasReadings ? ["Low", "High"] : ["First", "Last"];
+    var out = '<svg class="pg-plot pg-swarm" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' +
+      esc((name || "Value") + " summary plot: every value of every sensor") + '">';
+    // Which side of zero means what, written at the zero line itself. Each
+    // side is spelt out where it has the room and shortened where it has not.
+    var room = function (text) { return text.length * 6.2 + 12; };
+    // The name of the ringed window: a wide chart keeps its top right corner
+    // for it, at the width the longest name needs, so that it never moves as
+    // the cycle changes; a narrow one names it under the chart instead.
+    var marked = words && rows[current] ? words(rows[current]) : "", after = ", chosen above";
+    var keyW = marked && wide ? Math.max.apply(null, rows.map(function (r) { return words(r).length; })) * 6.2 + after.length * 5.6 + 18 : 0;
+    var free = left + plotW - keyW;
+    var lower = ["← lowers " + what, "← lowers"].filter(function (w) { return Math.min(x0, free) - left >= room(w); })[0];
+    var raise = ["raises " + what + " →", "raises →"].filter(function (w) { return free - x0 >= room(w); })[0];
+    if (lower) { out += '<text x="' + (Math.min(x0, free) - 8).toFixed(1) + '" y="' + (top - 10) + '" text-anchor="end" class="pg-tick">' + esc(lower) + "</text>"; }
+    if (raise) { out += '<text x="' + (x0 + 8).toFixed(1) + '" y="' + (top - 10) + '" text-anchor="start" class="pg-tick">' + esc(raise) + "</text>"; }
+    if (keyW) {
+      out += swarmRing(free + 8, top - 13.5, 4) + '<text x="' + (free + 17).toFixed(1) + '" y="' + (top - 10) +
+        '" class="pg-tick"><tspan data-swarm-now>' + esc(marked) + "</tspan>" + after + "</text>";
+    }
+    var now = "";
     ranked.forEach(function (s, j) {
       var cy = top + j * rowH + rowH / 2;
-      out += '<text x="' + (left - 10) + '" y="' + (cy + 4) + '" text-anchor="end" class="pg-tick pg-sensor-name"' + sensorTip(s) + ">" + esc(s) + "</text>";
+      out += '<line x1="' + left + '" x2="' + (left + plotW) + '" y1="' + cy + '" y2="' + cy + '" stroke="var(--fig-edge)" stroke-dasharray="1 5"/>';
+    });
+    out += '<line x1="' + x0.toFixed(1) + '" x2="' + x0.toFixed(1) + '" y1="' + (top - 4) + '" y2="' + base + '" stroke="var(--fig-axis)" stroke-width="1.2"/>';
+    out += '<line x1="' + left + '" x2="' + (left + plotW) + '" y1="' + base + '" y2="' + base + '" stroke="var(--fig-axis)"/>';
+    niceTicks(lo, hi, wide ? 7 : 4).forEach(function (t) {
+      out += '<line x1="' + X(t).toFixed(1) + '" x2="' + X(t).toFixed(1) + '" y1="' + base + '" y2="' + (base + 4) + '" stroke="var(--fig-axis)"/>' +
+        '<text x="' + X(t).toFixed(1) + '" y="' + (base + 17) + '" text-anchor="middle" class="pg-tick">' + tickLabel(t) + "</text>";
+    });
+    out += '<text x="' + (left + plotW / 2) + '" y="' + (H - 6) + '" text-anchor="middle" class="pg-axis">' + esc(title) + "</text>";
+    ranked.forEach(function (s, j) {
+      var cy = top + j * rowH + rowH / 2;
+      out += '<text x="' + (left - 12) + '" y="' + (cy + 4) + '" text-anchor="end" class="pg-axis pg-sensor-name"' + sensorTip(s) + ">" + esc(s) + "</text>";
       var pts = rows.map(function (r, i) {
-        return { x: r[s], shade: hasReadings ? r["reading_" + s] : i, label: "cycle " + r.end_cycle + (r.unit !== undefined ? ", engine " + r.unit : "") };
+        return { i: i, x: r[s], shade: hasReadings ? r["reading_" + s] : i, label: "cycle " + r.end_cycle + (r.unit !== undefined ? ", engine " + r.unit : "") };
       }).filter(function (p) { return p.x !== null && isFinite(p.x); }).sort(function (a, b) { return a.x - b.x; });
       var shades = pts.map(function (p) { return p.shade; });
       var sLo = Math.min.apply(null, shades), sHi = Math.max.apply(null, shades);
@@ -737,19 +777,60 @@
         var key = Math.round(X(p.x) / step);
         var n = bins[key] = (bins[key] || 0) + 1;
         var offset = n === 1 ? 0 : (n % 2 === 0 ? 1 : -1) * Math.floor(n / 2) * step * 0.85;
-        offset = Math.max(-rowH / 2 + dot, Math.min(rowH / 2 - dot, offset));
-        out += '<circle cx="' + X(p.x).toFixed(1) + '" cy="' + (cy + offset).toFixed(1) + '" r="' + dot + '" fill="' +
-          mixColour(sHi > sLo ? (p.shade - sLo) / (sHi - sLo) : 0.5) + '" fill-opacity="0.8"><title>' +
+        // A column of dots stops short of the row's edge, so two crowded rows stay two rows.
+        offset = Math.max(-rowH / 2 + dot + 2, Math.min(rowH / 2 - dot - 2, offset));
+        if (marked && p.i === current) { now += swarmRing(X(p.x).toFixed(1), (cy + offset).toFixed(1), dot + 2.4); }
+        out += '<circle data-i="' + p.i + '" cx="' + X(p.x).toFixed(1) + '" cy="' + (cy + offset).toFixed(1) + '" r="' + dot + '" fill="' +
+          mixColour(sHi > sLo ? (p.shade - sLo) / (sHi - sLo) : 0.5) + '" fill-opacity="' + SWARM_OPACITY + '"><title>' +
           esc(s + " · " + p.label + ": " + (p.x >= 0 ? "+" : "") + p.x.toFixed(2) + (inCycles ? " cycles" : "") +
             (hasReadings ? " · reading, smoothed and rescaled: " + Number(p.shade).toFixed(2) : "")) + "</title></circle>";
       });
     });
+    // The rings are drawn last, over every dot, and in a group of their own
+    // so that moving to another cycle replaces them without a redraw.
+    if (marked) { out += '<g class="pg-swarm-now" data-ring="' + (dot + 2.4) + '">' + now + "</g>"; }
+    var stops = [0, 0.5, 1].map(function (t) { return mixColour(t); });
+    if (wide) {
+      // The colour bar: the top of the scale at its top, as the dots' own
+      // legend, with its name written up its side.
+      var bx = W - right + 28, by = top + 8, bh = base - top - 16;
+      out += '<defs><linearGradient id="pg-swarm-scale" x1="0" y1="1" x2="0" y2="0">' + stops.map(function (c, i) {
+        return '<stop offset="' + i * 0.5 + '" stop-color="' + c + '"/>';
+      }).join("") + "</linearGradient></defs>" +
+        '<rect x="' + bx + '" y="' + by + '" width="10" height="' + bh + '" rx="5" fill="url(#pg-swarm-scale)" fill-opacity="' + SWARM_OPACITY + '"/>' +
+        '<text x="' + (bx + 16) + '" y="' + (by + 9) + '" class="pg-tick">' + scaleEnds[1] + "</text>" +
+        '<text x="' + (bx + 16) + '" y="' + (by + bh) + '" class="pg-tick">' + scaleEnds[0] + "</text>" +
+        '<text transform="translate(' + (bx + 30) + " " + (by + bh / 2) + ') rotate(-90)" text-anchor="middle" class="pg-axis">' + scaleName + "</text>";
+    }
     out += "</svg>";
-    var scale = '<span><i style="background:linear-gradient(to right,' + mixColour(0) + "," + mixColour(1) + ')"></i>' +
-      (hasReadings ? "the sensor's reading as the model was given it, low to high"
-        : "the window's place in the sequence, first to last") + "</span>";
-    return out + '<div class="pg-legend"><span><i style="background:transparent;border:1.5px solid var(--fig-burn)"></i>the four largest</span>' +
-      '<span><i style="background:transparent;border:1.5px solid var(--fig-accent)"></i>the other ten</span>' + scale + "</div>";
+    return out + (wide ? "" : '<div class="pg-legend pg-swarm-scale"><span>' + scaleName + "</span><span>" + scaleEnds[0] +
+      '<i class="pg-key-scale" style="background:linear-gradient(to right,' + stops.join(",") + ')"></i>' + scaleEnds[1] + "</span>" +
+      (marked ? '<span><i class="pg-key-ring"></i><span data-swarm-now>' + esc(marked) + "</span>" + after + "</span>" : "") + "</div>");
+  }
+
+  // A ring round one dot of the summary plot: the page's ink, so it shows on
+  // a blue dot and a red one alike.
+  function swarmRing(x, y, r) {
+    return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="none" stroke="var(--fig-ink)" stroke-width="1.6"/>';
+  }
+
+  // What the summary plot calls one stored window: its cycle, or its engine
+  // where each window is another test engine.
+  function swarmWords(summary) {
+    return function (row) { return summary.scope === "engine" ? "cycle " + row.end_cycle : "engine " + row.unit; };
+  }
+
+  // Rings the dots of another window in a summary plot already on the page.
+  function markSwarm(scope, summary, rows, index) {
+    var svg = scope.querySelector(".pg-swarm"), held = svg && svg.querySelector(".pg-swarm-now");
+    if (!held || !rows[index]) { return; }
+    var rings = "";
+    Array.prototype.forEach.call(svg.querySelectorAll('circle[data-i="' + index + '"]'), function (c) {
+      rings += swarmRing(c.getAttribute("cx"), c.getAttribute("cy"), held.getAttribute("data-ring"));
+    });
+    held.innerHTML = rings;
+    var label = scope.querySelector("[data-swarm-now]");
+    if (label) { label.textContent = swarmWords(summary)(rows[index]); }
   }
 
   // The sensors in rank order, the way the paper's Fig. 9 (middle) draws
@@ -4177,6 +4258,7 @@
       if (e.chart === "engine" && e.engineController) { e.engineController.update(e.index); }
       var panel = box.querySelector("#pg-chart-panel-" + e.chart);
       if (e.chart === "life" && panel) { panel.innerHTML = lifeFigure(data.values, row, W); }
+      if (e.chart === "values") { markSwarm(box, data.summary, data.values, e.index); }
       var total = box.querySelector("[data-walk-sum]"), along = box.querySelector("[data-walk-parts]");
       if (e.chart === "parts" && total) { total.innerHTML = scoreSum(data, e.index); }
       if (e.chart === "parts" && along) { along.innerHTML = walkParts(data, e.index, W); }
@@ -4233,8 +4315,17 @@
       // The paper's figures, in the order its Section 4.4 introduces them, each
       // drawn from this explanation. Every caption opens by saying which of the
       // paper's figures it follows, or that the paper has none like it.
-      var swarm = '<figure class="pg-figure pg-figure--wide"><figcaption><strong>As the paper\'s Fig. 9, left.</strong> Every value of every sensor, one dot per ' +
-        (forEngine ? "window" : "engine") + ", the sensors ranked by the average size of their values.</figcaption>" + beeswarm(rows, symbols, W) + "</figure>";
+      // The summary plot pools every stored window, and its caption says so
+      // first: the control above it chooses one cycle, which suggests a chart
+      // of that cycle, and this is the one chart here that is not.
+      var valueName = exact ? "SHAP value" : "Occlusion value", one = forEngine ? "cycle" : "engine";
+      var swarm = '<figure class="pg-figure pg-figure--wide"><figcaption><strong>' + (exact ? "SHAP" : "Occlusion") +
+        " summary plot, as the paper\'s Fig. 9, left.</strong> Every one of the " + rows.length + (forEngine ? " saved cycles" : " test engines") +
+        " puts one dot in each sensor\'s row" + (forEngine ? ", so the chart has no time axis" : "") + ". A dot\'s place is how many cycles " +
+        (exact ? "that sensor added to or took from the predicted remaining life" : "the predicted remaining life moved when that sensor alone was replaced by its training average") +
+        "; its colour is how low or high the sensor read. The ringed dots are the " + one + " chosen above; <strong>" +
+        (forEngine ? "Over time" : "All engines") + "</strong> shows the values " + (forEngine ? "in order" : "engine by engine") + ".</figcaption>" +
+        beeswarm(rows, symbols, W, undefined, valueName, e.index, swarmWords(sum)) + "</figure>";
       var strip = '<figure class="pg-figure pg-figure--wide"><figcaption><strong>As the paper\'s Fig. 9, the two boxes above its graph.</strong> ' +
         "Deeper for larger, lighter for smaller.</figcaption>" + rankedStrip(mean, symbols, Math.min(W, 640)) + "</figure>";
 
@@ -4244,7 +4335,6 @@
         // The two angles the 3D chart is seen from belong to the
         // explanation on screen: another explanation opens at the first view.
         if (e.ribbonViewName !== e.shown) { e.ribbonView = { az: RIBBON_VIEW.az, el: RIBBON_VIEW.el }; e.ribbonViewName = e.shown; }
-        var valueName = exact ? "SHAP value" : "Occlusion value";
         var history = '<figure class="pg-figure pg-figure--wide"><figcaption><strong>One chart per sensor.</strong> ' +
           "How each sensor's value changed over the engine's life: the cycle along the bottom, the value up the side, " +
           "in cycles of remaining life. Point at any chart to read every sensor at that cycle.</figcaption>" +
@@ -4261,7 +4351,7 @@
         body = head + explanationCharts([
           { key: "engine", label: "Engine", html: engineFigure() },
           { key: "life", label: "Remaining life", html: lifeFigure(rows, current, W) },
-          { key: "values", label: "All values", html: swarm },
+          { key: "values", label: exact ? "SHAP summary" : "Occlusion summary", html: swarm },
           { key: "ranking", label: "Sensor ranking", html: strip },
           { key: "history", label: "Over time", html: history },
           { key: "paper", label: "Paper comparison", html: exact ? paperComparison(rows, sensorOrder, sum) : "" }
@@ -4274,7 +4364,7 @@
           heatmap(rows, sensorOrder) + "</figure>";
         body = head + explanationCharts([
           { key: "engine", label: "Engine", html: engineFigure() },
-          { key: "values", label: "All values", html: swarm },
+          { key: "values", label: exact ? "SHAP summary" : "Occlusion summary", html: swarm },
           { key: "ranking", label: "Sensor ranking", html: strip },
           { key: "engines", label: "All engines", html: heat }
         ]) + "</section>";
