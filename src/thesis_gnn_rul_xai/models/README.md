@@ -24,7 +24,7 @@ pip install -e ".[model]"
 | `layers.py` | `GraphConvolution`, one graph convolution layer. |
 | `estgnn.py` | `ESTGNN`, the whole network: a temporal stage, three graph convolutions, a flatten, two dense layers. Built with `spatial="none"` it has no graph convolutions at all ([A network without graph layers](#a-network-without-graph-layers)). |
 | `temporal/` | The temporal stages, each a different way of turning one sensor's 30-cycle window into what the graph layers read. That folder has its own README. |
-| `config.py` | `ModelConfig`, the eight settings that decide the network's shape, kept in one record a run can save; and `build_model`, which builds the network such a record describes. Explained under [Writing down which network a run used](#writing-down-which-network-a-run-used). |
+| `config.py` | `ModelConfig`, the ten settings that decide the network's shape, kept in one record a run can save; and `build_model`, which builds the network such a record describes. Explained under [Writing down which network a run used](#writing-down-which-network-a-run-used). |
 | `__init__.py` | Re-exports the names above, so `from thesis_gnn_rul_xai.models import ModelConfig` works. |
 
 ## What the network is
@@ -80,7 +80,10 @@ gives the two as one row, Table 4's Input row with the stage folded into it:
   for the paper's recurrent stage; `"GRU"` for a gated recurrent unit, a
   recurrent network with three parts where the LSTM has four and no separate
   memory, which this project offers in the LSTM's place and the paper's network
-  does not have (assumption A-36); and an empty string for a fixed rule such as
+  does not have (assumption A-36); `"TCN"` for a temporal convolutional
+  network, one per sensor, which reads each sensor's window through short lists
+  of multipliers slid along the cycles and which the paper's network does not
+  have either (assumption A-43); and an empty string for a fixed rule such as
   keeping the last cycle.
 
 `from` says where the row's count comes from. A fixed rule leaves the count at
@@ -287,6 +290,11 @@ With **`last_cycle` and `spatial="none"`**, two parts of the paper's network are
 gone, the recurrent stage and the graph layers. Table 11 has no row that
 removes both, so no published number applies.
 
+With **`gru`** or **`tcn`** the temporal stage is one the paper does not have
+(assumptions A-36 and A-43), so no published row applies either. The paper's
+rows "GRU [55]" and "TCN [53]" in Tables 7 to 10 are other published networks,
+not ESTGNN with that stage in front of its graph layers.
+
 ## A network without graph layers
 
 ### Why it exists
@@ -400,7 +408,7 @@ sensor ever receives a neighbour's numbers. That graph is not built here
 ### The problem
 
 A stored result is worth quoting only if someone can say which network
-produced it. The shape of the network is decided by eight settings, and they
+produced it. The shape of the network is decided by ten settings, and they
 arrive from different places: the training script's command line, the
 documentation site's playground, and, when an explanation is computed later,
 the folder of a run that finished days ago. If each of those places built the
@@ -408,45 +416,55 @@ network its own way, two of them could read the same settings and build two
 different networks, and nothing would say so.
 
 `config.py` answers that with two things. `ModelConfig` is one record holding
-all eight settings. `build_model` is the one function that turns such a record
+all ten settings. `build_model` is the one function that turns such a record
 into a network. The training script, the playground and the reader of stored
 runs in `training/stored.py` all go through both.
 
-### The eight settings
+### The ten settings
 
 | Setting | Default | Where the default comes from |
 |---|---|---|
 | `temporal` | `"last_cycle"` | Our choice: keep the most recent reading of each window (assumption A-07), so the paper's LSTM stage is off (assumption A-11). |
-| `temporal_hidden` | `32` | Our choice, since the paper never gives the LSTM's size (assumption A-26). Read only by `lstm` and `gru`, the two stages that read a window one cycle at a time and carry a running summary of size `temporal_hidden` from cycle to cycle. |
+| `temporal_hidden` | `32` | Our choice, since the paper never gives the LSTM's size (assumption A-26). Read by `lstm` and `gru`, the two stages that read a window one cycle at a time and carry a running summary of size `temporal_hidden` from cycle to cycle, and by `tcn` as the number of channels: how many numbers per cycle each of its convolutions along the cycles hands on, which are not the graph convolutions described above (assumption A-43). The one default therefore builds a TCN stage of 206,113 learned numbers beside an LSTM stage of 62,753; the TCN matched in size with the default LSTM has width 16. |
 | `temporal_out_features` | `1` | How many numbers each sensor hands the graph layers. Table 4 prints the input to the first graph layer as `[batch size,14,1]`. |
 | `shared_across_sensors` | `False` | Section 2.2 of the paper gives each sensor "a dedicated LSTM network", so one network shared by all fourteen is not the paper. |
 | `gcn_hidden` | `(32, 64, 32)` | Table 4: GCN-1, GCN-2 and GCN-3 output 32, 64 and 32 numbers per sensor. |
 | `fc_hidden` | `128` | Table 4: FC-1 outputs 128. |
 | `gcn_bias` | `False` | Our choice: Table 4 lists only a weight matrix for each graph layer (assumption A-12). |
 | `spatial` | `"gcn"` | What sits between the temporal stage and the dense layers. `"gcn"` is Table 4's three graph layers; `"none"` removes them and puts nothing in their place, which is how this project reads the paper's "ESTGNN w/o GCN" (assumption A-42). Explained under [A network without graph layers](#a-network-without-graph-layers). |
+| `temporal_kernel` | `2` | `tcn` only: how many cycles each of its convolutions along the cycles reads (assumption A-43). |
+| `temporal_levels` | `4` | `tcn` only: how many blocks it stacks, spaced 1, 2, 4, … cycles apart; with kernel 2 and four blocks the last output can be influenced by 31 positions, the window's 30 cycles and one zero put before the first (assumption A-43). |
 
 A record checks its values the moment it is made, so a bad setting stops the
 program before any training starts rather than after an hour of it:
 
 ```text
 ModelConfig(temporal="transformer")
-  -> ValueError: temporal must be one of ['last_cycle', 'mean_window', 'window_summary', 'raw_window', 'lstm', 'gru'], got 'transformer'.
+  -> ValueError: temporal must be one of ['last_cycle', 'mean_window', 'window_summary', 'raw_window', 'lstm', 'gru', 'tcn'], got 'transformer'.
 ModelConfig(fc_hidden=0)
   -> ValueError: fc_hidden must be at least 1, got 0.
 ModelConfig(spatial="gat")
   -> ValueError: spatial must be one of ['gcn', 'none'], got 'gat'.
 ModelConfig(spatial="none", gcn_hidden=(16,))
   -> ValueError: gcn_hidden and gcn_bias describe the graph layers, and with spatial='none' there are none; leave both at their defaults.
+ModelConfig(temporal="lstm", temporal_kernel=3)
+  -> ValueError: temporal_kernel and temporal_levels describe the TCN stage; with temporal='lstm' leave both at their defaults.
 ```
 
-The last refusal exists because the network's fingerprint, described below, is
-made from every setting. A width for graph layers that are not built would
-change the fingerprint and the folder name without changing the network, and
-one network would be filed under two names.
+The graph-layer refusal exists because the network's fingerprint, described
+below, is made from every setting. A width for graph layers that are not built
+would change the fingerprint and the folder name without changing the network,
+and one network would be filed under two names. The TCN refusal exists for the
+opposite reason: `to_dict()` leaves `temporal_kernel` and `temporal_levels` out
+of every record but a `tcn` one, so without it `--temporal lstm
+--temporal-kernel 3` would train an ordinary LSTM under the ordinary name and
+fingerprint, the kernel silently ignored, and the `model_config.yaml` written
+beside it would not hold the setting that was asked for.
 
 `recurrent` is a yes-or-no answer read off the record: `True` for `lstm` and
-`gru`, the two stages that have a hidden size at all, and `False` otherwise.
-`has_graph_layers` is another: `False` only when `spatial` is `"none"`.
+`gru`, the two stages that carry a memory from cycle to cycle, and `False`
+otherwise. `has_graph_layers` is another: `False` only when `spatial` is
+`"none"`.
 
 ### Saving the record beside a run, and reading it back
 
@@ -472,8 +490,10 @@ the fingerprint below are made from, leaves `spatial` out while it is `"gcn"`,
 so the record of a default network is the same, character for character, as
 it was before the setting existed, and every stored run's name and fingerprint
 still describe it. A network without graph layers gets one more line,
-`spatial: none`. A file without the line loads as `"gcn"`, which is what every
-run stored before 2026-11-13 trained.
+`spatial: none`; a file without that line loads as `"gcn"`, which is what every
+run stored before 2026-11-13 trained. In the same way `temporal_kernel` and
+`temporal_levels` appear only in the record of a `tcn` network, so no record or
+fingerprint made before they existed on 2026-11-14 changed.
 
 `load_model_config(path)` reads such a file back into a `ModelConfig`, and
 refuses a key it does not know. Python would refuse one anyway, with
@@ -481,8 +501,13 @@ refuses a key it does not know. Python would refuse one anyway, with
 exists so the message names the file and lists every key that is allowed:
 
 ```text
-Unknown model setting(s) in .../bad.yaml: ['hidden']. Valid keys are: ['fc_hidden', 'gcn_bias', 'gcn_hidden', 'shared_across_sensors', 'temporal', 'temporal_hidden', 'temporal_out_features'].
+Unknown model setting(s) in .../bad.yaml: ['hidden']. Valid keys are: ['fc_hidden', 'gcn_bias', 'gcn_hidden', 'shared_across_sensors', 'spatial', 'temporal', 'temporal_hidden', 'temporal_kernel', 'temporal_levels', 'temporal_out_features'].
 ```
+
+**Correction, 2026-11-14.** Until this date the message above was printed here
+without `'spatial'`, which the real message has listed since that setting was
+added on 2026-11-13. Found while adding the TCN's two settings, by running the
+check rather than copying the old line.
 
 A run from before `model_config.yaml` existed recorded only its temporal stage
 and hidden size in `summary.json`, and `training/stored.py` rebuilds the record
@@ -491,7 +516,7 @@ from those two, with every other setting at its default.
 ### The six-character name of a network
 
 A run folder's name has to change whenever the network does, or two different
-networks would be filed under one name. Writing all eight settings into a
+networks would be filed under one name. Writing all ten settings into a
 folder name would make it unreadable, so the record is reduced to a short
 **fingerprint**: a few characters computed from the settings, which come out
 the same every time for the same settings and completely different when any

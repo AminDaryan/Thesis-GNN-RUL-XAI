@@ -731,7 +731,7 @@ def _row(key: str, subset: str) -> dict[str, Any]:
 
 
 # The one vocabulary the page uses for temporal stages and explanation methods.
-_STAGE_NAMES = {"lstm": "LSTM", "gru": "GRU", "last_cycle": "w/o LSTM",
+_STAGE_NAMES = {"lstm": "LSTM", "gru": "GRU", "tcn": "TCN", "last_cycle": "w/o LSTM",
                 "mean_window": "window average", "window_summary": "window summary",
                 "raw_window": "whole window"}
 _METHOD_NAMES = {"shap": "Exact Shapley values", "occlusion": "Occlusion",

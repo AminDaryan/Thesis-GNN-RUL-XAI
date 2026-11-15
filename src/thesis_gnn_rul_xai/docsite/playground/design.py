@@ -39,9 +39,17 @@ def caveats(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
     if settings.get("temporal") == "last_cycle":
         add("info", "D-6", "Only each window's last cycle reaches the graph layers, which "
             "the paper's w/o LSTM model may not have done.")
-    if settings.get("shared_across_sensors") and settings.get("temporal") in ("lstm", "gru"):
-        add("info", "Section 2.2", "One shared network is not the paper's stage, which "
-            "gives each sensor its own.")
+    if settings.get("temporal") == "tcn":
+        add("info", "A-43", "The paper's own network has no temporal convolutional network (TCN): this "
+            "stage, put where its LSTM goes, is a project choice, and so are its width, filter length and "
+            "number of blocks, and the conversion from its output to graph input. Table 4 specifies one "
+            "graph-input number per sensor but not how it is obtained. The TCN row of the paper's Tables 7 "
+            "to 10 is another published network.")
+    if settings.get("shared_across_sensors") and settings.get("temporal") in ("lstm", "gru", "tcn"):
+        # Only for the LSTM is the unshared stage the paper's own.
+        add("info", "Section 2.2", "One shared network is not the paper's stage, which gives each sensor "
+            "its own." if settings.get("temporal") == "lstm" else "Sharing one network across sensors "
+            "departs further from the paper, which gives each sensor its own LSTM.")
     layers = (settings.get("spatial") or "gcn") != "none"
     if not layers:
         add("info", "A-42", "Without graph layers, each sensor's numbers from the temporal stage are laid end to "

@@ -13,9 +13,11 @@ from .temporal import (
     LSTMStage,
     MeanWindow,
     RawWindow,
+    TCNStage,
     TemporalStage,
     WindowSummary,
     build_temporal_stage,
+    tcn_receptive_field,
 )
 
 __all__ = [
@@ -27,9 +29,11 @@ __all__ = [
     "MeanWindow",
     "ModelConfig",
     "RawWindow",
+    "TCNStage",
     "TemporalStage",
     "WindowSummary",
     "build_model",
     "build_temporal_stage",
     "load_model_config",
+    "tcn_receptive_field",
 ]

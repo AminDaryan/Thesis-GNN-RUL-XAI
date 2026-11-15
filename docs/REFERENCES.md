@@ -237,6 +237,23 @@ for Computational Linguistics. https://doi.org/10.3115/v1/D14-1179
 > Copy: [cho_2014_rnn_encoder_decoder.pdf](references/cho_2014_rnn_encoder_decoder.pdf),
 > the ACL Anthology proceedings paper, free.
 
+**Bai, S., Kolter, J. Z., & Koltun, V. (2018).** An empirical evaluation of
+generic convolutional and recurrent networks for sequence modeling
+(arXiv:1803.01271v2). arXiv. https://arxiv.org/abs/1803.01271v2
+
+> The design of the temporal convolutional network (TCN) built here as an
+> alternative temporal stage, which is not part of Wen et al.'s model
+> (assumption A-43): its causal, dilated convolutions (Sections 3.2 and 3.3,
+> Eq. 2) and its block of two such convolutions with a shortcut around them
+> (Section 3.4, Eq. 3, Fig. 1b), without Section 3.4's weight normalisation
+> and dropout. The quotations in assumption A-43 and in
+> `models/temporal/README.md` were checked against the text of arXiv's
+> version 2 on 2026-11-15.
+>
+> Not held: free from arXiv at the address above. No copy is kept in
+> `docs/references/` yet; the sections, equations and figure cited are those
+> of version 2.
+
 **Kingma, D. P., & Ba, J. (2015).** Adam: A method for stochastic
 optimization. *3rd International Conference on Learning Representations
 (ICLR)*. https://arxiv.org/abs/1412.6980v9
@@ -606,6 +623,29 @@ https://doi.org/10.3390/en18081899
 >
 > Not held: free under CC BY 4.0 from the publisher; nothing in it has been
 > checked against the article.
+
+**Liu, X., Xiong, L., Zhang, Y., & Luo, C. (2023).** Remaining useful life
+prediction for turbofan engine using SAE-TCN model. *Aerospace*, *10*(8), 715.
+https://doi.org/10.3390/aerospace10080715
+
+> Wen et al.'s reference [53], the source of the row "TCN [53]" in their
+> Tables 7 to 10. The article puts a stacked sparse autoencoder (SAE), which
+> compresses the readings, in front of a temporal convolutional network
+> (TCN), so it is not ESTGNN with a TCN in front of its graph layers;
+> assumption A-43 says why no published row may be set beside this project's
+> TCN stage. Its abstract gives the model, on FD001's test set, a root mean
+> squared error (RMSE) of 18.01, the number Wen et al.'s Table 8 prints for
+> that row, and a score of 161, where their Table 7 prints 4065. Wen et al. do
+> not say whether their comparison rows were copied from the cited articles
+> or trained again, and the article's own results table is an image that has
+> not been read, so the two scores are recorded here as disagreeing, not yet
+> as a finding about the paper. The citation is the one Wen et al. print, with
+> the authors' given names and the DOI from the publisher's page, read on
+> 2026-11-15.
+>
+> Not held: open access from the publisher at the DOI above (the page's
+> metadata gives the licence as CC BY 3.0); only its abstract and the text
+> describing the model have been read.
 
 **Dida, M., Cheriet, A., & Belhadj, M. (2025).** Remaining useful life
 prediction using attention-LSTM neural network of aircraft engines.

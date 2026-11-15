@@ -314,7 +314,7 @@ def _every_group_through_the_whole_network(network, window, baseline):
 
 
 @pytest.mark.parametrize(
-    "stage", ["last_cycle", "mean_window", "window_summary", "raw_window", "lstm", "gru"]
+    "stage", ["last_cycle", "mean_window", "window_summary", "raw_window", "lstm", "gru", "tcn"]
 )
 def test_running_the_stage_once_per_window_changes_no_value(prepared, baseline, stage):
     """Each stage reads only its own sensor's window, so the shortcut is exact."""

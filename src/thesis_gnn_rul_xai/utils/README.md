@@ -218,8 +218,23 @@ NumPy, pandas, scikit-learn, SciPy, PyTorch and PyYAML, with how many processor
 threads PyTorch uses. A trained network is not bit-for-bit the same on another
 PyTorch version or another processor: the independent audit of 2026-09-08
 re-trained this project's default on a different machine and got the same
-answer only to within the seed-to-seed spread, not to the last digit. A run
-written on 2026-09-15 recorded:
+answer only to within the seed-to-seed spread, not to the last digit. Nor is it
+the same with another number of threads on the same machine. On 2026-11-14, on
+one cloud processor under PyTorch 2.15.0 and from the same code, seed 42 of the
+network with the recurrent stage, with each sensor's readings rescaled by
+subtracting their mean and dividing by their spread, gave a test RMSE of
+13.040 with two threads, the figure of the stored run it repeated to the last
+digit, 13.508 with one thread and 12.416 with four; the pass whose weights were
+kept was the 10th with one or two threads and the 20th with four. So a run is
+repeated exactly only with the thread count its `summary.json` records, and two
+runs made with different counts differ by more than their settings. (The likely
+reason, not checked here: with more threads a sum is split into more parts and
+the parts are added in another order, floating-point addition rounds
+differently in another order, and training turns a difference in the last digit
+into a different network.) The comparison that puts a convolutional network
+in place of the recurrent stage (assumption A-43) uses two threads for every
+run for this reason. A run written on 2026-09-15
+recorded:
 
 ```text
 python 3.11.9   platform Windows-10-10.0.26200-SP0   processor AMD64 Family 25 Model 117

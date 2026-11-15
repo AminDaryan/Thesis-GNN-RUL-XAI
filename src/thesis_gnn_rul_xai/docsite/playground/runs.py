@@ -73,7 +73,8 @@ def validate_explain(payload: Mapping[str, Any], root: Path) -> dict[str, Any]:
 
 def _spatial(summary: Mapping[str, Any], model: Mapping[str, Any] | None) -> str:
     """Whether a stored run's network had graph layers: "gcn", or "none" when they were left out."""
-    # A run stored before the choice existed recorded nothing, and had them.
+    # No line means graph layers: the record leaves that default out, as every
+    # run stored before the choice existed did too.
     return str((model or {}).get("spatial") or summary.get("spatial") or "gcn")
 
 

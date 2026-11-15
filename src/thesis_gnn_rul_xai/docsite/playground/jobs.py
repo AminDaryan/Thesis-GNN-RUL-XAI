@@ -54,7 +54,7 @@ def job_label(settings: Mapping[str, Any]) -> str:
     temporal = settings.get("temporal")
     if temporal is not None:
         stage = _STAGE_NAMES.get(str(temporal), str(temporal))
-        if temporal in ("lstm", "gru") and settings.get("temporal_hidden") is not None:
+        if temporal in ("lstm", "gru", "tcn") and settings.get("temporal_hidden") is not None:
             stage += f" {settings['temporal_hidden']}"
         parts.append(stage)
     graph = str(settings.get("graph") or "physics")

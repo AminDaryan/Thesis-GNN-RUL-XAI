@@ -13,9 +13,12 @@ a cycle again, so whatever the stage drops is gone for the rest of the network.
 
 The paper's stage is a small recurrent network for each sensor, one that reads
 the sensor's 30 readings one cycle at a time (its Section 2.2). This project's
-default keeps only the newest reading instead (assumption A-07), and four more
-stages are built. A stage cannot produce a result on its own: it needs the
-graph layers after it and training. So each notebook here shows one stage two
+default keeps only the newest reading instead (assumption A-07), and five more
+stages are built, four of them with a notebook here. The fifth, a temporal
+convolutional network (TCN, assumption A-43), has none yet; its worked
+examples, on real readings, are in the README of
+`src/thesis_gnn_rul_xai/models/temporal/`. A stage cannot produce a result on
+its own: it needs the graph layers after it and training. So each notebook here shows one stage two
 ways — what it does to one sensor's 30 real readings, worked through by hand,
 with what it costs in learned numbers; and the stored five-seed results of the
 networks trained with it — and the last notebook sets those results side by
@@ -36,7 +39,7 @@ explains each one in code.
 | `04_lstm_fd001.ipynb` | `lstm` | one number from a trained LSTM, a long short-term memory network, of its own | 1 | the paper's Section 2.2; its size is this project's (assumption A-26) |
 | `05_gru_fd001.ipynb` | `gru` | one number from a trained GRU, a gated recurrent unit, of its own | 1 | not in the paper; the LSTM stage's size with a simpler recurrent network (assumption A-36) |
 | `06_raw_window_fd001.ipynb` | `raw_window` | all 30 readings, untouched | 30 | the arrangement removed on 2026-08-28, kept behind a gate (assumption A-07) |
-| `07_comparison_fd001.ipynb` | every stage with a stored run | — | — | their stored results side by side, paired by seed |
+| `07_comparison_fd001.ipynb` | every stage above with a stored run (not the TCN) | — | — | their stored results side by side, paired by seed |
 
 Read 01 first: it explains what a stage receives and returns. 02 and 03 build
 on it, and 03 on 02. 05 follows 04 step for step and uses its words. 06 uses

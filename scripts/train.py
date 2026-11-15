@@ -81,6 +81,7 @@ from thesis_gnn_rul_xai.evaluation import evaluate
 from thesis_gnn_rul_xai.evaluation.published import published_row
 from thesis_gnn_rul_xai.graph.adjacency import connections_of
 from thesis_gnn_rul_xai.models import ModelConfig, build_model
+from thesis_gnn_rul_xai.models.temporal import tcn_receptive_field
 from thesis_gnn_rul_xai.training import TrainingConfig, predict, train
 from thesis_gnn_rul_xai.utils.logging_setup import configure_logging
 from thesis_gnn_rul_xai.utils.paths import raw_data_dir, reports_dir
@@ -184,7 +185,7 @@ def main() -> int:
                         default="step", help="See assumption A-17")
     parser.add_argument("--temporal", default="last_cycle",
                         choices=["last_cycle", "mean_window", "window_summary",
-                                 "raw_window", "lstm", "gru"],
+                                 "raw_window", "lstm", "gru", "tcn"],
                         help="Which temporal stage sits in front of the graph "
                              "layers. 'last_cycle' is the stand-in of A-07; "
                              "'lstm' is the paper's own Section 2.2 stage, one "
@@ -192,16 +193,27 @@ def main() -> int:
                              "sensor its last reading, average and change over "
                              "the window, which the paper does not (A-28); 'gru' "
                              "puts a gated recurrent unit where each LSTM goes, "
-                             "a stage the paper does not have (A-36)")
+                             "a stage the paper does not have (A-36); 'tcn' "
+                             "gives each sensor its own causal, dilated "
+                             "convolutional network, also not in the paper (A-43)")
     parser.add_argument("--temporal-hidden", type=int, default=32,
                         help="Hidden size of the recurrent stage (A-26; the "
-                             "paper states none)")
+                             "paper states none), or the TCN's width (A-43). "
+                             "Default 32 for both: the TCN matched in size "
+                             "with the default LSTM is width 16")
+    parser.add_argument("--temporal-kernel", type=int, default=2,
+                        help="TCN only: cycles each convolution reads (A-43: 2)")
+    parser.add_argument("--temporal-levels", type=int, default=4,
+                        help="TCN only: blocks, spaced 1, 2, 4, ... cycles apart "
+                             "(A-43: 4, so the last output reaches back 31 "
+                             "positions: the 30-cycle window and one padded zero)")
     parser.add_argument("--temporal-out-features", type=int, default=1,
-                        help="Numbers per sensor the recurrent stage hands on "
-                             "(A-26 chose 1, the width Table 4 prints)")
+                        help="Numbers per sensor the recurrent or TCN stage "
+                             "hands on (A-26 chose 1, the width Table 4 prints)")
     parser.add_argument("--shared-across-sensors", action="store_true",
-                        help="One recurrent network for all sensors instead of "
-                             "the dedicated one per sensor of Section 2.2")
+                        help="One recurrent or TCN network for all sensors "
+                             "instead of the dedicated one per sensor of "
+                             "Section 2.2")
     parser.add_argument("--spatial", choices=["gcn", "none"], default="gcn",
                         help="What sits between the temporal stage and the dense "
                              "layers. 'gcn' is Table 4's three graph layers; "
@@ -273,6 +285,8 @@ def main() -> int:
             temporal_hidden=arguments.temporal_hidden,
             temporal_out_features=arguments.temporal_out_features,
             shared_across_sensors=arguments.shared_across_sensors,
+            temporal_kernel=arguments.temporal_kernel,
+            temporal_levels=arguments.temporal_levels,
             **({"gcn_hidden": tuple(arguments.gcn_hidden)} if arguments.gcn_hidden else {}),
             **({"fc_hidden": arguments.fc_hidden} if arguments.fc_hidden else {}),
             gcn_bias=arguments.gcn_bias,
@@ -510,7 +524,8 @@ def main() -> int:
     # stage, so it does not count as a difference for the `net` digest either.
     default_model = ModelConfig(
         temporal=arguments.temporal, temporal_hidden=arguments.temporal_hidden,
-        spatial=arguments.spatial,
+        spatial=arguments.spatial, temporal_kernel=arguments.temporal_kernel,
+        temporal_levels=arguments.temporal_levels,
     )
     training_settings = {
         key: getattr(training_template, key)
@@ -538,6 +553,11 @@ def main() -> int:
         + ("" if arguments.temporal == "last_cycle"
            else f"_{arguments.temporal}{arguments.temporal_hidden}"
            if arguments.temporal in ("lstm", "gru")
+           # ASSUMPTION A-43: the TCN's width, kernel and blocks are all in its
+           # name, so two TCN runs with different reach never look alike.
+           else f"_tcn{arguments.temporal_hidden}k{arguments.temporal_kernel}"
+                f"l{arguments.temporal_levels}"
+           if arguments.temporal == "tcn"
            else f"_{arguments.temporal}")
         # ASSUMPTION A-42: no graph layers, nothing in their place. Marked after
         # the temporal stage; the default (Table 4's graph layers) stays silent.
@@ -602,7 +622,7 @@ def main() -> int:
                 "temporal_stage": arguments.temporal,
                 "temporal_hidden": (
                     arguments.temporal_hidden
-                    if arguments.temporal in ("lstm", "gru")
+                    if arguments.temporal in ("lstm", "gru", "tcn")
                     else None
                 ),
                 # Every preprocessing setting, so a run can be read from this
@@ -611,6 +631,22 @@ def main() -> int:
                 "preprocessing": settings_without_notes(preprocessing.to_dict()),
                 "model": model_config.to_dict(),
                 "training": {**training_settings, "lr_schedule": arguments.lr_schedule},
+                # How many numbers the network learns, in all and in its
+                # temporal stage, so networks of different kinds can be set
+                # side by side at matched size; added 2026-11-14 with the TCN.
+                "learned_parameters": {
+                    "total": sum(
+                        value.numel() for key, value in artefacts[0]["state"].items()
+                        if key != "adjacency"
+                    ),
+                    "temporal": sum(
+                        value.numel() for key, value in artefacts[0]["state"].items()
+                        if key.startswith("temporal.")
+                    ),
+                },
+                **({"temporal_receptive_field": tcn_receptive_field(
+                        arguments.temporal_kernel, arguments.temporal_levels)}
+                   if arguments.temporal == "tcn" else {}),
                 "seed_folders": [f"seed_{kept['seed']}" for kept in artefacts],
                 # The seed each seed folder's graph was drawn from, in the same
                 # order; null for a graph that is not drawn at random (A-41).

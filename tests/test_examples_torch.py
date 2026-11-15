@@ -25,6 +25,7 @@ from thesis_gnn_rul_xai.models import (
     LastCycle,
     LSTMStage,
     MeanWindow,
+    TCNStage,
     WindowSummary,
 )
 
@@ -277,6 +278,14 @@ def test_example_how_many_numbers_the_network_learns_with_each_temporal_stage():
     assert sizes["lstm"] == 61_729 + 14 * 4 * (32 + 32 * 32 + 32 + 32) + (32 + 1) == 124_482
     assert sizes["raw_window"] == 61_729 - 1 * 32 + 30 * 32 == 62_657
     assert sizes["window_summary"] == 61_729 - 1 * 32 + 3 * 32 == 61_793
+    # The TCN (assumption A-43): width 16, the size partner of the LSTM at 32,
+    # and the default width 32, which is not.
+    tcn = {width: build_model(graph, ModelConfig(temporal="tcn", temporal_hidden=width),
+                              window_size=30, rul_max=125).count_parameters()
+           for width in (16, 32)}
+    assert tcn[16] == 61_729 + 52_881 == 114_610
+    assert tcn[32] == 61_729 + 206_113 == 267_842
+    assert build_model(graph, ModelConfig(temporal="tcn"), window_size=30, rul_max=125).count_parameters() == 267_842
 
 
 def test_example_without_graph_layers_the_fourteen_readings_go_straight_into_fc1(raw_dir):
@@ -957,6 +966,158 @@ def test_example_temporal_readme_on_two_real_sensors(raw_dir, playground_tempora
             assert rows.size == 0 and 1 in other.validation.units
         else:
             assert round(float(other.train.features[rows[0], pair[0], 0]), 6) == first
+
+
+def test_example_tcn_readme_on_real_windows(raw_dir, playground_temporal_example):
+    """Every number the temporal README's TCN section prints, on FD001 engine 1 (assumption A-43)."""
+    from thesis_gnn_rul_xai.config import PreprocessingConfig
+    from thesis_gnn_rul_xai.data.pipeline import run_preprocessing
+    from thesis_gnn_rul_xai.models import tcn_receptive_field
+    from thesis_gnn_rul_xai.models.temporal import _CausalConv
+
+    prepared = run_preprocessing(PreprocessingConfig(seed=42, window_size=4), data_dir=raw_dir)
+    row = int(np.flatnonzero(prepared.train.units == 1)[0])
+    names = list(prepared.sensor_symbols)
+    windows = torch.from_numpy(prepared.train.features[row:row + 1, [names.index("T24"), names.index("T50")]])
+    x = [round(float(v), 6) for v in windows[0, 0]]
+    assert x == [-1.987346, -1.6039, -1.179785, -0.967728]
+    t24_alone = torch.from_numpy(prepared.train.features[row:row + 1, names.index("T24"):names.index("T24") + 1])
+    assert tuple(t24_alone.shape) == (1, 1, 4)
+    assert torch.equal(t24_alone, windows[:, :1, :])
+
+    # One causal convolution, kernel 2, dilation 2, by hand and by the code.
+    conv = _CausalConv(1, 1, kernel_size=2, dilation=2, groups=1)
+    with torch.no_grad():
+        conv.conv.weight[:] = torch.tensor([[[0.25, 0.75]]])
+        conv.conv.bias.zero_()
+        out = conv(windows[:, :1, :])
+        padded = torch.nn.functional.pad(windows[:, :1, :], (2, 0))
+    assert [round(float(v), 6) for v in padded[0, 0]] == [0.0, 0.0, *x]
+    from decimal import Decimal
+
+    d = [Decimal(f"{v:.6f}") for v in x]
+    now, back = Decimal("0.75"), Decimal("0.25")
+    assert (now * d[2], back * d[0]) == (Decimal("-0.88483875"), Decimal("-0.4968365"))
+    assert (now * d[3], back * d[1]) == (Decimal("-0.725796"), Decimal("-0.400975"))
+    by_hand = [now * d[0], now * d[1], now * d[2] + back * d[0], now * d[3] + back * d[1]]
+    assert by_hand == [Decimal(v) for v in ("-1.4905095", "-1.202925", "-1.38167525", "-1.126771")]
+    assert [round(float(v), 4) for v in out[0, 0]] == [-1.4905, -1.2029, -1.3817, -1.1268]
+    assert all(abs(float(a) - float(b)) < 1e-6 for a, b in zip(out[0, 0], by_hand, strict=True))
+    # PyTorch's weight[..., 1] is the current cycle: cycle 1 has nothing two back.
+    assert round(float(out[0, 0, 0]) / x[0], 6) == 0.75
+    # "With k = 2 and d = 2 the filter at cycle 5 reads cycles 5 and 3."
+    with torch.no_grad():
+        ones = torch.ones(1, 1, 6)
+        at_five = float(conv(ones)[0, 0, 4])
+        reads = [c + 1 for c in range(6)
+                 if float(conv(ones + torch.eye(6)[c].view(1, 1, 6))[0, 0, 4]) != at_five]
+    assert reads == [3, 5]
+
+    # One block with one number in and one out, multipliers set by hand: the
+    # shortcut needs no conversion, and Equation 3 is done by hand on T24.
+    from thesis_gnn_rul_xai.models.temporal import _TCNBlock
+
+    block = _TCNBlock(1, 1, kernel_size=2, dilation=1, groups=1)
+    assert isinstance(block.shortcut, torch.nn.Identity)
+    with torch.no_grad():
+        block.first.conv.weight[:] = torch.tensor([[[-0.25, -0.75]]])
+        block.first.conv.bias.zero_()
+        block.second.conv.weight[:] = torch.tensor([[[0.0, 1.0]]])
+        block.second.conv.bias.zero_()
+        o = block(windows[:, :1, :])
+    previous = [Decimal(0), *d[:3]]
+    first = [Decimal("-0.25") * p + Decimal("-0.75") * c for p, c in zip(previous, d, strict=True)]
+    assert first == [Decimal(v) for v in ("1.4905095", "1.6997615", "1.28581375", "1.02074225")]
+    assert (Decimal("-0.25") * d[0], Decimal("-0.75") * d[1]) == (Decimal("0.4968365"), Decimal("1.202925"))
+    by_hand_o = [max(c + f, Decimal(0)) for c, f in zip(d, first, strict=True)]
+    assert d[0] + first[0] == Decimal("-0.4968365")
+    assert by_hand_o == [Decimal(0), Decimal("0.0958615"), Decimal("0.10602875"), Decimal("0.05301425")]
+    assert [round(float(v), 4) for v in o[0, 0]] == [0.0, 0.0959, 0.1060, 0.0530]
+    assert all(abs(float(a) - float(b)) < 1e-6 for a, b in zip(o[0, 0], by_hand_o, strict=True))
+
+    # The reach, by formula and on engine 1's real thirty-cycle window.
+    assert tcn_receptive_field(2, 4) == 1 + 2 * 1 * (1 + 2 + 4 + 8) == 31
+    assert tcn_receptive_field(2, 3) == 1 + 2 * 7 == 15
+    thirty, _ = playground_temporal_example
+    t24, t50 = names.index("T24"), names.index("T50")
+    for levels, moving in ((3, list(range(16, 31))), (4, list(range(1, 31)))):
+        torch.manual_seed(0)
+        stage = TCNStage(window_size=30, n_nodes=14, channels=16, levels=levels)
+        with torch.no_grad():
+            base = stage(thirty)
+            moved = []
+            for cycle in range(30):
+                nudged = thirty.clone()
+                nudged[0, t24, cycle] += 1.0
+                if float((stage(nudged) - base)[0, t24, 0]) != 0.0:
+                    moved.append(cycle + 1)
+        assert moved == moving
+
+    # Causality of every block at every cycle: T24's cycle 20 moved, nothing
+    # before cycle 20 moves, and only T24's own sixteen channels move at all.
+    torch.manual_seed(0)
+    stage = TCNStage(window_size=30, n_nodes=14, channels=16)
+    with torch.no_grad():
+        nudged = thirty.clone()
+        nudged[0, t24, 19] += 1.0
+        change = (stage.blocks(nudged) - stage.blocks(thirty))[0]
+    assert int((change[:, :19] != 0).sum()) == 0
+    assert (change != 0).any(dim=0).nonzero().flatten().add(1).tolist() == list(range(20, 31))
+    assert (change != 0).any(dim=1).nonzero().flatten().tolist() == list(range(16))
+    # And at every cycle, not only cycle 20: no output before a changed cycle moves.
+    with torch.no_grad():
+        base_blocks = stage.blocks(thirty)
+        for cycle in range(30):
+            nudged = thirty.clone()
+            nudged[0, :, cycle] += 1.0
+            assert int(((stage.blocks(nudged) - base_blocks)[0, :, :cycle] != 0).sum()) == 0
+
+    # Independence: T50's whole window moved, the other thirteen outputs exactly unchanged.
+    torch.manual_seed(0)
+    stage = TCNStage(window_size=30, n_nodes=14, channels=16)
+    assert stage.receptive_field == 31
+    with torch.no_grad():
+        base = stage(thirty)
+        nudged = thirty.clone()
+        nudged[0, t50, :] += 1.0
+        change = (stage(nudged) - base)[0, :, 0]
+        assert tuple(stage.blocks(thirty).shape) == (1, 224, 30)
+        assert tuple(stage.blocks(thirty)[:, :, -1].shape) == (1, 224)
+        assert tuple(stage.blocks(thirty)[:, :, -1].reshape(1, 14, 16).shape) == (1, 14, 16)
+    assert float(change[t50]) != 0.0
+    assert all(float(change[s]) == 0.0 for s in range(14) if s != t50)
+    assert [name for name, c in zip(names, change.tolist(), strict=True) if c != 0.0] == ["T50"]
+    assert tuple(base.shape) == (1, 14, 1)
+    assert sum(p.numel() for p in stage.parameters()) == 52_881
+
+    # The parts of one sensor's network at C = 16, then the width-1 case.
+    def count(module):
+        return sum(p.numel() for p in module.parameters())
+
+    c = 16
+    parts = [count(stage.blocks[0].first), count(stage.blocks[0].second),
+             count(stage.blocks[0].shortcut), sum(count(m) for m in stage.blocks[1:])]
+    assert parts == [14 * 3 * c, 14 * (2 * c**2 + c), 14 * 2 * c, 14 * 3 * (4 * c**2 + 2 * c)]
+    assert parts == [14 * (c * 1 * 2 + c), 14 * (c * c * 2 + c), 14 * (c * 1 * 1 + c), 14 * 3 * 2 * (c * c * 2 + c)]
+    assert count(stage.project) == c + 1 == 17
+    narrow = TCNStage(window_size=30, n_nodes=14, channels=1)
+    assert all(isinstance(b.shortcut, torch.nn.Identity) for b in narrow.blocks)
+    assert count(narrow) == 14 * (14 * 1 + 10 * 1) + 1 + 1 == 338
+    # The default width is 32, as the recurrent stages' hidden size is.
+    assert TCNStage(window_size=30, n_nodes=14).channels == 32
+
+    # The size table.
+    for channels, total, lstm_hidden, lstm_total in ((8, 13_897, 16, 17_041), (16, 52_881, 32, 62_753),
+                                                     (32, 206_113, 64, 240_193)):
+        assert 14 * (14 * channels**2 + 12 * channels) + channels + 1 == total
+        assert sum(p.numel() for p in TCNStage(window_size=30, n_nodes=14, channels=channels).parameters()) == total
+        lstm = LSTMStage(window_size=30, n_nodes=14, hidden_size=lstm_hidden)
+        assert sum(p.numel() for p in lstm.parameters()) == lstm_total
+    assert [round(a / b, 3) for a, b in ((13_897, 17_041), (52_881, 62_753), (206_113, 240_193))] == [
+        0.816, 0.843, 0.858]
+    # "the TCN of a row 14 to 18 % smaller than the LSTM"
+    assert [round(100 * (1 - a / b)) for a, b in ((13_897, 17_041), (52_881, 62_753), (206_113, 240_193))] == [
+        18, 16, 14]
 
 
 # --- the audit of 2026-09-08: what the graph layers can and cannot compute ---

@@ -19,17 +19,19 @@ __all__ = [
     "LastCycle",
     "MeanWindow",
     "RawWindow",
+    "TCNStage",
     "TemporalStage",
     "TemporalStageName",
     "WindowSummary",
     "build_temporal_stage",
+    "tcn_receptive_field",
 ]
 
 logger = get_logger(__name__)
 
 # Every stage the configuration may name. README.md describes each one.
 TemporalStageName = Literal[
-    "last_cycle", "mean_window", "window_summary", "raw_window", "lstm", "gru"
+    "last_cycle", "mean_window", "window_summary", "raw_window", "lstm", "gru", "tcn"
 ]
 
 
@@ -246,6 +248,132 @@ class LSTMStage(TemporalStage):
         return self.project(torch.stack(ends, dim=1))
 
 
+def tcn_receptive_field(kernel_size: int, levels: int) -> int:
+    """How many of the latest cycles the TCN stage's last output can see."""
+    # Two convolutions per block, block i spaced 2**i cycles apart, each adding
+    # (kernel_size - 1) * 2**i cycles: 1 + 2 * (kernel_size - 1) * (2**levels - 1).
+    return 1 + 2 * (int(kernel_size) - 1) * (2 ** int(levels) - 1)
+
+
+class _CausalConv(nn.Module):
+    """A dilated convolution along the cycles that never reads a later cycle."""
+
+    def __init__(self, channels_in: int, channels_out: int, *, kernel_size: int,
+                 dilation: int, groups: int) -> None:
+        super().__init__()
+        self.left = (kernel_size - 1) * dilation
+        self.conv = nn.Conv1d(channels_in, channels_out, kernel_size,
+                              dilation=dilation, groups=groups)
+
+    def forward(self, x: Tensor) -> Tensor:
+        # ASSUMPTION A-43: pad only on the earlier side, with zeros, so output
+        # cycle t is built from cycles t, t-d, t-2d, ... and never from t+1.
+        return self.conv(nn.functional.pad(x, (self.left, 0)))
+
+
+class _TCNBlock(nn.Module):
+    """Two causal convolutions and a shortcut, after Bai et al. (2018, Fig. 1b) without their weight norm and dropout."""
+
+    def __init__(self, channels_in: int, channels_out: int, *, kernel_size: int,
+                 dilation: int, groups: int) -> None:
+        super().__init__()
+        self.first = _CausalConv(channels_in, channels_out, kernel_size=kernel_size,
+                                 dilation=dilation, groups=groups)
+        self.second = _CausalConv(channels_out, channels_out, kernel_size=kernel_size,
+                                  dilation=dilation, groups=groups)
+        self.shortcut = (
+            nn.Conv1d(channels_in, channels_out, 1, groups=groups)
+            if channels_in != channels_out else nn.Identity()
+        )
+
+    def forward(self, x: Tensor) -> Tensor:
+        inner = torch.relu(self.second(torch.relu(self.first(x))))
+        return torch.relu(inner + self.shortcut(x))
+
+
+class TCNStage(TemporalStage):
+    """One temporal convolutional network per sensor: causal, dilated, with shortcuts."""
+
+    def __init__(
+        self,
+        *,
+        window_size: int,
+        n_nodes: int,
+        channels: int = 32,
+        kernel_size: int = 2,
+        levels: int = 4,
+        out_features: int = 1,
+        shared_across_sensors: bool = False,
+    ) -> None:
+        super().__init__()
+        for name, value, low in (("window_size", window_size, 1), ("n_nodes", n_nodes, 1),
+                                 ("channels", channels, 1), ("kernel_size", kernel_size, 2),
+                                 ("levels", levels, 1), ("out_features", out_features, 1)):
+            if int(value) < low:
+                raise ValueError(f"{name} must be at least {low}, got {value}.")
+        self.window_size = int(window_size)
+        self.out_features = int(out_features)
+        self.n_nodes = int(n_nodes)
+        self.channels = int(channels)
+        self.kernel_size = int(kernel_size)
+        self.levels = int(levels)
+        self.shared_across_sensors = bool(shared_across_sensors)
+        self.receptive_field = tcn_receptive_field(self.kernel_size, self.levels)
+        # Read by the network's layer summary, which names a learning stage.
+        self.cell_kind = "tcn"
+
+        # ASSUMPTION A-43: a stage the paper does not have. Each sensor gets its
+        # own network, as Section 2.2 gives each sensor its own LSTM: the
+        # fourteen run side by side as one grouped convolution, group s seeing
+        # only sensor s. Each of `levels` blocks holds two causal convolutions
+        # of width `channels` and kernel `kernel_size`, spaced 1, 2, 4, ...
+        # cycles apart, with ReLU and a shortcut (Bai et al. 2018, Fig. 1b),
+        # but without their weight normalisation and dropout, which no other
+        # stage here has (A-40). Defaults: kernel 2, four blocks, so the last
+        # output sees 31 positions, the 30-cycle window and one padded zero;
+        # width 32, the recurrent stages' default hidden size, because the
+        # model's settings give both stages the one number, temporal_hidden.
+        groups = 1 if self.shared_across_sensors else self.n_nodes
+        blocks = []
+        width_in = 1
+        for level in range(self.levels):
+            blocks.append(_TCNBlock(width_in * groups, self.channels * groups,
+                                    kernel_size=self.kernel_size, dilation=2 ** level,
+                                    groups=groups))
+            width_in = self.channels
+        self.blocks = nn.Sequential(*blocks)
+        # ASSUMPTION A-43: as the LSTM stage does (A-26), keep the last cycle's
+        # output and put one linear layer, shared by the sensors, on it.
+        self.project = nn.Linear(self.channels, self.out_features)
+        if self.receptive_field < self.window_size:
+            logger.warning(
+                "TCN stage sees only the last %d of the %d cycles in a window.",
+                self.receptive_field, self.window_size,
+            )
+        logger.info(
+            "Built TCN temporal stage: %d network(s), %d block(s) of width %d, "
+            "kernel %d, the last output reaching back %d position(s) over a "
+            "%d-cycle window, projected to %d number(s) per sensor. %d parameters.",
+            groups, self.levels, self.channels, self.kernel_size,
+            self.receptive_field, self.window_size, self.out_features,
+            sum(p.numel() for p in self.parameters()),
+        )
+
+    def forward(self, windows: Tensor) -> Tensor:
+        self._check(windows)
+        if windows.shape[1] != self.n_nodes:
+            raise ValueError(
+                f"this stage was built for {self.n_nodes} sensor(s), got "
+                f"{windows.shape[1]}."
+            )
+        batch, nodes, width = windows.shape
+        if self.shared_across_sensors:
+            last = self.blocks(windows.reshape(batch * nodes, 1, width))[:, :, -1]
+        else:
+            last = self.blocks(windows)[:, :, -1]
+        return self.project(last.reshape(batch, nodes, self.channels))
+
+
 def build_temporal_stage(
     name: str,
     *,
@@ -254,6 +382,8 @@ def build_temporal_stage(
     hidden_size: int = 32,
     out_features: int = 1,
     shared_across_sensors: bool = False,
+    kernel_size: int = 2,
+    levels: int = 4,
 ) -> TemporalStage:
     """Build the stage named. Every option returns the same kind of object."""
     if name == "last_cycle":
@@ -272,6 +402,16 @@ def build_temporal_stage(
             out_features=out_features,
             shared_across_sensors=shared_across_sensors,
             cell=name,  # type: ignore[arg-type]
+        )
+    if name == "tcn":
+        return TCNStage(
+            window_size=window_size,
+            n_nodes=n_nodes,
+            channels=hidden_size,
+            kernel_size=kernel_size,
+            levels=levels,
+            out_features=out_features,
+            shared_across_sensors=shared_across_sensors,
         )
     raise ValueError(
         f"temporal stage must be one of {list(get_args(TemporalStageName))}, "

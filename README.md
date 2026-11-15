@@ -352,9 +352,10 @@ therefore a re-implementation from the text alone.
 The paper does not specify everything needed to rebuild it. The choices made
 here rather than read from the paper include the value of the label ceiling,
 the entire input rescaling procedure, and the size of the LSTM networks.
-[`docs/assumptions/`](docs/assumptions/README.md) records 41 of them, each with its
+[`docs/assumptions/`](docs/assumptions/README.md) records 43 of them, each with its
 justification and its measured or argued effect; one has since been withdrawn,
-because the paper turned out to state it.
+because the paper turned out to state it. (This said 41 until 2026-11-15, after
+a 42nd had already been added.)
 
 Nothing in this repository should be described as "reproducing ESTGNN".
 **Which published row a result may be set beside depends on which temporal stage
@@ -364,7 +365,9 @@ paper's own ablation table (their Table 11). With `--temporal lstm` the paper's
 headline row becomes the right comparison instead, but only under a size of
 recurrent network the paper never states (assumptions A-11 and A-26), and what
 the stage is worth depends on whether the best pass's weights are kept
-(finding F-16).
+(finding F-16). With `--temporal gru` or `--temporal tcn` no published row
+applies: the paper's rows "GRU [55]" and "TCN [53]" are other published
+networks, not its own with another stage (assumptions A-36 and A-43).
 
 ---
 
@@ -935,6 +938,30 @@ Reproduce the two tables with:
 python scripts/baselines.py --run fd001_physics_row_cap_5seed_varsplit_cfgba82e3_f4f40ad_20261002T152416Z --also fd001_physics_row_cap_5seed_varsplit_lstm32_cfgba82e3_19dceb5_20261002T210700Z
 python scripts/baselines.py --run fd001_physics_row_cap_5seed_varsplit_noearlystop_cfg00be26_19dceb5_20261002T183904Z --also fd001_physics_row_cap_5seed_varsplit_lstm32_noearlystop_cfg00be26_19dceb5_20261003T144539Z
 ```
+
+### A convolutional stage in place of the recurrent one
+
+The paper reads each sensor's thirty cycles with an LSTM, a recurrent network
+that carries a memory from one cycle to the next. `--temporal tcn` puts a
+temporal convolutional network (TCN) in that place: fixed filters that combine
+each cycle with earlier ones only, and no memory (assumption A-43). The paper
+has no such stage, so no published row applies. It was compared with the
+recurrent stage on FD001 to a plan fixed beforehand: six tries for each stage,
+three sizes under two rescalings of the readings, each stage's try chosen by
+its error on the held-back engines alone. The two cannot be told apart: the
+chosen TCN's test RMSE is 12.58 ± 0.42 against the chosen LSTM's
+12.21 ± 0.55 (paired `p = 0.138`), and none of the six pairs matched in size
+differs at 0.05. The chosen TCN is 7.51 cycles of test RMSE below the
+last-reading network under the same rescaling, on every seed, and gradient
+boosting on each window's latest reading and slope, at 11.83 ± 0.39, is below
+both learned stages. Their exact Shapley values rank the sensors about as
+alike as two seeds of one stage do. The last-reading network ranks them very
+differently, and gives its values the sign opposite to their reading's
+distance from the average training window on every engine–sensor pair under
+the 0-to-1 rescaling, and on 98.9 % under the default rescaling, measured
+outside the plan; so it reads the four sensors whose readings fall as an
+engine wears against that direction. The tables, the
+settings and the cautions are in `docs/assumptions/A-43.md` (assumption A-43).
 
 ---
 

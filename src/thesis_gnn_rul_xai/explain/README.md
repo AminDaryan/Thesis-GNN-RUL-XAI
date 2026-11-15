@@ -114,8 +114,10 @@ left out (explained under
 The network's first part, the **temporal stage**, turns each sensor's 30
 readings into the number (or numbers) that sensor's graph node carries. Every
 stage this project has reads one sensor's readings and nothing else: the last
-one, their average, a three-number summary of them, all thirty unchanged, or
-that sensor's own recurrent network. So in a mixed window, a kept sensor's
+one, their average, a three-number summary of them, all thirty unchanged, that
+sensor's own recurrent network, or that sensor's own convolutional network, a
+stack of filters that read only that sensor's current and earlier readings
+(assumption A-43). So in a mixed window, a kept sensor's
 stage output is what it was on the real window, and a replaced sensor's is what
 it was on the stand-in. `shap_values` therefore runs the stage on the real
 window once, and on the stand-in once per call, and builds the 16,384 mixtures
@@ -150,7 +152,7 @@ anything if those six predictions and the shortcut's differ by more than a
 thousandth of a cycle. The same check catches `ESTGNN.forward` changing while
 the shortcut's copy of its last steps (`_after_stage` in `shap.py`) does not.
 `tests/test_shap.py` requires the values to equal those from running the whole
-network on all 16,384 mixed windows, for all six temporal stages, and requires
+network on all 16,384 mixed windows, for every temporal stage, and requires
 a stage that adds the average of every sensor's reading to each sensor's own to
 be refused.
 
@@ -1110,6 +1112,12 @@ A walk starts at the numbers the temporal stage hands the first graph layer.
   mattered, and zero at the recurrent network's output is not any real window.
   Going further back into the recurrent network needs rules for its gates that
   this file does not have. `walk_relevance` logs a warning saying so.
+- `tcn`: the output of that sensor's own convolutional network (assumption
+  A-43), the same in every respect that matters here: each reads only its own
+  sensor's window, the walks say nothing about which cycles mattered, zero at
+  its output is not any real window, and `walk_relevance` logs the same
+  warning. Going back through its filters and shortcuts would need rules of its
+  own, which this file does not have either.
 
 ### Why this method, and not GNNExplainer or PGExplainer
 
@@ -1306,7 +1314,8 @@ back `node_relevance` exactly
 (`test_cycle_shares_add_up_to_each_sensors_walk_total`). It works only for the
 stages that hand the graph layers a fixed weighted sum of the readings with
 nothing added — `last_cycle`, `mean_window`, `window_summary`, `raw_window` —
-and refuses a recurrent stage. With the default stage every share lands on the
+and refuses any stage that learns numbers of its own: the recurrent ones and
+the TCN (assumption A-43). With the default stage every share lands on the
 last cycle, because that is the only cycle the network reads.
 
 ## Removing a connection: a different question

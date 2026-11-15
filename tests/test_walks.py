@@ -83,7 +83,7 @@ def test_walks_and_constant_give_back_the_score(model, windows):
 
 
 @pytest.mark.parametrize(
-    "stage", ["last_cycle", "mean_window", "window_summary", "raw_window", "lstm", "gru"]
+    "stage", ["last_cycle", "mean_window", "window_summary", "raw_window", "lstm", "gru", "tcn"]
 )
 @pytest.mark.parametrize("bias", [False, True])
 def test_conservation_holds_for_every_stage_with_and_without_graph_constants(

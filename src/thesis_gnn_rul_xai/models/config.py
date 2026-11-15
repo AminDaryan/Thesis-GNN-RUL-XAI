@@ -29,6 +29,8 @@ class ModelConfig:
     temporal: str = "last_cycle"
     # ASSUMPTION A-26: one recurrent layer of hidden size 32, projected to one
     # number per sensor. Section 2.2 gives the count of networks, never their size.
+    # ASSUMPTION A-43: the TCN reads this same setting as its width, so its
+    # default is 32 too, the size partner of the LSTM at 64, not of this default.
     temporal_hidden: int = 32
     temporal_out_features: int = 1
     # Section 2.2 gives every sensor its own network, so sharing one is not the paper.
@@ -41,6 +43,11 @@ class ModelConfig:
     # the temporal stage's (B, 14, F) is flattened straight into FC-1. Section 4.3
     # names "ESTGNN w/o GCN" and never says what its layers were.
     spatial: str = "gcn"
+    # ASSUMPTION A-43: the TCN stage's kernel and number of blocks; kernel 2 and
+    # four blocks let its last output see 31 cycles, just covering the window.
+    # Used only with temporal="tcn", and left out of the record otherwise.
+    temporal_kernel: int = 2
+    temporal_levels: int = 4
 
     def __post_init__(self) -> None:
         """Check every value, so a bad setting fails before any training starts."""
@@ -58,9 +65,21 @@ class ModelConfig:
             raise ValueError(
                 f"gcn_hidden needs at least one positive width, got {self.gcn_hidden}."
             )
-        for name in ("temporal_hidden", "temporal_out_features", "fc_hidden"):
+        for name in ("temporal_hidden", "temporal_out_features", "fc_hidden",
+                     "temporal_levels"):
             if int(getattr(self, name)) < 1:
                 raise ValueError(f"{name} must be at least 1, got {getattr(self, name)}.")
+        if int(self.temporal_kernel) < 2:
+            raise ValueError(
+                f"temporal_kernel must be at least 2, got {self.temporal_kernel}."
+            )
+        # Any other stage would ignore the TCN's two settings and to_dict() leaves
+        # them out of its record, so a run would not show what was asked for.
+        if self.temporal != "tcn" and (self.temporal_kernel, self.temporal_levels) != (2, 4):
+            raise ValueError(
+                "temporal_kernel and temporal_levels describe the TCN stage; with "
+                f"temporal={self.temporal!r} leave both at their defaults."
+            )
         # Two settings that would change the name and the digest of a network
         # they cannot change are refused, so one network never gets two names.
         if self.spatial == "none" and (self.gcn_hidden != GCN_HIDDEN_SIZES or self.gcn_bias):
@@ -71,7 +90,7 @@ class ModelConfig:
 
     @property
     def recurrent(self) -> bool:
-        """Whether the temporal stage has a hidden size at all."""
+        """Whether the temporal stage carries a memory from cycle to cycle: lstm or gru."""
         return self.temporal in ("lstm", "gru")
 
     @property
@@ -87,6 +106,10 @@ class ModelConfig:
         # setting existed stays what it was; README.md says why.
         if self.spatial == "gcn":
             del settings["spatial"]
+        # The same for the TCN's two settings, which no other stage has.
+        if self.temporal != "tcn":
+            del settings["temporal_kernel"]
+            del settings["temporal_levels"]
         return settings
 
     def digest(self) -> str:
@@ -133,6 +156,8 @@ def build_model(
             hidden_size=config.temporal_hidden,
             out_features=config.temporal_out_features,
             shared_across_sensors=config.shared_across_sensors,
+            kernel_size=config.temporal_kernel,
+            levels=config.temporal_levels,
         ),
         rul_max=rul_max,
         gcn_hidden=config.gcn_hidden,

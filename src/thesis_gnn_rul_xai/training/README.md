@@ -376,11 +376,13 @@ older runs lack it, and nothing reads it as required.
 |---|---|
 | `summary.json` | The commit, the settings' digest, when it finished, the mean and spread of the four measures, and every setting that changes the number. Since 2026-10-03 also the mean and spread of `n_early`, and `null` for a mean or spread that is undefined, such as an ASUE when a seed predicted no engine early (assumption A-39). |
 | `results.csv` | One row per seed: the four measures, the best pass, the held-back error, how many passes ran, how many test engines were predicted late (`n_late`) and, since 2026-10-03, early (`n_early`, the count ASUE averages over; for an older run it is `n_engines` minus `n_late`). |
-| `preprocessing_config.yaml`, `model_config.yaml` | The data and network settings in full. A network without graph layers has the line `spatial: none` in `model_config.yaml`, and `"spatial": "none"` under `summary.json`'s `model`; for a network with them the line is left out, as it was before the setting existed on 2026-11-13, and a missing line reads as the graph layers (`models/README.md`, under "The eight settings"). |
+| `preprocessing_config.yaml`, `model_config.yaml` | The data and network settings in full. A network without graph layers has the line `spatial: none` in `model_config.yaml`, and `"spatial": "none"` under `summary.json`'s `model`; for a network with them the line is left out, as it was before the setting existed on 2026-11-13, and a missing line reads as the graph layers (`models/README.md`, under "The ten settings"). A `tcn` network also has `temporal_kernel` and `temporal_levels` there (assumption A-43). |
 | `seed_N/model.pt` | That seed's trained weights. |
 | `seed_N/training_history.csv`, `seed_N/training_config.yaml` | The error after every pass, and the training settings. |
 | `seed_N/test_predictions.csv` | One row per test engine: its number, last cycle, label and prediction. |
 | `summary.json` → `preprocessing` | Since 2026-11-14: every preprocessing setting, the same values as `preprocessing_config.yaml` without its notes, so the sensor scaling, smoothing weight, window length, stride and label ceiling can be read from this one file. Runs stored before that date have them only in `preprocessing_config.yaml`. |
+| `summary.json` → `learned_parameters` | Since 2026-11-14: how many numbers the network learns, `total` and in its `temporal` stage, so networks with different temporal stages can be set side by side at a known size. Runs stored before that date do not have it. |
+| `summary.json` → `temporal_receptive_field` | Only for a `tcn` run: how many positions, counting back from the window's last cycle, can influence the stage's output, `1 + 2(k − 1)(2^L − 1)` for kernel `k` and `L` blocks; 31 at the defaults, the window's 30 cycles and one zero put before the first (assumption A-43). |
 | `summary.json` → `command` | The command line the run was started with. |
 | `summary.json` → `environment` | Python, the operating system, the processor, and every library version a number depends on (`utils/README.md`). |
 | `summary.json` → `data_files` | The fingerprint of each NASA file read, so a changed file is caught. |
@@ -462,6 +464,8 @@ its own folder are included, and writes one row per run to
 | `pre.*` | Every setting of `preprocessing_config.yaml` |
 | `model.*` | Every setting of `model_config.yaml` |
 | `train.*` | Every setting of the first seed's `training_config.yaml`, except the seed and the device |
+| `temporal_stage`, `temporal_hidden`, `temporal_receptive_field`, `lr_schedule`, `early_stopping`, `reported_weights`, `split` | Copied from `summary.json` where the run recorded them, as the table of files above describes |
+| `parameters.total`, `parameters.temporal` | `summary.json`'s `learned_parameters`; empty for runs stored before 2026-11-14 |
 
 It sorts by the held-back error, lowest first. Sorting by test error is
 possible with `--sort rmse_mean`, but choosing settings that way is choosing

@@ -628,7 +628,28 @@ graph drawn at random, but a stored run trained on one from the command line
 (`--graph random` or `--graph rewired`, assumption A-41) gets a caution saying
 whether every seed drew its own graph or one graph served them all, and "Set
 these settings up again" on it keeps the form's own graph and says so. The
-same holds for any recorded choice the form does not offer. One graph serves
+same holds for any recorded choice the form does not offer. The temporal
+convolutional network (TCN, assumption A-43) is one: a TCN run comes only from
+`scripts/train.py --temporal tcn`, and "Set these settings up again" on it puts
+the form's default stage, the LSTM, in its place with the form's own sizes as
+well, rather than reading the TCN's width as a memory size, and its message
+names each setting it reset. Run history lists a TCN run as "TCN 16", with its
+width as an LSTM run is listed with its memory size (`stageName` in
+`assets/playground.js`). Its Settings part names the stage "TCN" and leaves
+whether one network serves every sensor to a line of its own; it calls the
+width "Values per cycle (width)" rather than a memory size, adds how many
+cycles one filter reads and how many blocks of filters there are, and does
+not call those settings unused. The run list's More filters and the comparison
+of two runs give those two settings the same names, file them with the
+temporal stage, say they do not apply to a run of another stage, which records
+neither, and name the hidden size "Hidden size, or a TCN's width" whenever a
+TCN is among the runs in view. A TCN run's page carries the caution that the
+paper's own network has no TCN, so that the stage itself is this project's
+choice as well as its sizes and the conversion to one number per sensor; the
+TCN row of the paper's Tables 7 to 10 is another published network (Liu et
+al., 2023, the paper's reference 53). Sharing one TCN across the sensors adds
+a note that this departs further from the paper, which gives each sensor its
+own LSTM. One graph serves
 every seed only when the same engines are held back for all of them: such a
 graph is drawn from the seed the data is prepared under, and with no engine
 held back every seed is prepared under its own. `scripts/train.py` therefore

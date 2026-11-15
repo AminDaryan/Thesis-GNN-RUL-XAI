@@ -330,7 +330,7 @@ def test_layer_rejects_mismatched_shapes(adjacency):
 
 
 @pytest.mark.parametrize(
-    "name", ["last_cycle", "mean_window", "window_summary", "raw_window", "lstm", "gru"]
+    "name", ["last_cycle", "mean_window", "window_summary", "raw_window", "lstm", "gru", "tcn"]
 )
 def test_the_input_row_carries_the_stage_and_every_learned_number_appears_once(adjacency, name):
     """The Input row counts the stage and names it only when it learns; the rows add up to the model."""
@@ -343,12 +343,12 @@ def test_the_input_row_carries_the_stage_and_every_learned_number_appears_once(a
     rows = model.layer_summary()
     first = rows[0]
     learned = sum(p.numel() for p in stage.parameters())
-    assert (learned > 0) == (name in ("lstm", "gru"))
+    assert (learned > 0) == (name in ("lstm", "gru", "tcn"))
     assert len(rows) == 7 and first["layer"] == "Input"
     assert first["in"] == "(B, 14, 30)"
     assert first["out"] == f"(B, 14, {stage.out_features})"
     assert first["parameters"] == learned
-    assert first["from"] == {"lstm": "LSTM", "gru": "GRU"}.get(name, "")
+    assert first["from"] == {"lstm": "LSTM", "gru": "GRU", "tcn": "TCN"}.get(name, "")
     assert sum(int(row["parameters"]) for row in rows) == model.count_parameters()
 
 
@@ -480,3 +480,131 @@ def test_the_default_networks_start_from_the_weights_they_started_from_before_sp
         pytest.skip(f"digests measured under PyTorch 2.15.0, this is {torch.__version__}")
     assert digest(ModelConfig()) == "50960d99e96174c2ea4672c99b8219589899245f8cefc89fb50e6f3d3b2be14b"
     assert digest(ModelConfig(temporal="lstm")) == "2bd20188f1d791ad22e2d0a7bc9b8a75dd14bf39b7806b8b64cef75920262011"
+
+
+# --- the TCN stage (assumption A-43, 2026-11-14) ---------------------------
+
+
+def _tcn(**settings):
+    """A TCN stage over 30-cycle windows of the fourteen sensors, seeded."""
+    from thesis_gnn_rul_xai.models import TCNStage
+
+    torch.manual_seed(0)
+    return TCNStage(window_size=30, n_nodes=14, **settings)
+
+
+@pytest.mark.parametrize(("kernel", "levels", "reach"), [(2, 1, 3), (2, 3, 15), (2, 4, 31), (3, 4, 61)])
+def test_the_tcn_reach_formula_is_the_cycles_that_move_the_last_output(kernel, levels, reach):
+    """1 + 2 (k - 1)(2^L - 1) cycles reach the last output, and no earlier one does.
+
+    Every multiplier and input is made positive, so every ReLU passes its input
+    on and each path the structure allows carries a gradient. With random
+    multipliers a ReLU that is off can cut the last few paths, so fewer cycles
+    move the output than the reach allows; never more.
+    """
+    from thesis_gnn_rul_xai.models import TCNStage, tcn_receptive_field
+
+    assert tcn_receptive_field(kernel, levels) == reach
+    width = reach + 5           # longer than the reach, so the edge is visible
+    stage = TCNStage(window_size=width, n_nodes=1, channels=4, kernel_size=kernel,
+                     levels=levels).double()
+    with torch.no_grad():
+        for parameter in stage.parameters():
+            parameter.fill_(0.1)
+    windows = torch.rand(1, 1, width, dtype=torch.float64) + 0.1
+    windows.requires_grad_(True)
+    stage(windows).sum().backward()
+    moved = (windows.grad[0, 0] != 0).nonzero().flatten().tolist()
+    assert moved == list(range(width - reach, width))
+    # With random multipliers the cycles that move the output are a subset.
+    torch.manual_seed(0)
+    random_stage = TCNStage(window_size=width, n_nodes=1, channels=4,
+                            kernel_size=kernel, levels=levels).double()
+    windows.grad = None
+    random_stage(windows).sum().backward()
+    assert set((windows.grad[0, 0] != 0).nonzero().flatten().tolist()) <= set(moved)
+
+
+def test_the_tcn_never_reads_a_later_cycle():
+    """Moving cycle 30 changes the block outputs at cycle 30 only, never at cycles 1 to 29."""
+    stage = _tcn(channels=8)
+    windows = torch.randn(3, 14, 30)
+    moved = windows.clone()
+    moved[:, :, 29] += 1.0
+    with torch.no_grad():
+        before, after = stage.blocks(windows), stage.blocks(moved)
+    assert torch.equal(before[:, :, :29], after[:, :, :29])
+    assert not torch.equal(before[:, :, 29], after[:, :, 29])
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_each_tcn_sensor_reads_only_its_own_window(shared):
+    """Changing one sensor's window changes that sensor's number and no other's."""
+    stage = _tcn(channels=8, shared_across_sensors=shared)
+    windows = torch.randn(2, 14, 30)
+    for sensor in (0, 5, 13):
+        moved = windows.clone()
+        moved[:, sensor, :] += 1.0
+        with torch.no_grad():
+            change = (stage(moved) - stage(windows)).abs().amax(dim=(0, 2))
+        assert change[sensor] > 0
+        assert torch.equal(change[torch.arange(14) != sensor], torch.zeros(13))
+
+
+def test_the_tcn_counts_its_parameters_as_written_out():
+    """Per sensor 14C^2 + 12C at kernel 2, four blocks and width 2 or more, times fourteen, plus the projection."""
+    for channels, total in ((8, 13_897), (16, 52_881), (32, 206_113)):
+        stage = _tcn(channels=channels)
+        per_sensor = 14 * channels**2 + 12 * channels
+        assert per_sensor * 14 + channels + 1 == total
+        assert sum(p.numel() for p in stage.parameters()) == total
+    shared = _tcn(channels=16, shared_across_sensors=True)
+    assert sum(p.numel() for p in shared.parameters()) == 14 * 16**2 + 12 * 16 + 17
+
+
+def test_the_tcn_blocks_have_two_convolutions_and_a_shortcut_where_widths_differ():
+    """Bai et al.'s block: two causal convolutions with ReLU, a 1x1 shortcut where widths change (here block 1)."""
+    stage = _tcn(channels=16)
+    blocks = list(stage.blocks)
+    assert len(blocks) == 4
+    assert [block.first.conv.dilation[0] for block in blocks] == [1, 2, 4, 8]
+    assert [block.second.conv.dilation[0] for block in blocks] == [1, 2, 4, 8]
+    assert all(block.first.conv.groups == 14 for block in blocks)
+    assert isinstance(blocks[0].shortcut, torch.nn.Conv1d)
+    assert all(isinstance(block.shortcut, torch.nn.Identity) for block in blocks[1:])
+    assert [block.first.left for block in blocks] == [1, 2, 4, 8]
+
+
+def test_a_tcn_that_cannot_see_the_whole_window_says_so(caplog):
+    """Three blocks of kernel 2 see 15 cycles of 30; the stage builds, and warns."""
+    import logging
+
+    with caplog.at_level(logging.WARNING):
+        stage = _tcn(channels=4, levels=3)
+    assert stage.receptive_field == 15
+    assert "only the last 15 of the 30 cycles" in caplog.text
+
+
+def test_the_tcn_settings_are_recorded_only_for_the_tcn(adjacency):
+    """Kernel and blocks join the record and the digest for a TCN, and are refused elsewhere."""
+    from thesis_gnn_rul_xai.models import ModelConfig, build_model
+
+    tcn = ModelConfig(temporal="tcn", temporal_hidden=16)
+    assert tcn.to_dict()["temporal_kernel"] == 2 and tcn.to_dict()["temporal_levels"] == 4
+    assert "temporal_kernel" not in ModelConfig(temporal="lstm").to_dict()
+    assert ModelConfig(temporal="tcn", temporal_kernel=3).digest() != tcn.digest()
+    with pytest.raises(ValueError, match="describe the TCN stage"):
+        ModelConfig(temporal="lstm", temporal_kernel=3)
+    with pytest.raises(ValueError, match="temporal_kernel must be at least 2"):
+        ModelConfig(temporal="tcn", temporal_kernel=1)
+    model = build_model(adjacency, ModelConfig(temporal="tcn", temporal_hidden=8, temporal_levels=3),
+                        window_size=30, rul_max=125)
+    assert model.temporal.levels == 3 and model.temporal.channels == 8
+    assert tuple(model(torch.randn(2, 14, 30)).shape) == (2,)
+
+
+def test_a_tcn_config_survives_a_round_trip_through_yaml(tmp_path):
+    from thesis_gnn_rul_xai.models import ModelConfig, load_model_config
+
+    config = ModelConfig(temporal="tcn", temporal_hidden=32, temporal_kernel=3, temporal_levels=2)
+    assert load_model_config(config.save(tmp_path / "model_config.yaml")) == config

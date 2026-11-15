@@ -20,7 +20,7 @@
     "var(--fig-core)", "var(--fig-cool)", "var(--fig-burn)", "var(--fig-fan)"];
   // The one vocabulary for temporal stages, job states and methods: the same
   // words in every label, chip, filter, toast and table cell.
-  var TEMPORAL = { lstm: "LSTM", gru: "GRU", last_cycle: "w/o LSTM", mean_window: "window average",
+  var TEMPORAL = { lstm: "LSTM", gru: "GRU", tcn: "TCN", last_cycle: "w/o LSTM", mean_window: "window average",
     window_summary: "window summary", raw_window: "whole window" };
   var STATUS = { queued: "Queued", running: "Running", cancelling: "Stopping", done: "Done",
     failed: "Failed", cancelled: "Stopped", interrupted: "Interrupted" };
@@ -427,9 +427,10 @@
     return value === null || value === undefined ? "not recorded" : (TEMPORAL[value] || value);
   }
 
-  // The stage with its size where it has one: "LSTM 32", "w/o LSTM".
+  // The stage with its size where it has one: "LSTM 32", "TCN 16", "w/o LSTM".
   function stageName(temporal, hidden) {
-    return temporalName(temporal) + ((temporal === "lstm" || temporal === "gru") && hidden ? " " + hidden : "");
+    var sized = temporal === "lstm" || temporal === "gru" || temporal === "tcn";
+    return temporalName(temporal) + (sized && hidden ? " " + hidden : "");
   }
 
   // The graph with its rescaling, when that is not the default: "physics", "physics · symmetric".
@@ -447,23 +448,42 @@
   function statusWord(status) { return STATUS[status] || status; }
 
   // A setting two runs differ in, named as the form names it, with its value in
-  // the form's own words. A record the form has no field for keeps its name.
+  // the form's own words. A record the form has no field for keeps its name,
+  // except the TCN's two settings, which take the names its Settings part gives them.
   var RECORD_LABELS = { seeds: "Seeds", split: "Held-back engines", commit: "Commit" };
   var RECORD_WORDS = { varies_with_seed: "a different draw for every seed", fixed: "the same for every seed",
     none: "none held back" };
+  // The settings only a TCN has (assumption A-43). A run of any other stage
+  // records neither, so for it they do not apply rather than went unrecorded.
+  var TCN_ONLY = { temporal_kernel: true, temporal_levels: true };
+  var NOT_A_TCN = "does not apply (not a TCN)";
 
-  function settingLabel(setting) {
+  function tcnLabel(setting) {
+    var last = setting.split(".").pop();
+    return TCN_ONLY[last] ? modelLabels("tcn")[last] : undefined;
+  }
+
+  // The form's hidden size is a memory size. A TCN has no memory, and the same
+  // setting is its width, so where a TCN is among the runs in view the label says so.
+  function hiddenLabel(label, setting, tcn) {
+    return tcn && setting.split(".").pop() === "temporal_hidden" ? label + ", or a TCN's width" : label;
+  }
+
+  function settingLabel(setting, tcn) {
     var field = S.fields && S.fields[setting.split(".").pop()];
-    return field ? field.label : (RECORD_LABELS[setting] || setting);
+    return hiddenLabel(field ? field.label : (RECORD_LABELS[setting] || tcnLabel(setting) || setting), setting, tcn);
   }
 
   function settingWords(setting, value) {
-    var field = S.fields && S.fields[setting.split(".").pop()];
+    var last = setting.split(".").pop();
+    var field = S.fields && S.fields[last];
     var choice = field && (field.choices || []).filter(function (c) { return c.value === value; })[0];
     if (choice) { return choice.label; }
     if (value === true || value === false) { return value ? "on" : "off"; }
-    if (value === null || value === undefined) { return "not recorded"; }
+    if (value === null || value === undefined) { return TCN_ONLY[last] ? NOT_A_TCN : "not recorded"; }
     if (Array.isArray(value)) { return value.join(" · "); }
+    // A stage the form does not offer, such as the TCN, keeps the page's one name for it.
+    if (last === "temporal" && TEMPORAL[value]) { return TEMPORAL[value]; }
     return RECORD_WORDS[value] || String(value);
   }
 
@@ -3156,19 +3176,22 @@
 
   // A parameter's name: the design form's where the form has a control for
   // it, otherwise the name a run's Settings part gives the record.
-  function paramLabel(key) {
+  function paramLabel(key, tcn) {
     var last = key.split(".").pop();
     var field = S.fields && S.fields[last];
-    return field ? field.label : RECORD_LABELS[key] || TRAINING_LABELS[last] || sentenceCase(last.replace(/_/g, " "));
+    return hiddenLabel(field ? field.label
+      : RECORD_LABELS[key] || tcnLabel(key) || TRAINING_LABELS[last] || sentenceCase(last.replace(/_/g, " ")), key, tcn);
   }
 
   // The group of the design form a parameter stands in. The form has no
   // control for how the engines were split, for what only the training
-  // files hold or for the commit; they join the group they belong to.
+  // files hold, for the TCN's filter length and blocks or for the commit;
+  // they join the group they belong to.
   function paramGroup(key) {
     var parts = key.split("."), field = S.fields && S.fields[parts[parts.length - 1]];
     var group = field ? (field.group === "procedure" ? "training" : field.group)
-      : key === "split" ? "training" : parts.length < 2 ? "record" : parts[0] === "model" ? "graph" : parts[0];
+      : key === "split" ? "training" : parts.length < 2 ? "record" : TCN_ONLY[parts[parts.length - 1]] ? "temporal"
+      : parts[0] === "model" ? "graph" : parts[0];
     return PARAM_GROUPS.indexOf(group) < 0 ? "record" : group;
   }
 
@@ -3186,6 +3209,7 @@
   // hold for it. It varies when they hold at least two.
   function runParameters(runs) {
     var seen = {}, keys = [], place = {};
+    var tcn = runs.some(function (run) { return (run.parameters || {})["model.temporal"] === "tcn"; });
     runs.forEach(function (run) {
       var p = run.parameters || {};
       Object.keys(p).forEach(function (key) {
@@ -3204,9 +3228,11 @@
         return typeof a.raw === "number" && typeof b.raw === "number" ? a.raw - b.raw
           : a.label.localeCompare(b.label, "en", { numeric: true });
       });
-      if (seen[key].recorded < runs.length) { choices.push({ value: UNRECORDED, label: "Not recorded" }); }
+      if (seen[key].recorded < runs.length) {
+        choices.push({ value: UNRECORDED, label: TCN_ONLY[last] ? sentenceCase(NOT_A_TCN) : "Not recorded" });
+      }
       var at = place[PARAM_FIELD[key] || last];
-      return { key: key, label: paramLabel(key), group: paramGroup(key), place: at === undefined ? 1000 : at,
+      return { key: key, label: paramLabel(key, tcn), group: paramGroup(key), place: at === undefined ? 1000 : at,
         choices: choices, varies: Object.keys(values).length > 1 };
     }).filter(function (p) {
       // What only a run's record holds, such as its commit, is given no
@@ -3490,6 +3516,10 @@
         if (!c.shared_seeds.length) {
           cautions.push({ level: "warn", text: "The two runs share no seed, so they cannot be paired." });
         }
+        // Whether a TCN is one of the two, so that its width is not called a memory size alone.
+        var tcn = [c.first.name, c.second.name].some(function (name) {
+          return (S.runs || []).some(function (r) { return r.name === name && r.temporal === "tcn"; });
+        }) || c.differences.some(function (d) { return d.setting === "model.temporal" && (d.first === "tcn" || d.second === "tcn"); });
         var rows = MEASURES.map(function (m) {
           var e = c.measures[m[0]];
           return "<tr><td>" + m[1] + '</td><td class="num"><strong>' + (e.mean_difference > 0 ? "+" : "") +
@@ -3504,7 +3534,7 @@
               var words = esc(settingWords(d.setting, v));
               return d.setting === "commit" ? '<span class="pg-nowrap">' + words + "</span>" : words;
             };
-            return "<tr><td>" + esc(settingLabel(d.setting)) + "</td><td>" + whole(d.first) +
+            return "<tr><td>" + esc(settingLabel(d.setting, tcn)) + "</td><td>" + whole(d.first) +
               "</td><td>" + whole(d.second) + "</td></tr>";
           }).join("") : '<tr><td colspan="3">Nothing, not even the commit.</td></tr>') + "</tbody></table>" +
           (c.shared_seeds.length ? '<table class="pg-mini"><thead><tr><th>Measure</th>' +
@@ -3545,7 +3575,7 @@
       complete: "Every sensor joined to every other", correlation: "Most correlated sensor pairs",
       random: "41 sensor pairs picked at random", rewired: "The physics graph rewired, connection counts kept",
       row: "Divide each receiving row by its total", symmetric: "Rescale using both sensors' connection counts",
-      lstm: "LSTM", gru: "GRU", last_cycle: "Keep the last reading", mean_window: "Average the window",
+      lstm: "LSTM", gru: "GRU", tcn: "TCN", last_cycle: "Keep the last reading", mean_window: "Average the window",
       raw_window: "Pass every cycle", window_summary: "Three numbers per sensor",
       adam: "Adam", mse: "Mean squared error", step: "One step down", exponential: "Exponential reduction",
       cosine: "Cosine reduction", plateau: "Reduce when validation stops improving", constant: "Constant rate",
@@ -3573,6 +3603,25 @@
       }).join("") + '</dl></section>';
   }
 
+  // The model settings a run's Settings part lists, in order. A TCN has no
+  // memory: its size is how many values each sensor's filters hand on per
+  // cycle, and it adds the cycles one filter reads and its number of blocks.
+  function modelLabels(temporal) {
+    var tcn = temporal === "tcn";
+    var labels = { temporal: "Temporal algorithm", temporal_hidden: tcn ? "Values per cycle (width)" : "Memory size" };
+    if (tcn) {
+      labels.temporal_kernel = "Cycles each filter reads";
+      labels.temporal_levels = "Blocks of filters";
+    }
+    labels.temporal_out_features = "Graph-input values per sensor";
+    labels.shared_across_sensors = tcn ? "Share one network across sensors" : "Share the recurrent network across sensors";
+    labels.spatial = "Graph layers in the network";
+    labels.gcn_hidden = "Values after each graph layer";
+    labels.fc_hidden = "Fully connected width";
+    labels.gcn_bias = "Add offsets in graph layers";
+    return labels;
+  }
+
   function runConfiguration(d) {
     var summary = d.recorded_summary || {}, preprocessing = copy(d.preprocessing || {});
     var model = copy(d.model || {}), training = copy(summary.training || d.training || {});
@@ -3592,8 +3641,9 @@
       var saved = summary[key === "temporal" ? "temporal_stage" : key];
       if (model[key] === undefined && saved !== undefined) { model[key] = saved; modelFallback[key] = true; }
     });
-    // A run stored before the graph layers could be left out recorded no
-    // choice and had them; the server says so, and the page marks it.
+    // A run with the graph layers records no line for them: the record leaves
+    // that default out, as every run stored before they could be left out
+    // did too. The server says so, and the page marks it.
     var spatialAssumed = model.spatial === undefined && d.spatial !== undefined;
     if (spatialAssumed) { model.spatial = d.spatial; }
     var seeds = Object.keys(d.per_seed || {});
@@ -3640,14 +3690,11 @@
         return savedSettingValue(key, preprocessing[key]) + (preparationFallback[key] ? ' <span class="pg-setting-raw">(run summary)</span>' : '');
       }) +
       savedSettingsGroup("Temporal algorithm and GNN", (summary.model ? "Saved model settings in the run summary." : "Saved model configuration.") +
-        (model.temporal && model.temporal !== "lstm" && model.temporal !== "gru" ?
-          " Memory size, conversion width and recurrent sharing are unused by this temporal route." : ""), {
-        temporal: "Temporal algorithm", temporal_hidden: "Memory size", temporal_out_features: "Graph-input values per sensor",
-        shared_across_sensors: "Share the recurrent network across sensors", spatial: "Graph layers in the network",
-        gcn_hidden: "Values after each graph layer", fc_hidden: "Fully connected width", gcn_bias: "Add offsets in graph layers"
-      }, model, function (key) {
+        (model.temporal && ["lstm", "gru", "tcn"].indexOf(model.temporal) < 0 ?
+          " Memory size, conversion width and recurrent sharing are unused by this temporal route." : ""),
+        modelLabels(model.temporal), model, function (key) {
         if (key === "spatial" && spatialAssumed) {
-          return savedSettingValue(key, model[key]) + ' <span class="pg-setting-raw">(not recorded: stored before the choice existed)</span>';
+          return savedSettingValue(key, model[key]) + ' <span class="pg-setting-raw">(no line in the record, which means the three graph layers)</span>';
         }
         return savedSettingValue(key, model[key]) + (modelFallback[key] ? ' <span class="pg-setting-raw">(run summary)</span>' : '');
       }) +
@@ -3663,7 +3710,7 @@
     var titles = { "A-26": "Temporal choices", "F-16": "Choosing the reported weights", "A-02": "Test-label ceiling",
       "D-6": "Last-reading temporal route", "Section 2.2": "Shared sensor network", "Table 4": "Different layer widths",
       "A-17": "Learning-rate schedule", "D-2": "Complete sensor graph", "A-27": "Graph varies with the training engines",
-      "A-23": "Test engines left out", "A-42": "No graph layers" };
+      "A-23": "Test engines left out", "A-42": "No graph layers", "A-43": "A stage the paper does not have" };
     return '<section class="pg-run-section pg-run-interpretation" id="pg-run-interpretation" aria-labelledby="pg-run-interpretation-title">' +
       '<div class="pg-run-section-head"><h3 id="pg-run-interpretation-title">How to interpret this run</h3>' + compared + "</div>" +
       '<div class="pg-run-notes">' + cautions.map(function (c) {
@@ -3930,12 +3977,24 @@
     s.fixed_split = d.split === "fixed";
     // A run trained from the command line can hold a value the form does not
     // offer, such as a graph drawn at random (assumption A-41); the form keeps
-    // its default for it and says so.
+    // its default for it and says so. A temporal stage the form does not
+    // offer, such as the TCN (assumption A-43), takes its own settings with
+    // it: the form's default stage gets the form's default sizes too, so that
+    // a TCN's width is not carried over as a memory size.
+    var STAGE_OWN = ["temporal_hidden", "temporal_out_features", "shared_across_sensors"];
     Object.keys(s).forEach(function (k) {
       var field = S.fields && S.fields[k];
       if (field && field.choices && !field.choices.some(function (c) { return c.value === s[k]; })) {
-        T.toast(field.label + ": this run used “" + String(s[k]) + "”, which the form does not offer, " +
-          "so the form's default is set instead.", 7000);
+        var also = "";
+        if (k === "temporal") {
+          var reset = STAGE_OWN.filter(function (key) { return s[key] !== S.options.defaults[key]; });
+          STAGE_OWN.forEach(function (key) { s[key] = S.options.defaults[key]; });
+          also = reset.length ? ", and so are its defaults for " + reset.map(function (key) {
+            return "“" + ((S.fields && S.fields[key]) || { label: key }).label + "”";
+          }).join(" and ") : "";
+        }
+        T.toast(field.label + ": this run used “" + (k === "temporal" ? temporalName(s[k]) : String(s[k])) +
+          "”, which the form does not offer, so the form's default is set instead" + also + ".", 7000);
         s[k] = S.options.defaults[k];
       }
     });

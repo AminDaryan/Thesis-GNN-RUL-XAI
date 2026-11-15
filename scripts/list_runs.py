@@ -86,9 +86,13 @@ def describe_run(folder: Path, root: Path) -> dict[str, Any]:
     for key, value in training.items():
         if key not in ("seed", "device"):
             row[f"train.{key}"] = _flat(value)
-    for key in ("temporal_stage", "lr_schedule", "early_stopping", "reported_weights", "split"):
+    for key in ("temporal_stage", "temporal_hidden", "temporal_receptive_field",
+                "lr_schedule", "early_stopping", "reported_weights", "split"):
         if key in summary:
             row[key] = summary[key]
+    # Recorded from 2026-11-14 on; older runs leave these columns empty.
+    for part, count in summary.get("learned_parameters", {}).items():
+        row[f"parameters.{part}"] = count
     return row
 
 

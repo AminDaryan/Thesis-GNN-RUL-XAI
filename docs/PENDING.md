@@ -156,6 +156,17 @@ Spearman (1904), cited since 2026-11-14 on the C-MAPSS page for the name
 "attenuation" (finding F-23), is free from the Internet Archive, which refused
 this network; its two passages were checked against the Internet Archive's
 text of the scan, made by character recognition, not against the scan itself.
+Bai, Kolter and Koltun (2018), the design of the TCN stage (assumption A-43),
+is free from arXiv, and its quotations were checked against version 2's text
+on 2026-11-15, but no copy has been downloaded, so nothing ties those section
+numbers to a checksum. Liu et al. (2023), Wen et al.'s reference 53, is open
+access; only its abstract and its description of the model have been read.
+
+- Wen et al.'s Table 7 gives the row "TCN [53]" a score of 4065 on FD001,
+  where the abstract of the article it cites, Liu et al. (2023), gives 161;
+  their Table 8's RMSE for the row, 18.01, is the abstract's. Read the
+  article's results table (its Table 4, an image on the publisher's page) and,
+  if it says 161 too, write the disagreement up as a finding about the paper.
 
 - `README.md`'s glossary entry on data leakage credits Kapoor and Narayanan
   with more than the preprint's sentence says; check it against the 2023
@@ -226,9 +237,17 @@ says no stored run separates the device from the PyTorch version; this one is
 on the processor, so the device alone does not explain the 16.496, but it also
 differs from the 2.13.0 runs in commit, so the code is not ruled out either.
 
+The number of processor threads is a fourth candidate. It alone moves a
+trained network: on 2026-11-14 one seed of the recurrent stage gave a test RMSE
+of 13.040 with two threads, 13.508 with one and 12.416 with four, from the same
+code on the same machine (`src/thesis_gnn_rul_xai/utils/README.md`). Every
+run's `summary.json` records `environment.torch_threads`: the 2.13.0 runs at
+`5602773-dirty` and `f4f40ad` recorded 8, and the `a05da94` run's count, which
+is not in the cloud copy of `reports/`, has not been read.
+
 **How to check:** train the default at `f4f40ad`, whose clean checkout
 reproduced 16.496 under 2.13.0, again under PyTorch 2.14.1 on the processor,
-and compare seed by seed.
+with the thread count the 2.13.0 run recorded, and compare seed by seed.
 
 **What finishing looks like:** A-07's paragraph on the two figures says which
 of code, version or device moves them, and the Reading results page names the
@@ -346,3 +365,41 @@ that no connection runs behind a marker it does not end on and none runs
 through a number, a test that holds both as the engine's does, pictures
 before and after, the sentence about the graph layout in the playground's
 README brought up to date, and this entry deleted.
+
+---
+
+## P-36 — The last-reading network's Shapley values read four sensors against their direction with wear
+
+Found on 2026-11-15 by the comparison of temporal stages (assumption A-43,
+which has the numbers and the code). In the network that hands the graph each
+sensor's last reading, the default, every Shapley value had the sign opposite
+to that reading's distance from the average training window, on all of them
+with the readings mapped onto 0 to 1 and on 0.989 ± 0.017 with the default
+rescaling, in runs trained for that comparison. So a low P30, phi, W31 or W32,
+readings that fall as an engine wears, adds life in those explanations, while
+a network with a learned stage before the graph reads each of the fourteen in
+its own direction. For P30 and W31 the graph forces it: each shares its column
+of the rescaled graph with a sensor that rises with wear, Ps30 and Nc (finding
+F-18), so the prediction depends on each pair only through the sum of its two
+readings. For phi and W32 nothing found so far forces it.
+
+**What is left.**
+
+- **The stored run the documentation explains.** Count the same share, sensor
+  by sensor, for the five-seed run of `config/fd001.yaml` that
+  `notebooks/xai/` and the website load, to see whether its explanations do
+  the same.
+- **Every place that reads a physical meaning into those signs**, on the
+  website, in the notebooks and in the READMEs: correct it, or say that it
+  describes the network and, for these four sensors, runs against the data.
+- **Why phi and W32.** The prediction depends on the fourteen readings only
+  through eight combinations of them, because the rescaled graph has only
+  eight independent rows (finding F-18). Whether those eight allow phi and W32
+  the other sign at all, or whether training merely did not find it, is not
+  known.
+- **The finding.** Write the result into finding F-18, whose groups cause it
+  for P30 and W31, or into a finding of its own.
+
+**What finishing looks like:** the share known for the stored default run, the
+documents that read the signs corrected, the cause for phi and W32 measured or
+stated as open, and the finding written; then this entry deleted.

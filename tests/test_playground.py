@@ -2651,3 +2651,122 @@ def test_the_summary_plot_s_colour_scale_is_readable_on_both_pages():
         lowest.append(round(min(ratios), 2))
     # Light page, then dark. The two-colour scale used until 2026-11-14 gave 3.01 and 2.10 at its opacity of 0.8.
     assert lowest == [3.44, 3.36] and min(lowest) >= 3
+
+
+def test_a_tcn_run_is_named_and_cautioned_as_a_tcn():
+    """A stored TCN run is listed with its width and cautioned that the stage itself is not the paper's."""
+    settings = {"subset": "FD001", "temporal": "tcn", "temporal_hidden": 16, "seeds": 5,
+                "graph": "physics", "validation_fraction": 0.2, "shared_across_sensors": False}
+    assert playground.job_label(settings).split(" · ")[:2] == ["FD001", "TCN 16"]
+    notes = playground.caveats(settings)
+    refs = [note["ref"] for note in notes]
+    assert refs.count("A-43") == 1 and "A-26" not in refs and "Section 2.2" not in refs
+    tcn_note = next(note["text"] for note in notes if note["ref"] == "A-43")
+    assert tcn_note.startswith("The paper's own network has no temporal convolutional network (TCN)")
+    shared = playground.caveats({**settings, "shared_across_sensors": True})
+    assert [note["ref"] for note in shared].count("Section 2.2") == 1
+    # Sharing an LSTM leaves the paper's stage; sharing a TCN leaves a stage the paper never had.
+    shared_lstm = playground.caveats({**settings, "temporal": "lstm", "shared_across_sensors": True})
+    words = {name: next(note["text"] for note in found if note["ref"] == "Section 2.2")
+             for name, found in (("tcn", shared), ("lstm", shared_lstm))}
+    assert "departs further" in words["tcn"] and "departs further" not in words["lstm"]
+
+
+def test_a_stored_tcn_run_is_described_as_a_tcn():
+    """Its settings name the convolution's width, filter length and blocks, and never call them unused memory."""
+    import shutil
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is needed to check the saved-settings view.")
+    script = r"""
+const fs = require('fs'), vm = require('vm'), assert = require('node:assert/strict');
+const context = {window: {}};
+vm.createContext(context);
+const source = fs.readFileSync('src/thesis_gnn_rul_xai/docsite/assets/playground.js', 'utf8');
+vm.runInContext(source.replace('window.thesisPlayground = start;', `
+  window.test = {runConfiguration, stageName, setup: function (helpers) { T = helpers; }};`), context);
+const P = context.window.test;
+P.setup({escapeHtml: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;').replace(/"/g, '&quot;')});
+const html = P.runConfiguration({model: {temporal: 'tcn', temporal_hidden: 16, temporal_kernel: 2,
+  temporal_levels: 4, temporal_out_features: 1, shared_across_sensors: false}, results: [{seed: 42}]});
+function setting(key) { return html.split('data-setting="' + key + '">')[1].split('</dd>')[0]; }
+// Named as LSTM and GRU are: whether one network serves every sensor has its own line.
+assert.match(setting('temporal'), /<dd>TCN <span class="pg-setting-raw">\(tcn\)<\/span>$/);
+assert.match(setting('temporal_hidden'), /Values per cycle \(width\)<\/dt><dd>16/);
+assert.match(setting('temporal_kernel'), /Cycles each filter reads<\/dt><dd>2/);
+assert.match(setting('temporal_levels'), /Blocks of filters<\/dt><dd>4/);
+assert.ok(!html.includes('unused by this temporal route') && !html.includes('Memory size'));
+const lstm = P.runConfiguration({model: {temporal: 'lstm', temporal_hidden: 32}, results: [{seed: 42}]});
+assert.ok(lstm.includes('Memory size') && !lstm.includes('data-setting="temporal_kernel"'));
+assert.equal(P.stageName('tcn', 16), 'TCN 16');
+assert.equal(P.stageName('lstm', 32), 'LSTM 32');
+"""
+    done = subprocess.run([node, "-e", script], text=True, encoding="utf-8", capture_output=True, cwd=ROOT,
+                          timeout=120)
+    assert done.returncode == 0, done.stderr
+
+
+def test_the_run_list_and_the_form_use_a_tcn_s_own_words():
+    """More filters and the comparison name the TCN's settings as its page does; set up again resets its sizes."""
+    import shutil
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is needed to check the run list's words for a TCN.")
+    script = r"""
+const fs = require('fs'), vm = require('vm'), assert = require('node:assert/strict');
+const options = JSON.parse(fs.readFileSync(0, 'utf8'));
+const context = {window: {location: {hash: ''}}};
+vm.createContext(context);
+const source = fs.readFileSync('src/thesis_gnn_rul_xai/docsite/assets/playground.js', 'utf8');
+vm.runInContext(source.replace('window.thesisPlayground = start;', `
+  window.test = {runParameters, settingLabel, settingWords, settingsFromRun,
+    setup: function (helpers, state) { T = helpers; S = state; }};`), context);
+const P = context.window.test;
+const fields = {};
+options.fields.forEach(f => { fields[f.key] = f; });
+const toasts = [];
+P.setup({escapeHtml: s => String(s), toast: text => toasts.push(text)}, {options, fields, runs: [], jobs: []});
+const common = {'preprocessing.subset': 'FD001', 'preprocessing.graph': 'physics', 'model.temporal_out_features': 1};
+const lstm = {name: 'lstm', parameters: Object.assign({'model.temporal': 'lstm', 'model.temporal_hidden': 32}, common)};
+const runs = [lstm,
+  {name: 'tcn16', parameters: Object.assign({'model.temporal': 'tcn', 'model.temporal_hidden': 16,
+    'model.temporal_kernel': 2, 'model.temporal_levels': 4}, common)},
+  {name: 'tcn8', parameters: Object.assign({'model.temporal': 'tcn', 'model.temporal_hidden': 8,
+    'model.temporal_kernel': 3, 'model.temporal_levels': 3}, common)}];
+const by = {};
+P.runParameters(runs).forEach(p => { by[p.key] = p; });
+// Filed with the temporal stage under the names a run's Settings part gives them,
+// and said not to apply to the LSTM run, which records neither.
+assert.equal(by['model.temporal_kernel'].label, 'Cycles each filter reads');
+assert.equal(by['model.temporal_levels'].label, 'Blocks of filters');
+assert.equal(by['model.temporal_kernel'].group + ' ' + by['model.temporal_levels'].group, 'temporal temporal');
+assert.equal(by['model.temporal_kernel'].choices.map(c => c.label).join(' | '), '2 | 3 | Does not apply (not a TCN)');
+// A TCN's width is not offered as a memory size alone, and without a TCN nothing changes.
+assert.equal(by['model.temporal_hidden'].label, fields.temporal_hidden.label + ", or a TCN's width");
+const lstm64 = {name: 'lstm64', parameters: Object.assign({}, lstm.parameters, {'model.temporal_hidden': 64})};
+assert.equal(P.runParameters([lstm, lstm64]).filter(p => p.key === 'model.temporal_hidden')[0].label,
+  fields.temporal_hidden.label);
+// The comparison's words for the same things.
+assert.equal(P.settingWords('model.temporal', 'tcn'), 'TCN');
+assert.equal(P.settingWords('model.temporal_kernel', null), 'does not apply (not a TCN)');
+assert.equal(P.settingLabel('model.temporal_levels'), 'Blocks of filters');
+assert.equal(P.settingLabel('model.temporal_hidden', true), fields.temporal_hidden.label + ", or a TCN's width");
+// Set these settings up again: the form's default stage comes with its own
+// default sizes, and the one message names each setting that was reset.
+const again = P.settingsFromRun({preprocessing: {}, model: {temporal: 'tcn', temporal_hidden: 16, temporal_kernel: 2,
+  temporal_levels: 4, temporal_out_features: 1, shared_across_sensors: true},
+  training: {epochs: 200, batch_size: 32, learning_rate: 0.001, final_learning_rate: 0.0001, early_stopping_patience: null}});
+for (const key of ['temporal', 'temporal_hidden', 'temporal_out_features', 'shared_across_sensors']) {
+  assert.equal(again[key], options.defaults[key], key);
+}
+assert.equal(toasts.length, 1);
+assert.ok(toasts[0].includes('“TCN”') && toasts[0].includes(fields.temporal_hidden.label) &&
+  toasts[0].includes(fields.shared_across_sensors.label) && !toasts[0].includes(fields.temporal_out_features.label),
+  toasts[0]);
+"""
+    done = subprocess.run([node, "-e", script], input=json.dumps(playground.options()), text=True, encoding="utf-8",
+                          capture_output=True, cwd=ROOT, timeout=120)
+    assert done.returncode == 0, done.stderr
