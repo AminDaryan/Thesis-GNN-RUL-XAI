@@ -1,0 +1,799 @@
+diff --git a/scripts/list_runs.py b/scripts/list_runs.py
+index 0361fdd..277c8c0 100644
+--- a/scripts/list_runs.py
++++ b/scripts/list_runs.py
+@@ -86,9 +86,13 @@ def describe_run(folder: Path, root: Path) -> dict[str, Any]:
+     for key, value in training.items():
+         if key not in ("seed", "device"):
+             row[f"train.{key}"] = _flat(value)
+-    for key in ("temporal_stage", "lr_schedule", "early_stopping", "reported_weights", "split"):
++    for key in ("temporal_stage", "temporal_hidden", "temporal_receptive_field",
++                "lr_schedule", "early_stopping", "reported_weights", "split"):
+         if key in summary:
+             row[key] = summary[key]
++    # Recorded from 2026-11-14 on; older runs leave these columns empty.
++    for part, count in summary.get("learned_parameters", {}).items():
++        row[f"parameters.{part}"] = count
+     return row
+ 
+ 
+diff --git a/scripts/train.py b/scripts/train.py
+index baf664a..29c77a6 100644
+--- a/scripts/train.py
++++ b/scripts/train.py
+@@ -81,6 +81,7 @@ from thesis_gnn_rul_xai.evaluation import evaluate
+ from thesis_gnn_rul_xai.evaluation.published import published_row
+ from thesis_gnn_rul_xai.graph.adjacency import connections_of
+ from thesis_gnn_rul_xai.models import ModelConfig, build_model
++from thesis_gnn_rul_xai.models.temporal import tcn_receptive_field
+ from thesis_gnn_rul_xai.training import TrainingConfig, predict, train
+ from thesis_gnn_rul_xai.utils.logging_setup import configure_logging
+ from thesis_gnn_rul_xai.utils.paths import raw_data_dir, reports_dir
+@@ -184,7 +185,7 @@ def main() -> int:
+                         default="step", help="See assumption A-17")
+     parser.add_argument("--temporal", default="last_cycle",
+                         choices=["last_cycle", "mean_window", "window_summary",
+-                                 "raw_window", "lstm", "gru"],
++                                 "raw_window", "lstm", "gru", "tcn"],
+                         help="Which temporal stage sits in front of the graph "
+                              "layers. 'last_cycle' is the stand-in of A-07; "
+                              "'lstm' is the paper's own Section 2.2 stage, one "
+@@ -192,10 +193,17 @@ def main() -> int:
+                              "sensor its last reading, average and change over "
+                              "the window, which the paper does not (A-28); 'gru' "
+                              "puts a gated recurrent unit where each LSTM goes, "
+-                             "a stage the paper does not have (A-36)")
++                             "a stage the paper does not have (A-36); 'tcn' "
++                             "gives each sensor its own causal, dilated "
++                             "convolutional network, also not in the paper (A-43)")
+     parser.add_argument("--temporal-hidden", type=int, default=32,
+                         help="Hidden size of the recurrent stage (A-26; the "
+-                             "paper states none)")
++                             "paper states none), or the TCN's width (A-43)")
++    parser.add_argument("--temporal-kernel", type=int, default=2,
++                        help="TCN only: cycles each convolution reads (A-43: 2)")
++    parser.add_argument("--temporal-levels", type=int, default=4,
++                        help="TCN only: blocks, spaced 1, 2, 4, ... cycles apart "
++                             "(A-43: 4, so the last output sees 31 cycles)")
+     parser.add_argument("--temporal-out-features", type=int, default=1,
+                         help="Numbers per sensor the recurrent stage hands on "
+                              "(A-26 chose 1, the width Table 4 prints)")
+@@ -273,6 +281,8 @@ def main() -> int:
+             temporal_hidden=arguments.temporal_hidden,
+             temporal_out_features=arguments.temporal_out_features,
+             shared_across_sensors=arguments.shared_across_sensors,
++            temporal_kernel=arguments.temporal_kernel,
++            temporal_levels=arguments.temporal_levels,
+             **({"gcn_hidden": tuple(arguments.gcn_hidden)} if arguments.gcn_hidden else {}),
+             **({"fc_hidden": arguments.fc_hidden} if arguments.fc_hidden else {}),
+             gcn_bias=arguments.gcn_bias,
+@@ -510,7 +520,8 @@ def main() -> int:
+     # stage, so it does not count as a difference for the `net` digest either.
+     default_model = ModelConfig(
+         temporal=arguments.temporal, temporal_hidden=arguments.temporal_hidden,
+-        spatial=arguments.spatial,
++        spatial=arguments.spatial, temporal_kernel=arguments.temporal_kernel,
++        temporal_levels=arguments.temporal_levels,
+     )
+     training_settings = {
+         key: getattr(training_template, key)
+@@ -538,6 +549,11 @@ def main() -> int:
+         + ("" if arguments.temporal == "last_cycle"
+            else f"_{arguments.temporal}{arguments.temporal_hidden}"
+            if arguments.temporal in ("lstm", "gru")
++           # ASSUMPTION A-43: the TCN's width, kernel and blocks are all in its
++           # name, so two TCN runs with different reach never look alike.
++           else f"_tcn{arguments.temporal_hidden}k{arguments.temporal_kernel}"
++                f"l{arguments.temporal_levels}"
++           if arguments.temporal == "tcn"
+            else f"_{arguments.temporal}")
+         # ASSUMPTION A-42: no graph layers, nothing in their place. Marked after
+         # the temporal stage; the default (Table 4's graph layers) stays silent.
+@@ -602,7 +618,7 @@ def main() -> int:
+                 "temporal_stage": arguments.temporal,
+                 "temporal_hidden": (
+                     arguments.temporal_hidden
+-                    if arguments.temporal in ("lstm", "gru")
++                    if arguments.temporal in ("lstm", "gru", "tcn")
+                     else None
+                 ),
+                 # Every preprocessing setting, so a run can be read from this
+@@ -611,6 +627,22 @@ def main() -> int:
+                 "preprocessing": settings_without_notes(preprocessing.to_dict()),
+                 "model": model_config.to_dict(),
+                 "training": {**training_settings, "lr_schedule": arguments.lr_schedule},
++                # How many numbers the network learns, in all and in its
++                # temporal stage, so networks of different kinds can be set
++                # side by side at matched size; added 2026-11-14 with the TCN.
++                "learned_parameters": {
++                    "total": sum(
++                        value.numel() for key, value in artefacts[0]["state"].items()
++                        if key != "adjacency"
++                    ),
++                    "temporal": sum(
++                        value.numel() for key, value in artefacts[0]["state"].items()
++                        if key.startswith("temporal.")
++                    ),
++                },
++                **({"temporal_receptive_field": tcn_receptive_field(
++                        arguments.temporal_kernel, arguments.temporal_levels)}
++                   if arguments.temporal == "tcn" else {}),
+                 "seed_folders": [f"seed_{kept['seed']}" for kept in artefacts],
+                 # The seed each seed folder's graph was drawn from, in the same
+                 # order; null for a graph that is not drawn at random (A-41).
+diff --git a/src/thesis_gnn_rul_xai/models/README.md b/src/thesis_gnn_rul_xai/models/README.md
+index 3f2d8c9..a23e4e4 100644
+--- a/src/thesis_gnn_rul_xai/models/README.md
++++ b/src/thesis_gnn_rul_xai/models/README.md
+@@ -24,7 +24,7 @@ pip install -e ".[model]"
+ | `layers.py` | `GraphConvolution`, one graph convolution layer. |
+ | `estgnn.py` | `ESTGNN`, the whole network: a temporal stage, three graph convolutions, a flatten, two dense layers. Built with `spatial="none"` it has no graph convolutions at all ([A network without graph layers](#a-network-without-graph-layers)). |
+ | `temporal/` | The temporal stages, each a different way of turning one sensor's 30-cycle window into what the graph layers read. That folder has its own README. |
+-| `config.py` | `ModelConfig`, the eight settings that decide the network's shape, kept in one record a run can save; and `build_model`, which builds the network such a record describes. Explained under [Writing down which network a run used](#writing-down-which-network-a-run-used). |
++| `config.py` | `ModelConfig`, the ten settings that decide the network's shape, kept in one record a run can save; and `build_model`, which builds the network such a record describes. Explained under [Writing down which network a run used](#writing-down-which-network-a-run-used). |
+ | `__init__.py` | Re-exports the names above, so `from thesis_gnn_rul_xai.models import ModelConfig` works. |
+ 
+ ## What the network is
+@@ -287,6 +287,11 @@ With **`last_cycle` and `spatial="none"`**, two parts of the paper's network are
+ gone, the recurrent stage and the graph layers. Table 11 has no row that
+ removes both, so no published number applies.
+ 
++With **`gru`** or **`tcn`** the temporal stage is one the paper does not have
++(assumptions A-36 and A-43), so no published row applies either. The paper's
++rows "GRU [55]" and "TCN [53]" in Tables 7 to 10 are other published networks,
++not ESTGNN with that stage in front of its graph layers.
++
+ ## A network without graph layers
+ 
+ ### Why it exists
+@@ -400,7 +405,7 @@ sensor ever receives a neighbour's numbers. That graph is not built here
+ ### The problem
+ 
+ A stored result is worth quoting only if someone can say which network
+-produced it. The shape of the network is decided by eight settings, and they
++produced it. The shape of the network is decided by ten settings, and they
+ arrive from different places: the training script's command line, the
+ documentation site's playground, and, when an explanation is computed later,
+ the folder of a run that finished days ago. If each of those places built the
+@@ -408,44 +413,50 @@ network its own way, two of them could read the same settings and build two
+ different networks, and nothing would say so.
+ 
+ `config.py` answers that with two things. `ModelConfig` is one record holding
+-all eight settings. `build_model` is the one function that turns such a record
++all ten settings. `build_model` is the one function that turns such a record
+ into a network. The training script, the playground and the reader of stored
+ runs in `training/stored.py` all go through both.
+ 
+-### The eight settings
++### The ten settings
+ 
+ | Setting | Default | Where the default comes from |
+ |---|---|---|
+ | `temporal` | `"last_cycle"` | Our choice: keep the most recent reading of each window (assumption A-07), so the paper's LSTM stage is off (assumption A-11). |
+-| `temporal_hidden` | `32` | Our choice, since the paper never gives the LSTM's size (assumption A-26). Read only by `lstm` and `gru`, the two stages that read a window one cycle at a time and carry a running summary of size `temporal_hidden` from cycle to cycle. |
++| `temporal_hidden` | `32` | Our choice, since the paper never gives the LSTM's size (assumption A-26). Read by `lstm` and `gru`, the two stages that read a window one cycle at a time and carry a running summary of size `temporal_hidden` from cycle to cycle, and by `tcn` as the number of channels, the numbers per cycle each of its convolutions hands on (assumption A-43). |
+ | `temporal_out_features` | `1` | How many numbers each sensor hands the graph layers. Table 4 prints the input to the first graph layer as `[batch size,14,1]`. |
+ | `shared_across_sensors` | `False` | Section 2.2 of the paper gives each sensor "a dedicated LSTM network", so one network shared by all fourteen is not the paper. |
+ | `gcn_hidden` | `(32, 64, 32)` | Table 4: GCN-1, GCN-2 and GCN-3 output 32, 64 and 32 numbers per sensor. |
+ | `fc_hidden` | `128` | Table 4: FC-1 outputs 128. |
+ | `gcn_bias` | `False` | Our choice: Table 4 lists only a weight matrix for each graph layer (assumption A-12). |
+ | `spatial` | `"gcn"` | What sits between the temporal stage and the dense layers. `"gcn"` is Table 4's three graph layers; `"none"` removes them and puts nothing in their place, which is how this project reads the paper's "ESTGNN w/o GCN" (assumption A-42). Explained under [A network without graph layers](#a-network-without-graph-layers). |
++| `temporal_kernel` | `2` | `tcn` only: how many cycles each of its convolutions reads (assumption A-43). |
++| `temporal_levels` | `4` | `tcn` only: how many blocks it stacks, spaced 1, 2, 4, … cycles apart; with kernel 2 and four blocks the last output can be influenced by 31 cycles, one more than the window (assumption A-43). |
+ 
+ A record checks its values the moment it is made, so a bad setting stops the
+ program before any training starts rather than after an hour of it:
+ 
+ ```text
+ ModelConfig(temporal="transformer")
+-  -> ValueError: temporal must be one of ['last_cycle', 'mean_window', 'window_summary', 'raw_window', 'lstm', 'gru'], got 'transformer'.
++  -> ValueError: temporal must be one of ['last_cycle', 'mean_window', 'window_summary', 'raw_window', 'lstm', 'gru', 'tcn'], got 'transformer'.
+ ModelConfig(fc_hidden=0)
+   -> ValueError: fc_hidden must be at least 1, got 0.
+ ModelConfig(spatial="gat")
+   -> ValueError: spatial must be one of ['gcn', 'none'], got 'gat'.
+ ModelConfig(spatial="none", gcn_hidden=(16,))
+   -> ValueError: gcn_hidden and gcn_bias describe the graph layers, and with spatial='none' there are none; leave both at their defaults.
++ModelConfig(temporal="lstm", temporal_kernel=3)
++  -> ValueError: temporal_kernel and temporal_levels describe the TCN stage; with temporal='lstm' leave both at their defaults.
+ ```
+ 
+-The last refusal exists because the network's fingerprint, described below, is
++The last two refusals exist because the network's fingerprint, described below, is
+ made from every setting. A width for graph layers that are not built would
+ change the fingerprint and the folder name without changing the network, and
+ one network would be filed under two names.
+ 
+ `recurrent` is a yes-or-no answer read off the record: `True` for `lstm` and
+-`gru`, the two stages that have a hidden size at all, and `False` otherwise.
++`gru`, the two stages that carry a memory from cycle to cycle, and `False`
++otherwise. `learned_temporal` is `True` for those two and for `tcn`, the three
++stages whose size `temporal_hidden` sets.
+ `has_graph_layers` is another: `False` only when `spatial` is `"none"`.
+ 
+ ### Saving the record beside a run, and reading it back
+@@ -472,7 +483,9 @@ the fingerprint below are made from, leaves `spatial` out while it is `"gcn"`,
+ so the record of a default network is the same, character for character, as
+ it was before the setting existed, and every stored run's name and fingerprint
+ still describe it. A network without graph layers gets one more line,
+-`spatial: none`. A file without the line loads as `"gcn"`, which is what every
++`spatial: none`. In the same way `temporal_kernel` and `temporal_levels` appear
++only in the record of a `tcn` network, so no record or fingerprint made before
++they existed on 2026-11-14 changed. A file without the line loads as `"gcn"`, which is what every
+ run stored before 2026-11-13 trained.
+ 
+ `load_model_config(path)` reads such a file back into a `ModelConfig`, and
+@@ -481,9 +494,14 @@ refuses a key it does not know. Python would refuse one anyway, with
+ exists so the message names the file and lists every key that is allowed:
+ 
+ ```text
+-Unknown model setting(s) in .../bad.yaml: ['hidden']. Valid keys are: ['fc_hidden', 'gcn_bias', 'gcn_hidden', 'shared_across_sensors', 'temporal', 'temporal_hidden', 'temporal_out_features'].
++Unknown model setting(s) in .../bad.yaml: ['hidden']. Valid keys are: ['fc_hidden', 'gcn_bias', 'gcn_hidden', 'shared_across_sensors', 'spatial', 'temporal', 'temporal_hidden', 'temporal_kernel', 'temporal_levels', 'temporal_out_features'].
+ ```
+ 
++**Correction, 2026-11-14.** Until this date the message above was printed here
++without `'spatial'`, which the real message has listed since that setting was
++added on 2026-11-13. Found while adding the TCN's two settings, by running the
++check rather than copying the old line.
++
+ A run from before `model_config.yaml` existed recorded only its temporal stage
+ and hidden size in `summary.json`, and `training/stored.py` rebuilds the record
+ from those two, with every other setting at its default.
+@@ -491,7 +509,7 @@ from those two, with every other setting at its default.
+ ### The six-character name of a network
+ 
+ A run folder's name has to change whenever the network does, or two different
+-networks would be filed under one name. Writing all eight settings into a
++networks would be filed under one name. Writing all ten settings into a
+ folder name would make it unreadable, so the record is reduced to a short
+ **fingerprint**: a few characters computed from the settings, which come out
+ the same every time for the same settings and completely different when any
+diff --git a/src/thesis_gnn_rul_xai/models/__init__.py b/src/thesis_gnn_rul_xai/models/__init__.py
+index 831a56d..0dbad12 100644
+--- a/src/thesis_gnn_rul_xai/models/__init__.py
++++ b/src/thesis_gnn_rul_xai/models/__init__.py
+@@ -13,9 +13,11 @@ from .temporal import (
+     LSTMStage,
+     MeanWindow,
+     RawWindow,
++    TCNStage,
+     TemporalStage,
+     WindowSummary,
+     build_temporal_stage,
++    tcn_receptive_field,
+ )
+ 
+ __all__ = [
+@@ -27,9 +29,11 @@ __all__ = [
+     "MeanWindow",
+     "ModelConfig",
+     "RawWindow",
++    "TCNStage",
+     "TemporalStage",
+     "WindowSummary",
+     "build_model",
+     "build_temporal_stage",
+     "load_model_config",
++    "tcn_receptive_field",
+ ]
+diff --git a/src/thesis_gnn_rul_xai/models/config.py b/src/thesis_gnn_rul_xai/models/config.py
+index 549a126..2e22dc8 100644
+--- a/src/thesis_gnn_rul_xai/models/config.py
++++ b/src/thesis_gnn_rul_xai/models/config.py
+@@ -41,6 +41,11 @@ class ModelConfig:
+     # the temporal stage's (B, 14, F) is flattened straight into FC-1. Section 4.3
+     # names "ESTGNN w/o GCN" and never says what its layers were.
+     spatial: str = "gcn"
++    # ASSUMPTION A-43: the TCN stage's kernel and number of blocks; kernel 2 and
++    # four blocks let its last output see 31 cycles, just covering the window.
++    # Used only with temporal="tcn", and left out of the record otherwise.
++    temporal_kernel: int = 2
++    temporal_levels: int = 4
+ 
+     def __post_init__(self) -> None:
+         """Check every value, so a bad setting fails before any training starts."""
+@@ -58,9 +63,19 @@ class ModelConfig:
+             raise ValueError(
+                 f"gcn_hidden needs at least one positive width, got {self.gcn_hidden}."
+             )
+-        for name in ("temporal_hidden", "temporal_out_features", "fc_hidden"):
++        for name in ("temporal_hidden", "temporal_out_features", "fc_hidden",
++                     "temporal_levels"):
+             if int(getattr(self, name)) < 1:
+                 raise ValueError(f"{name} must be at least 1, got {getattr(self, name)}.")
++        if int(self.temporal_kernel) < 2:
++            raise ValueError(
++                f"temporal_kernel must be at least 2, got {self.temporal_kernel}."
++            )
++        if self.temporal != "tcn" and (self.temporal_kernel, self.temporal_levels) != (2, 4):
++            raise ValueError(
++                "temporal_kernel and temporal_levels describe the TCN stage; with "
++                f"temporal={self.temporal!r} leave both at their defaults."
++            )
+         # Two settings that would change the name and the digest of a network
+         # they cannot change are refused, so one network never gets two names.
+         if self.spatial == "none" and (self.gcn_hidden != GCN_HIDDEN_SIZES or self.gcn_bias):
+@@ -74,6 +89,11 @@ class ModelConfig:
+         """Whether the temporal stage has a hidden size at all."""
+         return self.temporal in ("lstm", "gru")
+ 
++    @property
++    def learned_temporal(self) -> bool:
++        """Whether the temporal stage has a width setting: recurrent or convolutional."""
++        return self.temporal in ("lstm", "gru", "tcn")
++
+     @property
+     def has_graph_layers(self) -> bool:
+         """Whether the network these settings describe has graph layers at all."""
+@@ -87,6 +107,10 @@ class ModelConfig:
+         # setting existed stays what it was; README.md says why.
+         if self.spatial == "gcn":
+             del settings["spatial"]
++        # The same for the TCN's two settings, which no other stage has.
++        if self.temporal != "tcn":
++            del settings["temporal_kernel"]
++            del settings["temporal_levels"]
+         return settings
+ 
+     def digest(self) -> str:
+@@ -133,6 +157,8 @@ def build_model(
+             hidden_size=config.temporal_hidden,
+             out_features=config.temporal_out_features,
+             shared_across_sensors=config.shared_across_sensors,
++            kernel_size=config.temporal_kernel,
++            levels=config.temporal_levels,
+         ),
+         rul_max=rul_max,
+         gcn_hidden=config.gcn_hidden,
+diff --git a/src/thesis_gnn_rul_xai/models/temporal/README.md b/src/thesis_gnn_rul_xai/models/temporal/README.md
+index 1e04315..85ecc64 100644
+--- a/src/thesis_gnn_rul_xai/models/temporal/README.md
++++ b/src/thesis_gnn_rul_xai/models/temporal/README.md
+@@ -59,6 +59,7 @@ follows from the stage.
+ | `raw_window` | every cycle, untouched | no | 30 |
+ | `lstm` | what a recurrent network read out of the window | yes | 1 by default |
+ | `gru` | the same, with a simpler recurrent cell, which the paper does not have (assumption A-36) | yes | 1 by default |
++| `tcn` | what a stack of convolutions along the cycles read out of the window, which the paper does not have (assumption A-43) | yes | 1 by default |
+ 
+ `last_cycle` is the default and is what every result in this project before
+ 2026-09-09 was produced with. It is this project's choice (assumption A-07):
+@@ -94,6 +95,229 @@ forget gate, the part that decides how much of the cell's memory is kept from
+ one cycle to the next, near one half; Gers et al. (2000), who added that gate
+ to the LSTM, start theirs above one half (assumption A-34).
+ 
++### `tcn` — a convolutional stage the paper does not have
++
++**Why it is here.** The paper's stage reads each sensor's thirty cycles with a
++recurrent network: one reading at a time, oldest first, carrying a memory from
++cycle to cycle. Every explanation in this project is an explanation of a
++network with *some* temporal stage in front of the graph. Whether the
++predictions, and what the explanation methods say about them, depend on that
++particular way of reading time is a question the recurrent stages alone cannot
++answer, because the GRU (assumption A-36) reads time the same way the LSTM
++does. A temporal convolutional network (TCN) reads it differently: through
++small sliding filters, with no memory carried from cycle to cycle. Swapping it
++in, and changing nothing else, is a controlled comparison of the temporal
++stage.
++
++It is **not** the paper's network. Section 2.2 builds the temporal stage from
++"parallel LSTM networks" only. The row "TCN [53]" in the paper's Table 8 (page
++10, RMSE 18.01 on FD001) is a different published network, Liu et al.'s
++SAE-TCN (the paper's reference 53), set beside ESTGNN for comparison; it is not
++ESTGNN with a TCN in front of the graph. So no published row applies to a run
++of this stage. The design follows Bai, Kolter and Koltun (2018), "An Empirical
++Evaluation of Generic Convolutional and Recurrent Networks for Sequence
++Modeling", arXiv:1803.01271; every departure from it is a choice this project
++made and recorded (assumption A-43).
++
++#### One convolution along the cycles
++
++A **convolution along the cycles** slides a short list of multipliers, the
++filter, along a sensor's readings. At each cycle it multiplies a few readings
++by the filter's multipliers, adds the products, and adds an offset. The number
++of readings it multiplies is the **kernel size**, `k`. Two more words decide
++*which* readings those are:
++
++- **Causal**: only the current cycle and earlier ones, never a later one. A
++  stage that predicts the remaining life at cycle 30 must not use cycle 31.
++- **Dilation** `d`: the readings are `d` cycles apart. With `k = 2` and
++  `d = 2` the filter at cycle 5 reads cycles 5 and 3.
++
++Bai et al. write it as their Equation 2:
++
++```
++F(s) = Σ_{i=0}^{k-1}  f(i) · x_{s - d·i}
++```
++
++`x` is one sensor's readings in cycle order, `x_s` the reading at cycle `s`;
++`f(0)` to `f(k-1)` are the filter's `k` multipliers; `d` is the dilation; and
++`F(s)` is what the convolution hands on at cycle `s`. The index `s - d·i`
++only ever looks back: `i = 0` is the current cycle and `i = k-1` the furthest
++back, `(k-1)·d` cycles earlier. Where that would fall before the first cycle,
++the reading is taken to be zero: the readings are **padded** with `(k-1)·d`
++zeros on the earlier side only.
++
++**On real readings.** T24, the temperature at the outlet of the low-pressure
++compressor, for the first four cycles of FD001 training engine 1, smoothed and
++rescaled exactly as in the worked example at the end of this page:
++
++```
++x = [-1.987346, -1.603900, -1.179785, -0.967728]
++```
++
++A filter with `k = 2`, `d = 2`, multiplier 0.75 on the current cycle, 0.25 on
++the cycle two back, and no offset. Two zeros are put in front, so cycles 1 and
++2 have something "two cycles back" to read:
++
++```
++padded = [0, 0, -1.987346, -1.603900, -1.179785, -0.967728]
++
++cycle 1:  0.75 × -1.987346 + 0.25 × 0           = -1.4905095
++cycle 2:  0.75 × -1.603900 + 0.25 × 0           = -1.202925
++cycle 3:  0.75 × -1.179785 + 0.25 × -1.987346   = -0.88483875 - 0.4968365 = -1.38167525
++cycle 4:  0.75 × -0.967728 + 0.25 × -1.603900   = -0.725796 - 0.400975   = -1.126771
++```
++
++The products are exact for the six-decimal readings shown; the code works from
++the unrounded readings and agrees to the four decimals PyTorch prints.
++
++Four readings in, four numbers out, one per cycle, and the number at cycle 3
++never saw cycle 4. The code does the same arithmetic:
++
++```python
++from thesis_gnn_rul_xai.models.temporal import _CausalConv
++
++conv = _CausalConv(1, 1, kernel_size=2, dilation=2, groups=1)
++with torch.no_grad():
++    conv.conv.weight[:] = torch.tensor([[[0.25, 0.75]]])   # [two cycles back, current]
++    conv.conv.bias.zero_()
++conv(windows[:, :1, :])          # T24's four readings, shape (1, 1, 4)
++# tensor([[[-1.4905, -1.2029, -1.3817, -1.1268]]])
++```
++
++**Do not confuse PyTorch's order with Equation 2's.** `nn.Conv1d`, the
++convolution PyTorch provides, stores the multiplier for the *earliest* reading
++first: `weight[..., 0]` multiplies the cycle two back and `weight[..., 1]` the
++current one, the reverse of `f(0)` and `f(1)`. The multipliers are learned, so
++the order does not change what the stage can compute, only which stored number
++is which; it matters when reading trained multipliers off a saved network.
++
++#### A block, and the shortcut around it
++
++The stage stacks **blocks**, each built as Bai et al.'s Figure 1(b) and
++Section 3.4 describe: two causal convolutions with the same dilation, each
++followed by ReLU (which replaces every negative number by zero and keeps the
++rest), and then a **shortcut**: the block's input is added to what the two
++convolutions produced, and ReLU is applied once more. Bai et al.'s Equation 3
++writes this as `o = Activation(x + F(x))`, where `F(x)` is the two
++convolutions' output.
++
++A convolution can hand on more than one number per cycle: `C` filters, each
++with its own multipliers, give `C` numbers per cycle, called **channels**, and
++a convolution in the next block reads all `C` of them at each of its `k`
++cycles. `C` is set by `temporal_hidden` (16 in the examples below). The first
++block's input has one number per cycle and its output `C`, so the two cannot be
++added; there the shortcut goes through a convolution of kernel size 1 (`C`
++multipliers and `C` offsets, reading the current cycle only), which turns one
++number into `C`, as Bai et al.'s Figure 1 caption describes ("An 1x1
++convolution is added when residual input and output have different
++dimensions"). Later blocks add their input unchanged.
++
++The blocks' dilations double: 1, 2, 4, 8. That is how a stack of short filters
++reaches far back. Bai et al.'s Section 3.3 gives the "effective history of one
++such layer" as `(k − 1)d` cycles; each block has two such convolutions, so the
++last output of `L` blocks sees
++
++```
++1 + 2(k − 1)(1 + 2 + … + 2^(L−1))  =  1 + 2(k − 1)(2^L − 1)   cycles
++```
++
++This count is called the stage's **reach** here (the literature's *receptive
++field*: how many input cycles can influence one output). The default, `k = 2`
++and `L = 4`:
++
++```
++1 + 2 × 1 × (1 + 2 + 4 + 8)  =  1 + 2 × 15  =  31 cycles  ≥  the 30-cycle window
++```
++
++With three blocks it would be `1 + 2 × 7 = 15`, and cycles 1 to 15 of every
++window could not influence anything. That is checked on engine 1's real
++thirty-cycle window: adding 1.0 to one of T24's thirty readings and asking
++whether T24's output moved gives
++
++```
++levels=3:  cycles 16 to 30 move it (15 cycles); cycles 1 to 15 change it by exactly 0.0
++levels=4:  all 30 cycles move it
++```
++
++The reach is a ceiling, not a promise: inside it a cycle can still have no
++effect when every path from it runs through a ReLU that is switched off.
++Outside it a cycle never has one. Because the reach, 31, is one cycle longer
++than the window, one padded zero lies inside it. In the first block a padded
++zero is a reading of 0, which after the default rescaling means the training
++engines' average and after rescaling to a fixed range means their minimum
++(assumption A-03); in later blocks it is a channel value of 0.
++
++#### One network per sensor, and the number each hands on
++
++Section 2.2 gives each sensor its own LSTM, and this stage gives each sensor
++its own TCN in the same way: fourteen sets of multipliers, none shared. They
++run side by side as one **grouped convolution**, PyTorch's way of running
++several independent convolutions in one call: with 14 groups, channels
++`16·s` to `16·s + 15` are computed from sensor `s` alone. On the real window,
++adding 1.0 to every one of T50's thirty readings changes T50's output and
++changes the other thirteen sensors' outputs by exactly 0.0. That independence
++is also what the exact Shapley values rely on when they run the stage once per
++window rather than once per combination of sensors (`explain/README.md`, under
++"Why the temporal stage runs only once per window").
++
++From the last block the stage keeps only the output at the window's last cycle,
++`C` numbers per sensor, and one linear layer shared by the fourteen sensors
++turns those into the one number per sensor that Table 4 prints, as the LSTM
++stage does with its last hidden state (assumption A-26). The shapes, for a
++batch of `B` windows and `C = 16`:
++
++```
++(B, 14, 30)  →  4 blocks, 14 groups  →  (B, 224, 30)       224 = 14 sensors × 16 channels
++             →  keep cycle 30        →  (B, 224)
++             →  one row per sensor   →  (B, 14, 16)
++             →  shared linear layer  →  (B, 14, 1)          what the graph layers receive
++```
++
++`shared_across_sensors=True` builds one TCN for all fourteen sensors instead,
++as it does for the recurrent stages; that is not the paper's arrangement.
++
++#### What it learns, and what it leaves out
++
++At kernel size 2 and four blocks, one sensor's network holds `14C² + 12C`
++numbers: the first block's two convolutions `3C` and `2C² + C`, its shortcut
++`2C`, and three more blocks of two convolutions each, `3(4C² + 2C)`. Fourteen
++of them plus the shared projection's `C + 1`, measured on the real objects:
++
++| Width `C` | TCN stage | Recurrent stage of matching size | Its size |
++|---|---|---|---|
++| 8 | 13,897 | `lstm`, hidden 16 | 17,041 |
++| 16 | 52,881 | `lstm`, hidden 32 | 62,753 |
++| 32 | 206,113 | `lstm`, hidden 64 | 240,193 |
++
++Each TCN width is half the matching LSTM's hidden size, which puts the two
++stages of a row within 14 to 18 % of each other in size, the TCN always the
++smaller (13,897 / 17,041 = 0.816; 52,881 / 62,753 = 0.843; 206,113 / 240,193
++= 0.858). A comparison between the two stages of one row is therefore not won
++by the TCN having more numbers to learn.
++
++Bai et al.'s block also normalises each filter's multipliers and randomly
++switches off whole channels during training (dropout). Neither is used here,
++because no other stage in this project has either (assumption A-40), and the
++starting multipliers are PyTorch's own, as for the recurrent stages
++(assumption A-34). Those departures, and the kernel size and number of blocks,
++are this project's choices (assumption A-43).
++
++```python
++from thesis_gnn_rul_xai.models.temporal import TCNStage
++
++torch.manual_seed(0)
++stage = TCNStage(window_size=30, n_nodes=14, channels=16)
++stage.receptive_field
++# 31
++stage(thirty_cycles).shape       # engine 1's window, shape (1, 14, 30)
++# torch.Size([1, 14, 1])         one number per sensor, from its own network
++```
++
++`tests/test_examples_torch.py` runs every number in this section on the real
++FD001 files (`test_example_tcn_readme_on_real_windows`), and
++`tests/test_models.py` checks the reach formula, the causality, the
++independence of the sensors and the parameter count for other settings.
++
+ ### `window_summary` — three numbers a person could read off a plot
+ 
+ Not in the paper (assumption A-28). For each sensor it hands on the last
+@@ -188,6 +412,8 @@ Measured, not estimated. `sum(p.numel() ...)` on the real objects:
+ | One `nn.GRU(input_size=1, hidden_size=32)` | 3,360 |
+ | `LSTMStage`, fourteen cells at hidden 32, projected to 1 | 62,753 |
+ | The whole model with that stage | 124,482 |
++| `TCNStage`, fourteen networks of width 16, kernel 2, four blocks, projected to 1 | 52,881 |
++| The whole model with that stage | 114,610 |
+ 
+ So the paper's architecture is **roughly twice the size** of the graph stage on
+ its own, and almost all of the addition is the fourteen dedicated cells. Under
+diff --git a/src/thesis_gnn_rul_xai/models/temporal/__init__.py b/src/thesis_gnn_rul_xai/models/temporal/__init__.py
+index 1cb6600..9202c94 100644
+--- a/src/thesis_gnn_rul_xai/models/temporal/__init__.py
++++ b/src/thesis_gnn_rul_xai/models/temporal/__init__.py
+@@ -19,17 +19,19 @@ __all__ = [
+     "LastCycle",
+     "MeanWindow",
+     "RawWindow",
++    "TCNStage",
+     "TemporalStage",
+     "TemporalStageName",
+     "WindowSummary",
+     "build_temporal_stage",
++    "tcn_receptive_field",
+ ]
+ 
+ logger = get_logger(__name__)
+ 
+ # Every stage the configuration may name. README.md describes each one.
+ TemporalStageName = Literal[
+-    "last_cycle", "mean_window", "window_summary", "raw_window", "lstm", "gru"
++    "last_cycle", "mean_window", "window_summary", "raw_window", "lstm", "gru", "tcn"
+ ]
+ 
+ 
+@@ -246,6 +248,130 @@ class LSTMStage(TemporalStage):
+         return self.project(torch.stack(ends, dim=1))
+ 
+ 
++def tcn_receptive_field(kernel_size: int, levels: int) -> int:
++    """How many of the latest cycles the TCN stage's last output can see."""
++    # Two convolutions per block, block i spaced 2**i cycles apart, each adding
++    # (kernel_size - 1) * 2**i cycles: 1 + 2 * (kernel_size - 1) * (2**levels - 1).
++    return 1 + 2 * (int(kernel_size) - 1) * (2 ** int(levels) - 1)
++
++
++class _CausalConv(nn.Module):
++    """A dilated convolution along the cycles that never reads a later cycle."""
++
++    def __init__(self, channels_in: int, channels_out: int, *, kernel_size: int,
++                 dilation: int, groups: int) -> None:
++        super().__init__()
++        self.left = (kernel_size - 1) * dilation
++        self.conv = nn.Conv1d(channels_in, channels_out, kernel_size,
++                              dilation=dilation, groups=groups)
++
++    def forward(self, x: Tensor) -> Tensor:
++        # ASSUMPTION A-43: pad only on the earlier side, with zeros, so output
++        # cycle t is built from cycles t, t-d, t-2d, ... and never from t+1.
++        return self.conv(nn.functional.pad(x, (self.left, 0)))
++
++
++class _TCNBlock(nn.Module):
++    """Two causal convolutions with a shortcut around them, as Bai et al. (2018) build one."""
++
++    def __init__(self, channels_in: int, channels_out: int, *, kernel_size: int,
++                 dilation: int, groups: int) -> None:
++        super().__init__()
++        self.first = _CausalConv(channels_in, channels_out, kernel_size=kernel_size,
++                                 dilation=dilation, groups=groups)
++        self.second = _CausalConv(channels_out, channels_out, kernel_size=kernel_size,
++                                  dilation=dilation, groups=groups)
++        self.shortcut = (
++            nn.Conv1d(channels_in, channels_out, 1, groups=groups)
++            if channels_in != channels_out else nn.Identity()
++        )
++
++    def forward(self, x: Tensor) -> Tensor:
++        inner = torch.relu(self.second(torch.relu(self.first(x))))
++        return torch.relu(inner + self.shortcut(x))
++
++
++class TCNStage(TemporalStage):
++    """One temporal convolutional network per sensor: causal, dilated, with shortcuts."""
++
++    def __init__(
++        self,
++        *,
++        window_size: int,
++        n_nodes: int,
++        channels: int = 16,
++        kernel_size: int = 2,
++        levels: int = 4,
++        out_features: int = 1,
++        shared_across_sensors: bool = False,
++    ) -> None:
++        super().__init__()
++        for name, value, low in (("window_size", window_size, 1), ("n_nodes", n_nodes, 1),
++                                 ("channels", channels, 1), ("kernel_size", kernel_size, 2),
++                                 ("levels", levels, 1), ("out_features", out_features, 1)):
++            if int(value) < low:
++                raise ValueError(f"{name} must be at least {low}, got {value}.")
++        self.window_size = int(window_size)
++        self.out_features = int(out_features)
++        self.n_nodes = int(n_nodes)
++        self.channels = int(channels)
++        self.kernel_size = int(kernel_size)
++        self.levels = int(levels)
++        self.shared_across_sensors = bool(shared_across_sensors)
++        self.receptive_field = tcn_receptive_field(self.kernel_size, self.levels)
++        # Read by the network's layer summary, which names a learning stage.
++        self.cell_kind = "tcn"
++
++        # ASSUMPTION A-43: a stage the paper does not have. Each sensor gets its
++        # own network, as Section 2.2 gives each sensor its own LSTM: the
++        # fourteen run side by side as one grouped convolution, group s seeing
++        # only sensor s. Each of `levels` blocks holds two causal convolutions
++        # of width `channels` and kernel `kernel_size`, spaced 1, 2, 4, ...
++        # cycles apart, with ReLU and a shortcut (Bai et al. 2018, Fig. 1b),
++        # but without their weight normalisation and dropout, which no other
++        # stage here has (A-40). Defaults: kernel 2, four blocks, so the last
++        # output sees 31 cycles, one more than the 30-cycle window.
++        groups = 1 if self.shared_across_sensors else self.n_nodes
++        blocks = []
++        width_in = 1
++        for level in range(self.levels):
++            blocks.append(_TCNBlock(width_in * groups, self.channels * groups,
++                                    kernel_size=self.kernel_size, dilation=2 ** level,
++                                    groups=groups))
++            width_in = self.channels
++        self.blocks = nn.Sequential(*blocks)
++        # ASSUMPTION A-43: as the LSTM stage does (A-26), keep the last cycle's
++        # output and put one linear layer, shared by the sensors, on it.
++        self.project = nn.Linear(self.channels, self.out_features)
++        if self.receptive_field < self.window_size:
++            logger.warning(
++                "TCN stage sees only the last %d of the %d cycles in a window.",
++                self.receptive_field, self.window_size,
++            )
++        logger.info(
++            "Built TCN temporal stage: %d network(s), %d block(s) of width %d, "
++            "kernel %d, seeing the last %d cycle(s) of a %d-cycle window, "
++            "projected to %d number(s) per sensor. %d parameters.",
++            groups, self.levels, self.channels, self.kernel_size,
++            self.receptive_field, self.window_size, self.out_features,
++            sum(p.numel() for p in self.parameters()),
++        )
++
++    def forward(self, windows: Tensor) -> Tensor:
++        self._check(windows)
++        if windows.shape[1] != self.n_nodes:
++            raise ValueError(
++                f"this stage was built for {self.n_nodes} sensor(s), got "
++                f"{windows.shape[1]}."
++            )
++        batch, nodes, width = windows.shape
++        if self.shared_across_sensors:
++            last = self.blocks(windows.reshape(batch * nodes, 1, width))[:, :, -1]
++        else:
++            last = self.blocks(windows)[:, :, -1]
++        return self.project(last.reshape(batch, nodes, self.channels))
++
++
+ def build_temporal_stage(
+     name: str,
+     *,
+@@ -254,6 +380,8 @@ def build_temporal_stage(
+     hidden_size: int = 32,
+     out_features: int = 1,
+     shared_across_sensors: bool = False,
++    kernel_size: int = 2,
++    levels: int = 4,
+ ) -> TemporalStage:
+     """Build the stage named. Every option returns the same kind of object."""
+     if name == "last_cycle":
+@@ -273,6 +401,16 @@ def build_temporal_stage(
+             shared_across_sensors=shared_across_sensors,
+             cell=name,  # type: ignore[arg-type]
+         )
++    if name == "tcn":
++        return TCNStage(
++            window_size=window_size,
++            n_nodes=n_nodes,
++            channels=hidden_size,
++            kernel_size=kernel_size,
++            levels=levels,
++            out_features=out_features,
++            shared_across_sensors=shared_across_sensors,
++        )
+     raise ValueError(
+         f"temporal stage must be one of {list(get_args(TemporalStageName))}, "
+         f"got {name!r}."
+diff --git a/src/thesis_gnn_rul_xai/training/README.md b/src/thesis_gnn_rul_xai/training/README.md
+index be9ad1e..327fb33 100644
+--- a/src/thesis_gnn_rul_xai/training/README.md
++++ b/src/thesis_gnn_rul_xai/training/README.md
+@@ -376,11 +376,13 @@ older runs lack it, and nothing reads it as required.
+ |---|---|
+ | `summary.json` | The commit, the settings' digest, when it finished, the mean and spread of the four measures, and every setting that changes the number. Since 2026-10-03 also the mean and spread of `n_early`, and `null` for a mean or spread that is undefined, such as an ASUE when a seed predicted no engine early (assumption A-39). |
+ | `results.csv` | One row per seed: the four measures, the best pass, the held-back error, how many passes ran, how many test engines were predicted late (`n_late`) and, since 2026-10-03, early (`n_early`, the count ASUE averages over; for an older run it is `n_engines` minus `n_late`). |
+-| `preprocessing_config.yaml`, `model_config.yaml` | The data and network settings in full. A network without graph layers has the line `spatial: none` in `model_config.yaml`, and `"spatial": "none"` under `summary.json`'s `model`; for a network with them the line is left out, as it was before the setting existed on 2026-11-13, and a missing line reads as the graph layers (`models/README.md`, under "The eight settings"). |
++| `preprocessing_config.yaml`, `model_config.yaml` | The data and network settings in full. A network without graph layers has the line `spatial: none` in `model_config.yaml`, and `"spatial": "none"` under `summary.json`'s `model`; for a network with them the line is left out, as it was before the setting existed on 2026-11-13, and a missing line reads as the graph layers (`models/README.md`, under "The ten settings"). A `tcn` network also has `temporal_kernel` and `temporal_levels` there (assumption A-43). |
+ | `seed_N/model.pt` | That seed's trained weights. |
+ | `seed_N/training_history.csv`, `seed_N/training_config.yaml` | The error after every pass, and the training settings. |
+ | `seed_N/test_predictions.csv` | One row per test engine: its number, last cycle, label and prediction. |
+ | `summary.json` → `preprocessing` | Since 2026-11-14: every preprocessing setting, the same values as `preprocessing_config.yaml` without its notes, so the sensor scaling, smoothing weight, window length, stride and label ceiling can be read from this one file. Runs stored before that date have them only in `preprocessing_config.yaml`. |
++| `summary.json` → `learned_parameters` | Since 2026-11-14: how many numbers the network learns, `total` and in its `temporal` stage, so networks with different temporal stages can be set side by side at a known size. Runs stored before that date do not have it. |
++| `summary.json` → `temporal_receptive_field` | Only for a `tcn` run: how many of the latest cycles can influence the stage's output, `1 + 2(k − 1)(2^L − 1)` for kernel `k` and `L` blocks (assumption A-43). |
+ | `summary.json` → `command` | The command line the run was started with. |
+ | `summary.json` → `environment` | Python, the operating system, the processor, and every library version a number depends on (`utils/README.md`). |
+ | `summary.json` → `data_files` | The fingerprint of each NASA file read, so a changed file is caught. |
