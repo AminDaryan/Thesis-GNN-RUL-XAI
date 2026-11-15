@@ -628,12 +628,26 @@ graph drawn at random, but a stored run trained on one from the command line
 (`--graph random` or `--graph rewired`, assumption A-41) gets a caution saying
 whether every seed drew its own graph or one graph served them all, and "Set
 these settings up again" on it keeps the form's own graph and says so. The
-same holds for any recorded choice the form does not offer. The temporal
-convolutional network (TCN, assumption A-43) is one: a TCN run comes only from
-`scripts/train.py --temporal tcn`, and "Set these settings up again" on it puts
-the form's default stage, the LSTM, in its place with the form's own sizes as
-well, rather than reading the TCN's width as a memory size, and its message
-names each setting it reset. Run history lists a TCN run as "TCN 16", with its
+same holds for any recorded choice the form does not offer. A temporal stage
+the form does not offer takes its own sizes with it: the form's default stage,
+the LSTM, comes back with the form's own sizes too, so that one stage's size is
+not read as another's, and the message names each setting it reset.
+
+The temporal convolutional network (TCN, assumption A-43) is one of the form's
+temporal stages, "TCN, one per sensor". Its width, how many values each of its
+filter layers calculates at every cycle, is the "Hidden size" setting. Its
+filters are always two cycles long, in four blocks: the defaults of
+`scripts/train.py`, whose `--temporal-kernel` and `--temporal-levels` the form
+does not offer, so the command it shows never names them. "Set these settings
+up again" on a TCN run keeps the stage and its sizes; on a run trained from the
+command line with other filters it sets the form's two and four instead, and
+says so. The Design tab draws the stage as one step, "One TCN per sensor" or,
+with one network for every sensor, "One TCN for all sensors", followed by the
+conversion to numbers per sensor that the LSTM ends with too. Read more on the
+TCN step, in either form, opens the TCN's worked example on the Temporal algorithm page
+(`docs/learn/09_temporal.md`), which follows one sensor through two small
+untrained blocks on engine 1's real readings. Run history lists a TCN run as
+"TCN 16", with its
 width as an LSTM run is listed with its memory size (`stageName` in
 `assets/playground.js`). Its Settings part names the stage "TCN" and leaves
 whether one network serves every sensor to a line of its own; it calls the

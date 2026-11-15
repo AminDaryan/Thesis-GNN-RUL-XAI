@@ -19,6 +19,7 @@ apply one after another.
 |---|---|---|
 | LSTM | Numbers calculated from updated memory | The multipliers and offsets that update and read the memory |
 | GRU | Numbers from a different memory update | Its multipliers and offsets |
+| TCN | Values calculated by filters from the latest cycles | The filters' multipliers and offsets |
 | Keep the last reading | The newest reading | Nothing |
 | Average the window | The average reading | Nothing |
 | Three numbers per sensor | Last reading, average and fitted change | Nothing |
@@ -29,6 +30,11 @@ Schmidhuber, 1997, Section 4), and the **GRU**, short for gated recurrent unit
 (Ren et al., 2026, p. 2), follow the four numbered steps below. The fixed
 alternatives later on this page replace that entire route. The GRU was
 introduced by Cho et al. (2014, Section 2.3).
+
+The **TCN**, short for temporal convolutional network, has no memory. It
+applies short learned calculations to nearby cycles instead (Bai et al.,
+2018, Sections 3.2 and 3.3). It is a project alternative to the paper's LSTM
+(assumption A-43), and its route is described after step 4.
 
 ## Example setup
 
@@ -62,7 +68,7 @@ import pandas as pd
 import torch
 from thesis_gnn_rul_xai.config import PreprocessingConfig
 from thesis_gnn_rul_xai.data.pipeline import run_preprocessing
-from thesis_gnn_rul_xai.models.temporal import LastCycle, MeanWindow, WindowSummary, RawWindow, LSTMStage
+from thesis_gnn_rul_xai.models.temporal import LastCycle, MeanWindow, WindowSummary, RawWindow, LSTMStage, TCNStage
 
 prepared = run_preprocessing(PreprocessingConfig(seed=42, window_size=4))
 index = int(np.flatnonzero(prepared.train.units == 1)[0])
@@ -563,7 +569,7 @@ One hidden value per sensor in this demonstration. A memory width of 32 would gi
 
 ## 4 — Turn into numbers per sensor
 
-Memory width and graph-input width are separate choices. A weighted sum converts between them, using the same conversion for all sensors (assumption A-26).
+Memory width and graph-input width are separate choices. A weighted sum converts between them, using the same conversion for all sensors (assumption A-26). The TCN route below ends with the same conversion, applied to its last cycle's values (assumption A-43).
 
 ### Process
 
@@ -634,6 +640,156 @@ These graph inputs are calculated descriptions of each sensor’s window, not re
 | htBleed | -0.720826 |
 | W31 | -0.589763 |
 | W32 | -0.682960 |
+
+---
+
+## Filters instead of memory
+
+The memory routes above carry a memory from one cycle to the next. A **temporal convolutional network**, TCN, carries nothing. At every cycle it applies the same short learned calculations to the values at that cycle and a few cycles earlier, and it never uses a later cycle (Bai et al., 2018, Sections 3.2 and 3.3). It is a project alternative to the paper's LSTM, not part of the paper's model (assumption A-43).
+
+In its simplest form the calculation is a **filter**: two learned multipliers and a learned offset. At a given cycle it multiplies the current value by one multiplier, and the value a fixed number of cycles earlier, its **spacing**, by the other (Bai et al., 2018, Section 3.3, Eq. 2). It adds the two products and the offset, and a negative result becomes 0 (Bai et al., 2018, Section 3.4). Before the window's first cycle there is no earlier value, so 0 takes its place (Bai et al., 2018, Section 3.2; assumption A-43).
+
+Filters work in **blocks** of two: the second filter reads the first one's results. The block then adds its own input to the second filter's result, and a negative sum again becomes 0. That addition is the **shortcut**: a block whose filters give 0 hands its input on unchanged, as long as that input is not negative (Bai et al., 2018, Section 3.4, Eq. 3, Fig. 1b).
+
+The spacing doubles from block to block (Bai et al., 2018, Section 5). That is how a few short filters reach far back. A filter's result at cycle 30 reads cycle 30 and the cycle one spacing earlier (Bai et al., 2018, Section 3.3), and the values it reads were themselves calculated from earlier cycles, so the reaches add up. The playground's TCN always has filters two cycles long and four blocks, spaced 1, 2, 4 and 8 cycles apart. The last cycle's result can therefore draw on the cycle itself plus, for each of the two filters in each block, that block's spacing: `1 + 2 × (1 + 2 + 4 + 8) = 31` positions, the 30-cycle window and one 0 before it. Its **width** is how many filters sit side by side in each of a block's two places, each giving one value per cycle; it is the hidden size, 32 by default (assumption A-43). Only the last cycle's values go on, to step 4's conversion.
+
+**Do not confuse these filters with the graph layers.** A graph layer combines different sensors' values at one moment ([GNN page](02_graphs.md)). A TCN's filter combines one sensor's own values from nearby cycles, and no value crosses from one sensor to another.
+
+---
+
+### One TCN per sensor
+
+Each sensor has filters of its own, and no sensor's readings enter another sensor's filters. **One TCN for all sensors** gives every sensor the same filters, still applied to one sensor's history at a time (assumption A-43).
+
+This demonstration has a width of 1 and two blocks, spaced 1 and 2 cycles apart, so that every value can be shown. Its last cycle can draw on up to `1 + 2 × (1 + 2) = 7` positions, so all four cycles can reach it. Like the memory examples, it is untrained: its multipliers are starting values drawn with the same fixed seed. It follows **W32** rather than T50, because with these untrained filters T50's first block gives 0 at every cycle and T50's last value is 0, as the output table shows.
+
+#### Process
+
+##### Input
+
+The separate histories from step 1. Nothing is carried in from an earlier window:
+
+<!-- sample: histories -->
+| Sensor | Cycle 1 | Cycle 2 | Cycle 3 | Cycle 4 |
+|---|---|---|---|---|
+| T24 | -1.987346 | -1.603900 | -1.179785 | -0.967728 |
+| T30 | -0.146319 | 0.060766 | -0.209812 | -0.853047 |
+| T50 | -0.995210 | -0.841500 | -0.700499 | -0.770999 |
+| P15 | 0.227969 | 0.227969 | 0.227969 | 0.227969 |
+| P30 | 1.205599 | 0.830894 | 0.956820 | 1.136493 |
+| Nf | -0.550483 | -0.703583 | -0.473932 | -0.129456 |
+| Nc | -0.908708 | -0.960871 | -0.768707 | -0.757757 |
+| Ps30 | -0.268201 | -0.228359 | -0.646699 | -1.134762 |
+| phi | 0.347164 | 0.797742 | 1.124774 | 1.608055 |
+| NRf | -1.140864 | -0.763605 | -0.876783 | -0.556113 |
+| BPR | -0.663762 | -0.479070 | -0.596943 | -1.400656 |
+| htBleed | -0.896282 | -0.896282 | -1.650164 | -1.273223 |
+| W31 | 1.519113 | 1.330503 | 1.079023 | 0.733238 |
+| W32 | 1.337202 | 1.361258 | 0.958051 | 0.911768 |
+
+##### Function
+
+These are W32's four filters:
+
+<!-- sample: tcn_weights -->
+| Filter | Spacing (cycles) | Earlier multiplier | Current multiplier | Offset |
+|---|---|---|---|---|
+| Block 1, first | 1 | 0.536983 | 0.181852 | -0.349481 |
+| Block 1, second | 1 | 0.237501 | 0.406960 | -0.122236 |
+| Block 2, first | 2 | -0.190521 | 0.450790 | -0.201911 |
+| Block 2, second | 2 | -0.650134 | 0.293733 | -0.375462 |
+
+At each cycle a filter calculates **earlier value × earlier multiplier + current value × current multiplier + offset**, and a negative result becomes 0. Block 1's first filter reads W32's readings, one cycle apart. At cycle 1 the earlier value is the 0 before the window: `0.536983 × 0 + 0.181852 × 1.337202 + -0.349481 = -0.106307`, which becomes 0. At cycle 2 it is `0.536983 × 1.337202 + 0.181852 × 1.361258 + -0.349481 = 0.616122`. Block 1's second filter applies the same rule to those results. The shortcut then adds the reading, here at cycle 4: `0.144363 + 0.911768 = 1.056131`.
+
+Block 2's filters are spaced two cycles apart, so at cycle 3 its first filter multiplies block 1's output at cycles 1 and 3: `-0.190521 × 1.337202 + 0.450790 × 1.208299 + -0.201911 = 0.088012`. These results are worked from the unrounded numbers, so redoing a line with the six-decimal values shown can change its last digit. Here is every W32 value:
+
+<!-- sample: tcn_trace -->
+| Cycle | Reading | Block 1 first | Block 1 second | Block 1 output | Block 2 first | Block 2 second | Block 2 output |
+|---|---|---|---|---|---|---|---|
+| 1 | 1.337202 | 0.000000 | 0.000000 | 1.337202 | 0.400886 | 0.000000 | 1.337202 |
+| 2 | 1.361258 | 0.616122 | 0.128501 | 1.489759 | 0.469657 | 0.000000 | 1.489759 |
+| 3 | 0.958051 | 0.555716 | 0.250248 | 1.208299 | 0.088012 | 0.000000 | 1.208299 |
+| 4 | 0.911768 | 0.330784 | 0.144363 | 1.056131 | 0.000000 | 0.000000 | 1.056131 |
+
+Block 2's second filter gives a negative result at every cycle, so each one becomes 0, and block 2 hands block 1's output on unchanged: the shortcut at work. Following the last value back shows which readings built it. 1.056131 is cycle 4's reading plus block 1's second filter at cycle 4. That filter read block 1's first filter at cycles 3 and 4, which were calculated from the readings at cycles 2, 3 and 4. Cycle 1 could reach the last value only through block 2, which adds 0 here. The seven positions say which cycles can reach the last value; which ones actually move it depends on the learned multipliers and on which results become 0.
+
+At a width of 32, each of a block's two places holds 32 filters side by side, which give 32 values per cycle. Every filter after block 1's first place multiplies all 32 values that reach it, at both of its cycles, so it has 64 multipliers and an offset. The first block's shortcut multiplies the reading by 32 learned multipliers and adds 32 offsets, so that it has 32 values to add (Bai et al., 2018, Section 3.4). With one TCN for all sensors, all fourteen histories go through one set of filters, each history on its own, as W32's did here.
+
+<details class="process-example">
+<summary>Example in Python</summary>
+
+```python
+with torch.random.fork_rng():
+    torch.manual_seed(7)
+    tcn = TCNStage(window_size=4, n_nodes=14, channels=1, levels=2)
+traced = names.index("W32")
+filters = [(f"Block {number}, {part}", 2 ** (number - 1), getattr(block, part).conv)
+           for number, block in enumerate(tcn.blocks, 1) for part in ("first", "second")]
+tcn_weights = pd.DataFrame(
+    [[label, spacing, conv.weight[traced, 0, 0].item(), conv.weight[traced, 0, 1].item(), conv.bias[traced].item()]
+     for label, spacing, conv in filters],
+    columns=["Filter", "Spacing (cycles)", "Earlier multiplier", "Current multiplier", "Offset"])
+
+def apply_filter(values, conv, spacing):
+    """One filter at every cycle: an earlier and the current value multiplied, the offset added, below 0 made 0."""
+    earlier, current = conv.weight[traced, 0]
+    before = torch.cat([torch.zeros(spacing), values[:-spacing]])   # 0 where the window has no earlier cycle
+    return torch.relu(earlier * before + current * values + conv.bias[traced])
+
+reading = windows[0, traced]
+with torch.no_grad():
+    first_1 = apply_filter(reading, tcn.blocks[0].first.conv, 1)
+    second_1 = apply_filter(first_1, tcn.blocks[0].second.conv, 1)
+    output_1 = torch.relu(second_1 + reading)                       # the shortcut adds the block's input
+    first_2 = apply_filter(output_1, tcn.blocks[1].first.conv, 2)
+    second_2 = apply_filter(first_2, tcn.blocks[1].second.conv, 2)
+    output_2 = torch.relu(second_2 + output_1)
+    tcn_values = tcn.blocks(windows)
+    torch.testing.assert_close(output_2, tcn_values[0, traced])
+    only_w32 = torch.zeros_like(windows)
+    only_w32[0, traced] = reading
+    torch.testing.assert_close(tcn.blocks(only_w32)[0, traced], output_2)   # no other sensor enters
+    assert not tcn.blocks[0](windows)[0, sensor].any()                     # T50's first block gives 0
+    tcn_last = tcn_values[:, :, -1:]
+    torch.testing.assert_close(tcn.project(tcn_last), tcn(windows))
+with torch.random.fork_rng():
+    torch.manual_seed(7)
+    shared_tcn = TCNStage(window_size=4, n_nodes=14, channels=1, levels=2, shared_across_sensors=True)
+with torch.no_grad():
+    every_history = shared_tcn.blocks(windows.reshape(14, 1, 4))
+    torch.testing.assert_close(shared_tcn.blocks(windows[:, traced:traced + 1]), every_history[traced:traced + 1])
+tcn_trace = pd.DataFrame({
+    "Cycle": range(1, 5), "Reading": reading.numpy(),
+    "Block 1 first": first_1.numpy(), "Block 1 second": second_1.numpy(), "Block 1 output": output_1.numpy(),
+    "Block 2 first": first_2.numpy(), "Block 2 second": second_2.numpy(), "Block 2 output": output_2.numpy()})
+tcn_output = sensor_table(tcn_last[0], ["Value at cycle 4"])
+```
+
+</details>
+
+##### Output
+
+The last cycle's value for every sensor. The values at earlier cycles were needed along the way and go no further:
+
+<!-- sample: tcn_output -->
+| Sensor | Value at cycle 4 |
+|---|---|
+| T24 | 0.448866 |
+| T30 | 0.013453 |
+| T50 | 0.000000 |
+| P15 | 0.479020 |
+| P30 | 1.712415 |
+| Nf | 0.537607 |
+| Nc | 0.000000 |
+| Ps30 | 0.075624 |
+| phi | 1.846431 |
+| NRf | 0.000000 |
+| BPR | 0.308241 |
+| htBleed | 0.000000 |
+| W31 | 0.733238 |
+| W32 | 1.056131 |
+
+Step 4's conversion turns these into graph inputs, with multipliers of its own. In this demonstration W32 gives `0.752040 × 1.056131 + 0.193081 = 0.987334`. At a width of 32 every sensor passes on 32 values, and the conversion adds 32 products.
 
 ---
 
@@ -972,6 +1128,11 @@ records the alternatives and their limits.
 
 ## References
 
+- Bai, S., Kolter, J. Z., & Koltun, V. (2018). An empirical evaluation of
+  generic convolutional and recurrent networks for sequence modeling
+  (arXiv:1803.01271v2). arXiv. https://arxiv.org/abs/1803.01271v2. No copy
+  is held; the sections, equation numbers and figure cited are those of
+  arXiv version 2.
 - Cho, K., van Merriënboer, B., Gulcehre, C., Bahdanau, D., Bougares, F.,
   Schwenk, H., & Bengio, Y. (2014). Learning phrase representations using RNN
   encoder–decoder for statistical machine translation. In A. Moschitti, B.

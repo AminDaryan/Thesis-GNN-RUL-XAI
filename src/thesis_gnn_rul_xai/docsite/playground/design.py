@@ -912,6 +912,48 @@ def _temporal_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
             + (f" {out_note}" if out_note else ""),
             parts=[(f"{k} per sensor", "temporal_out_features")], shape=f"(B, {nodes}, {k})",
             learned=projection, source=_decided("temporal_out_features", 1)[0], picture="project"))
+    elif kind == "tcn":
+        width, shared = int(settings["temporal_hidden"]), bool(settings["shared_across_sensors"])
+        _, width_note = _decided("temporal_hidden", width)
+        reach, levels, kernel = int(stage.receptive_field), int(stage.levels), int(stage.kernel_size)
+        spacings = [str(2 ** level) for level in range(levels)]
+        spacing = spacings[0] if levels == 1 else ", ".join(spacings[:-1]) + " and " + spacings[-1]
+        earlier = "one earlier cycle" if kernel == 2 else f"{kernel - 1} earlier cycles"
+        widen = (f" (the first block's input, one reading per cycle, is first turned into {_plural(width, 'value')} "
+                 "by learned multipliers and offsets)" if width > 1 else "")
+        steps.append(_step(
+            "One TCN for all sensors" if shared else "One TCN per sensor",
+            f"Slides filters, short lists of learned multipliers, along each sensor's {readings}. At each cycle a "
+            f"filter multiplies the values at that cycle and at {earlier}, adds the products and a learned "
+            "offset, and never uses a later cycle; a negative result becomes 0. "
+            f"The filters sit in {_plural(levels, 'block')} of two, spaced {spacing} "
+            f"{'cycle' if spacing == '1' else 'cycles'} apart, and each block adds its input to its result{widen}. "
+            f"Only the last cycle's {_plural(width, 'value')} per sensor {'goes' if width == 1 else 'go'} on. They "
+            f"draw on that cycle and up to {_plural(reach - 1, 'cycle')} before it, "
+            + ("so every cycle of the window can reach them" if reach >= window else
+               f"so the first {_plural(window - reach, 'cycle')} of the window never reach them")
+            + ". No memory is carried from cycle to cycle. "
+            + ("The same filters process every sensor's history, each on its own. " if shared else
+               "Each sensor has filters of its own; sensors do not exchange readings within this stage. ")
+            + "The width, the filter length and the number of blocks are our choices (assumption A-43)."
+            + (f" {width_note}" if width_note else ""),
+            parts=[(f"width {width}", "temporal_hidden"),
+                   ("shared" if shared else f"{nodes} networks", "shared_across_sensors")],
+            shape=f"(B, {nodes}, {width})", learned=sum(p.numel() for p in stage.blocks.parameters()),
+            source=_decided("shared_across_sensors", True)[0] if shared else chosen, picture="window",
+            outputs=[{"label": "Values at the last cycle", "shape": f"(B, {nodes}, {width})",
+                      "axes": "windows, sensors, values per sensor"}]))
+        _, out_note = _decided("temporal_out_features", k)
+        steps.append(_step(
+            "Turn into numbers per sensor",
+            f"Multiply each sensor's {_plural(width, 'value')} from the last cycle by learned weights, add them, "
+            f"and add a learned offset to produce each of {_plural(k, 'output number')}. All sensors use the same "
+            "weights and offsets. The paper specifies one number entering the graph per sensor but not how to "
+            "produce it; this conversion, the same as after an LSTM, is our choice (assumptions A-26 and A-43)."
+            + (f" {out_note}" if out_note else ""),
+            parts=[(f"{k} per sensor", "temporal_out_features")], shape=f"(B, {nodes}, {k})",
+            learned=sum(p.numel() for p in stage.project.parameters()),
+            source=_decided("temporal_out_features", 1)[0], picture="project"))
     elif kind == "last_cycle":
         steps.append(_step(
             "Keep the last reading",

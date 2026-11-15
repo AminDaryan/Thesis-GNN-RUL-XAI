@@ -482,7 +482,7 @@
     if (value === true || value === false) { return value ? "on" : "off"; }
     if (value === null || value === undefined) { return TCN_ONLY[last] ? NOT_A_TCN : "not recorded"; }
     if (Array.isArray(value)) { return value.join(" · "); }
-    // A stage the form does not offer, such as the TCN, keeps the page's one name for it.
+    // A stage the form does not offer keeps the page's one name for it.
     if (last === "temporal" && TEMPORAL[value]) { return TEMPORAL[value]; }
     return RECORD_WORDS[value] || String(value);
   }
@@ -1640,7 +1640,7 @@
   function visible(key) {
     var s = S.settings;
     if (key === "temporal_hidden" || key === "temporal_out_features" || key === "shared_across_sensors") {
-      return s.temporal === "lstm" || s.temporal === "gru";
+      return s.temporal === "lstm" || s.temporal === "gru" || s.temporal === "tcn";
     }
     if (key === "validation_fraction") { return chosenProcedure().settings.validation_fraction > 0; }
     if (key === "early_stopping_patience") { return !!s.early_stopping; }
@@ -1888,7 +1888,9 @@
     temporal: [
       { name: "Temporal stage", picture: "window", fields: ["temporal"] },
       { name: function () { return "One " + networkWord() + (S.settings.shared_across_sensors ? " for all sensors" : " per sensor"); },
-        picture: "recurrent", fields: ["temporal_hidden", "shared_across_sensors"] },
+        // A TCN carries no memory back to the next cycle; its filters slide along the window.
+        picture: function () { return S.settings.temporal === "tcn" ? "window" : "recurrent"; },
+        fields: ["temporal_hidden", "shared_across_sensors"] },
       { name: "Turn into numbers per sensor",
         picture: "project", fields: ["temporal_out_features"] }
     ],
@@ -1916,6 +1918,8 @@
   };
 
   function sectionName(section) { return typeof section.name === "function" ? section.name() : section.name || ""; }
+
+  function sectionPicture(section) { return typeof section.picture === "function" ? section.picture() : section.picture; }
 
   // Whether the graph layers are out of the network, the setting of "w/o GCN".
   function graphLayersOut() { return S.settings.spatial === REMOVED.spatial; }
@@ -1993,7 +1997,8 @@
     return '<section class="pg-section' + (off ? " is-off" : "") + '" data-section="' + group + "-" + index +
       '" aria-labelledby="' + id + '"' + (hidden ? " hidden" : "") + '><div class="pg-section-head"' +
       (toggle ? ' data-row="' + toggle.key + '"' : "") + ">" +
-      '<span class="pg-section-picture">' + PICTURES[section.picture] + "</span>" +
+      '<span class="pg-section-picture" data-picture="' + sectionPicture(section) + '">' +
+      PICTURES[sectionPicture(section)] + "</span>" +
       '<h3 class="pg-section-name pg-field-name">' + (group !== "training" && group !== "data"
         ? '<button type="button" class="pg-section-label pg-operation-link" id="' + id + '" data-action="locate-operation" data-group="' + group + '" data-operation="' + esc(name) + '">' + esc(name) + '</button>'
         : '<span class="pg-section-label" id="' + id + '">' + esc(name) + '</span>') +
@@ -2025,6 +2030,11 @@
       });
       var label = box.querySelector(".pg-section-label"), name = sectionName(section);
       if (label && label.textContent !== name) { label.textContent = name; }
+      var picture = box.querySelector(".pg-section-picture"), drawn = sectionPicture(section);
+      if (picture && picture.getAttribute("data-picture") !== drawn) {
+        picture.setAttribute("data-picture", drawn);
+        picture.innerHTML = PICTURES[drawn];
+      }
       if (label && label.hasAttribute("data-operation")) { label.setAttribute("data-operation", name); }
       var help = box.querySelector(".pg-section-head .pg-info-card");
       if (help) { help.innerHTML = sectionHelp(section).replace(/<a /g, '<a tabindex="-1" '); }
@@ -2123,7 +2133,7 @@
       esc(name);
   }
 
-  function networkWord() { return S.settings.temporal === "gru" ? "GRU" : "LSTM"; }
+  function networkWord() { return { gru: "GRU", tcn: "TCN" }[S.settings.temporal] || "LSTM"; }
 
   // What a box says the step is now: the sub-dataset, the stage, the layers.
   function boxName(group) {
@@ -3978,9 +3988,9 @@
     // A run trained from the command line can hold a value the form does not
     // offer, such as a graph drawn at random (assumption A-41); the form keeps
     // its default for it and says so. A temporal stage the form does not
-    // offer, such as the TCN (assumption A-43), takes its own settings with
-    // it: the form's default stage gets the form's default sizes too, so that
-    // a TCN's width is not carried over as a memory size.
+    // offer takes its own settings with it: the form's default stage gets the
+    // form's default sizes too, so that one stage's size is not carried over
+    // as another's.
     var STAGE_OWN = ["temporal_hidden", "temporal_out_features", "shared_across_sensors"];
     Object.keys(s).forEach(function (k) {
       var field = S.fields && S.fields[k];
@@ -3998,6 +4008,13 @@
         s[k] = S.options.defaults[k];
       }
     });
+    // The form trains a TCN only with filters two cycles long in four blocks
+    // (assumption A-43), so a run made with others is set up with those, and told.
+    var m = d.model || {}, kernel = m.temporal_kernel || 2, levels = m.temporal_levels || 4;
+    if (s.temporal === "tcn" && (kernel !== 2 || levels !== 4)) {
+      T.toast("This run's TCN had filters " + kernel + " cycles long in " + levels + " blocks. The form trains " +
+        "a TCN only with filters 2 cycles long in 4 blocks, so those are set instead.", 7000);
+    }
     return s;
   }
 

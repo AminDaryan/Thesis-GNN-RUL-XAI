@@ -57,7 +57,7 @@ def test_two_headings_with_the_same_words_get_different_anchors():
 
 @pytest.mark.parametrize("filename,process_count", [
     ("01_the_problem.md", 5), ("04_the_pipeline.md", 8),
-    ("09_temporal.md", 12), ("02_graphs.md", 2), ("05_the_model.md", 7),
+    ("09_temporal.md", 13), ("02_graphs.md", 2), ("05_the_model.md", 7),
     ("03_explainability.md", 2),
     ("10_dynamic_shap.md", 5), ("11_gnn_lrp.md", 4),
 ])

@@ -61,7 +61,9 @@ def train_arguments(
         "--seeds", str(settings["seeds"]),
         "--temporal", settings["temporal"],
     ]
-    if settings["temporal"] in ("lstm", "gru"):
+    # ASSUMPTION A-43: a TCN takes the hidden size as its width and keeps the
+    # script's filter length 2 and four blocks, which the form does not offer.
+    if settings["temporal"] in ("lstm", "gru", "tcn"):
         arguments += ["--temporal-hidden", str(settings["temporal_hidden"]),
                       "--temporal-out-features", str(settings["temporal_out_features"])]
         if settings["shared_across_sensors"]:

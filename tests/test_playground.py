@@ -225,7 +225,7 @@ def test_the_sensor_graph_is_taken_out_from_one_step_of_the_graph_box(graph):
 
 # -- a box of the pipeline, as its own flowchart ----------------------------------
 
-TEMPORAL_CHOICES = ["lstm", "gru", "last_cycle", "mean_window", "window_summary", "raw_window"]
+TEMPORAL_CHOICES = ["lstm", "gru", "tcn", "last_cycle", "mean_window", "window_summary", "raw_window"]
 
 
 def _flowchart(stage: str, **settings) -> dict:
@@ -250,7 +250,7 @@ def _step(answer: dict, name: str) -> dict:
     ("preprocessing", {"validation_fraction": 0.0, "early_stopping": False}),
     *(("temporal", {"temporal": kind}) for kind in TEMPORAL_CHOICES),
     *(("temporal", {"temporal": kind, "shared_across_sensors": True,
-                     "temporal_out_features": 2}) for kind in ("lstm", "gru")),
+                     "temporal_out_features": 2}) for kind in ("lstm", "gru", "tcn")),
     ("graph", {}),
     ("graph", {"graph": "complete", "adjacency_normalization": "symmetric",
                "gcn_hidden": [1, 2, 3], "fc_hidden": 1, "gcn_bias": True}),
@@ -290,6 +290,7 @@ def test_diagram_links_open_matching_tutorial_sections(stage, settings, raw_dir)
     {"temporal": "raw_window", "gcn_hidden": [1, 2, 3], "gcn_bias": True},
     {"temporal": "lstm", "shared_across_sensors": True},
     {"temporal": "gru", "shared_across_sensors": False},
+    {"temporal": "tcn"},
     {"spatial": "none"},
     {"spatial": "none", "temporal": "raw_window"},
 ])
@@ -573,6 +574,7 @@ def test_a_bad_setting_is_refused_with_a_reason(payload):
         ("lstm", "correlation", None),
         ("last_cycle", "correlation", None),
         ("gru", "physics", None),
+        ("tcn", "physics", None),
         (None, "physics", None),
     ],
 )
@@ -595,6 +597,7 @@ def test_a_configuration_is_set_beside_the_one_row_it_may_be(temporal, graph, ex
         ("last_cycle", "physics", None),
         ("last_cycle", "complete", None),
         ("gru", "physics", None),
+        ("tcn", "physics", None),
         (None, "physics", None),
     ],
 )
@@ -1733,7 +1736,8 @@ def test_a_chosen_setting_s_check_is_drawn_in_a_colour_far_from_the_baseline():
 
 
 @pytest.mark.parametrize(
-    ("temporal", "source", "learned"), [("lstm", "LSTM", 62_753), ("gru", "GRU", 47_073), ("last_cycle", "", 0)]
+    ("temporal", "source", "learned"),
+    [("lstm", "LSTM", 62_753), ("gru", "GRU", 47_073), ("tcn", "TCN", 206_113), ("last_cycle", "", 0)]
 )
 def test_the_network_table_is_layer_summary_with_the_stage_in_the_input_row(temporal, source, learned):
     """The page draws the rows the network gives, so the stage's count and name must already be on Input."""
@@ -2709,7 +2713,7 @@ assert.equal(P.stageName('lstm', 32), 'LSTM 32');
 
 
 def test_the_run_list_and_the_form_use_a_tcn_s_own_words():
-    """More filters and the comparison name the TCN's settings as its page does; set up again resets its sizes."""
+    """More filters and the comparison name the TCN's settings as its page does; set up again keeps a TCN."""
     import shutil
 
     node = shutil.which("node")
@@ -2749,23 +2753,63 @@ assert.equal(by['model.temporal_hidden'].label, fields.temporal_hidden.label + "
 const lstm64 = {name: 'lstm64', parameters: Object.assign({}, lstm.parameters, {'model.temporal_hidden': 64})};
 assert.equal(P.runParameters([lstm, lstm64]).filter(p => p.key === 'model.temporal_hidden')[0].label,
   fields.temporal_hidden.label);
-// The comparison's words for the same things.
-assert.equal(P.settingWords('model.temporal', 'tcn'), 'TCN');
+// The comparison's words for the same things. The TCN is one of the form's
+// choices, so it goes by the form's label, as the LSTM and GRU do.
+assert.equal(P.settingWords('model.temporal', 'tcn'), 'TCN, one per sensor');
 assert.equal(P.settingWords('model.temporal_kernel', null), 'does not apply (not a TCN)');
 assert.equal(P.settingLabel('model.temporal_levels'), 'Blocks of filters');
 assert.equal(P.settingLabel('model.temporal_hidden', true), fields.temporal_hidden.label + ", or a TCN's width");
-// Set these settings up again: the form's default stage comes with its own
-// default sizes, and the one message names each setting that was reset.
+// Set these settings up again: the form trains a TCN, so the stage keeps its
+// own sizes, and nothing needs saying while its filters are the form's.
+const training = {epochs: 200, batch_size: 32, learning_rate: 0.001, final_learning_rate: 0.0001,
+  early_stopping_patience: null};
 const again = P.settingsFromRun({preprocessing: {}, model: {temporal: 'tcn', temporal_hidden: 16, temporal_kernel: 2,
-  temporal_levels: 4, temporal_out_features: 1, shared_across_sensors: true},
-  training: {epochs: 200, batch_size: 32, learning_rate: 0.001, final_learning_rate: 0.0001, early_stopping_patience: null}});
-for (const key of ['temporal', 'temporal_hidden', 'temporal_out_features', 'shared_across_sensors']) {
-  assert.equal(again[key], options.defaults[key], key);
-}
+  temporal_levels: 4, temporal_out_features: 1, shared_across_sensors: true}, training});
+assert.deepEqual([again.temporal, again.temporal_hidden, again.temporal_out_features, again.shared_across_sensors],
+  ['tcn', 16, 1, true]);
+assert.equal(toasts.length, 0);
+// The form's TCN has filters two cycles long in four blocks, so a run made
+// with others is set up with those, and the one message says so.
+const other = P.settingsFromRun({preprocessing: {}, model: {temporal: 'tcn', temporal_hidden: 8, temporal_kernel: 3,
+  temporal_levels: 3, temporal_out_features: 1, shared_across_sensors: false}, training});
+assert.deepEqual([other.temporal, other.temporal_hidden], ['tcn', 8]);
 assert.equal(toasts.length, 1);
-assert.ok(toasts[0].includes('“TCN”') && toasts[0].includes(fields.temporal_hidden.label) &&
-  toasts[0].includes(fields.shared_across_sensors.label) && !toasts[0].includes(fields.temporal_out_features.label),
+assert.ok(toasts[0].includes('3 cycles long in 3 blocks') && toasts[0].includes('2 cycles long in 4 blocks'),
   toasts[0]);
+"""
+    done = subprocess.run([node, "-e", script], input=json.dumps(playground.options()), text=True, encoding="utf-8",
+                          capture_output=True, cwd=ROOT, timeout=120)
+    assert done.returncode == 0, done.stderr
+
+
+def test_the_form_names_and_pictures_the_network_of_the_stage_chosen():
+    """The section under the temporal stage belongs to the chosen network: a TCN is neither called an LSTM nor drawn
+    with a memory loop."""
+    import shutil
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is needed to draw the form's sections.")
+    script = r"""
+const fs = require('fs'), vm = require('vm'), assert = require('node:assert/strict');
+const options = JSON.parse(fs.readFileSync(0, 'utf8'));
+const context = {window: {}};
+vm.createContext(context);
+const source = fs.readFileSync('src/thesis_gnn_rul_xai/docsite/assets/playground.js', 'utf8');
+vm.runInContext(source.replace('window.thesisPlayground = start;', `
+  window.test = {S, SECTIONS, sectionHtml, setup: function (helpers) { T = helpers; }};`), context);
+const P = context.window.test;
+P.setup({escapeHtml: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;').replace(/"/g, '&quot;'), fixed: (x, n) => Number(x).toFixed(n)});
+P.S.options = options; P.S.infos = 0; P.S.restore = {};
+P.S.fields = Object.fromEntries(options.fields.map(f => [f.key, f]));
+for (const [temporal, name, picture] of [['lstm', 'One LSTM per sensor', 'recurrent'],
+    ['gru', 'One GRU per sensor', 'recurrent'], ['tcn', 'One TCN per sensor', 'window']]) {
+  P.S.settings = Object.assign({}, options.defaults, {temporal});
+  const html = P.sectionHtml(P.SECTIONS.temporal[1], 1, 'temporal');
+  assert.ok(html.includes('>' + name + '</button>'), temporal);
+  assert.ok(html.includes('data-picture="' + picture + '"'), temporal);
+}
 """
     done = subprocess.run([node, "-e", script], input=json.dumps(playground.options()), text=True, encoding="utf-8",
                           capture_output=True, cwd=ROOT, timeout=120)

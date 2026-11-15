@@ -163,6 +163,16 @@ FIELDS: tuple[dict[str, Any], ...] = (
                     "a list of numbers, between cycles; the LSTM carries two. Memory starts afresh for each "
                     "window. This is an alternative model added by this project."),
           "source": _source("extension", "A-36", "an alternative to the paper's LSTM, at the LSTM stage's size")},
+         {"value": "tcn", "label": "TCN, one per sensor",
+          "about": ("A temporal convolutional network (TCN) reads each sensor's window with filters, short "
+                    "lists of learned multipliers. At each cycle a filter multiplies the values at that cycle and "
+                    "one earlier cycle, adds the products and an offset, and never uses a later cycle; later "
+                    "filters read earlier filters' results. Four blocks of two filters, spaced 1, 2, 4 and 8 "
+                    "cycles apart, let the last cycle's result reach 30 cycles back, so a window longer than 31 "
+                    "cycles is not read in full. It carries no memory between cycles. This is an alternative "
+                    "model added by this project."),
+          "source": _source("extension", "A-43", "an alternative to the paper's LSTM; its width is the hidden "
+                            "size, its filter length and number of blocks are fixed at 2 and 4")},
          {"value": "mean_window", "label": "Average over the window",
           "about": ("Passes the ordinary average of each sensor's preprocessed readings in the window to the "
                     "graph: add them and divide by the window length. Each sensor contributes one number. "
@@ -190,14 +200,15 @@ FIELDS: tuple[dict[str, Any], ...] = (
     {"key": "temporal_hidden", "group": "temporal", "label": "Hidden size", "kind": "int",
      "default": 32, "min": 1, "max": 512,
      "about": ("The length of each memory vector, a list of numbers carried between cycles by the selected "
-               "temporal network. A GRU carries one such list; an LSTM carries two. A larger value adds learned "
-               "numbers to the model. It does not change the window length or directly set how many numbers "
-               "reach the graph."),
+               "temporal network. A GRU carries one such list; an LSTM carries two. A TCN carries none: for it "
+               "this is the width, how many values each of its filter layers computes at every cycle. A larger "
+               "value adds learned numbers to the model. It does not change the window length or directly set "
+               "how many numbers reach the graph."),
      "source": _choice("A-26", "")},
     {"key": "temporal_out_features", "group": "temporal",
      "label": "Numbers handed to the graph per sensor", "kind": "int",
      "default": 1, "min": 1, "max": 64,
-     "about": ("How many numbers each sensor passes from its LSTM or GRU to the graph layers. Each is a "
+     "about": ("How many numbers each sensor passes from its LSTM, GRU or TCN to the graph layers. Each is a "
                "weighted sum of that sensor's final temporal output, plus an added constant. The multipliers "
                "and constants are learned during training and shared across sensors. This setting does not "
                "change the number of sensors."),
@@ -207,7 +218,7 @@ FIELDS: tuple[dict[str, Any], ...] = (
      "about": ("Off: each sensor has its own temporal network with its own learned numbers. On: the same "
                "network processes every sensor's window separately, without a sensor identifier. Sharing "
                "reduces the number of learned numbers; it does not mix readings from different sensors. "
-               "Each window still starts with a fresh memory."),
+               "Each window still starts with a fresh memory, in the networks that carry one."),
      "source": _extension("")},
     # -- graph layers: whether there are any, the graph they run on, then
     # their sizes. The sensor graph is built while the data is prepared, but it
@@ -512,6 +523,7 @@ _READ_MORE: dict[str, tuple[str, str]] = {
     "temporal=lstm": ("docs/learn/09_temporal.md", "One LSTM per sensor"),
     "temporal=last_cycle": (_MODEL, "The stage left out by default"),
     "temporal=gru": ("docs/learn/09_temporal.md", "One GRU per sensor"),
+    "temporal=tcn": ("docs/learn/09_temporal.md", "One TCN per sensor"),
     "temporal=mean_window": (_TEMPORAL, "The stages"),
     "temporal=window_summary": (_TEMPORAL, "`window_summary` — three numbers a person could read off a plot"),
     "temporal=raw_window": (_TEMPORAL, "`raw_window` — kept, named, and gated"),
@@ -555,6 +567,7 @@ _STEP_DOCUMENTS = {
                      "Rescale each sensor", "Cut into windows"), _PIPELINE),
     **dict.fromkeys(("Split by sensor", "One LSTM per sensor", "One LSTM for all sensors",
                      "One GRU per sensor", "One GRU for all sensors", "Keep the last hidden state",
+                     "One TCN per sensor", "One TCN for all sensors",
                      "Turn into numbers per sensor", "Keep the last reading", "Average the window",
                      "Last reading", "Average", "Change over the window", "Three numbers per sensor",
                      "Pass every cycle"), "docs/learn/09_temporal.md"),
@@ -573,6 +586,8 @@ _STEP_HEADINGS = {
     "Rescale the graph": "2 — Rescale the graph",
     "Split by sensor": "1 — Split by sensor",
     "Keep the last hidden state": "3 — Keep the last hidden state",
+    # One section explains the TCN with and without its filters shared.
+    "One TCN for all sensors": "One TCN per sensor",
     "Turn into numbers per sensor": "4 — Turn into numbers per sensor",
     "Last reading": "Keep the last reading",
     "Average": "Average the window",
