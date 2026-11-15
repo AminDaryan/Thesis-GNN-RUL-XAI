@@ -296,3 +296,53 @@ measurement above fits every figure at every one of those widths, or the
 README and the comment are corrected to say figures keep the text's line. Then
 the README's 16 widths are measured again, with pictures before and after, and
 this entry is deleted.
+
+---
+
+## P-35 — On the graph layout under Explain predictions, lines run through numbers and behind markers
+
+Under Explain predictions the picture of the engine has a second arrangement,
+"Graph layout". It leaves the engine out and puts the 14 markers where the
+sensor graph's own layout places them (`_graph_layout()` in
+`docsite/figures.py`, handed to the page as `graph.positions`), with every
+marker's number printed below it. Measured on 2026-11-15 for the paper's
+graph and its 41 connections, with the test the engine's markers are held to:
+each connection is a straight line between its two markers' centres, a
+marker's outline is widened by 3 units, and a number is taken as a box 56
+units wide and 15 high that starts 31 units below its marker's centre.
+
+- 2 connections run behind a marker they do not end on: T30 to Ps30 behind
+  P30, and Nc to htBleed behind W31.
+- 20 connections run through the number of a marker they end on, which leaves
+  10 of the 14 numbers with at least one line through them. Every number has
+  an outline in the background's colour, so no digit is cut: the line is
+  broken where it passes the number instead. With one sensor selected the
+  other markers' numbers fade, outline included, and the selected sensor's
+  lines show through them: with T30 selected, its lines to P30, Ps30, phi and
+  htBleed do.
+
+On the engine cutaway both counts have been 0 since the redraw of that day
+(assumption A-31), and `tests/test_examples.py` holds both. The redraw
+was asked for the engine and left this layout's rules alone, but it made the
+drawing's box taller, 688 units where it was 620, and this layout is stretched
+to the box, so the counts moved here too: before it they were 4 and 17.
+
+Moving the numbers alone does not clear them. Counted as crossings of one
+line with one number, there are 21 now. Giving each number whichever of below
+and above fewer lines cross leaves 6, and allowing a place to the left or the
+right of the marker as well leaves 2 (tried on the same positions on
+2026-11-15).
+
+**How to check:** read `graph.positions`, `graph.width` and `graph.height`
+from `/api/playground/options`, place each marker at
+`[75 + x / width * 1000, 35 + y / height * 613]` as `at()` in
+`assets/engine-view.js` does, and test every connection's line against every
+other marker's outline and against every number's box. Or open a stored run's
+explanation, switch to Graph layout, and look at the numbers under phi,
+htBleed and Ps30.
+
+**What finishing looks like:** markers and numbers placed on this layout so
+that no connection runs behind a marker it does not end on and none runs
+through a number, a test that holds both as the engine's does, pictures
+before and after, the sentence about the graph layout in the playground's
+README brought up to date, and this entry deleted.

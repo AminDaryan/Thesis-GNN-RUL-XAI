@@ -72,6 +72,40 @@ these calculations with values loaded from the dataset and a saved network.
 
 ---
 
+## The network in one picture
+
+The network at the centre of that route is small enough to draw whole.
+
+{{figure:architecture-overview}}
+
+Read it from left to right. One example enters as fourteen numbers, one per
+sensor: each sensor's most recent reading (assumption A-07). In each of the
+three graph layers, every sensor's numbers are recalculated from its own and
+from those of the sensors it is connected to (Wen et al., 2026, Section 2.3.2,
+Eqs. 8–10), and a sensor carries 32, then 64, then 32 numbers (Wen et al.,
+2026, Table 4). The resulting 14 × 32 = 448 numbers are placed end to end as
+one list (Wen et al., 2026, Eq. 11). Two fully connected layers, in which
+every output is calculated from every input, reduce that list to 128 numbers
+and then to one (Wen et al., 2026, Table 4). That one number is a fraction
+between zero and one (Wen et al., 2026, Eq. 13), and multiplying it by a
+ceiling of 125 cycles gives the predicted remaining life (assumptions A-01
+and A-13).
+
+The word under each layer's name is the rule applied to that layer's results.
+**ReLU** keeps a result of zero or more and replaces a negative one with zero
+(Kipf & Welling, 2017, p. 2). **Sigmoid** maps any result to a number between
+zero and one (Hochreiter & Schmidhuber, 1997, Appendix A.1, Eq. 3).
+
+The paper puts one more stage in front of these layers: a long short-term
+memory network (LSTM; Hochreiter & Schmidhuber, 1997, Section 4) for each
+sensor, which reads that sensor's cycles in order (Wen et al., 2026, Section
+2.2, Eq. 7). The network drawn here is this project's default, and it leaves
+that stage out (assumption A-11); "w/o LSTM" under the picture says so.
+[Architecture and training](05_the_model.md) follows one real window through
+every box, number by number.
+
+---
+
 ## Paper, choice or measurement
 
 Every claim on these pages is what the paper or another published work says,
@@ -91,6 +125,16 @@ one training run's; why is explained under
   *International Journal of Prognostics and Health Management*, *16*(2).
   https://doi.org/10.36001/ijphm.2025.v16i2.4274
   [Copy](../references/dida_2025_attention_lstm_rul.pdf)
+- Hochreiter, S., & Schmidhuber, J. (1997). Long short-term memory. *Neural
+  Computation*, *9*(8), 1735–1780. https://doi.org/10.1162/neco.1997.9.8.1735
+  [Copy](../references/hochreiter_1997_long_short_term_memory.pdf). The copy
+  held is the authors' 32-page manuscript, whose pages are not numbered as in
+  the journal, so it is cited here by section.
+- Kipf, T. N., & Welling, M. (2017). Semi-supervised classification with
+  graph convolutional networks. *International Conference on Learning
+  Representations (ICLR)*. https://arxiv.org/abs/1609.02907v4
+  [Copy](../references/kipf_2017_graph_convolutional_networks.pdf). The copy
+  held is arXiv version 4, and page numbers here are its printed pages.
 - Li, T., & Dong, J. (2026). Multi-level attention graph feature fusion smooth
   prognostics approach for aircraft engines remaining useful life prediction.
   *Journal of Control and Decision*, *13*(2), 399–415 (published online 2024).

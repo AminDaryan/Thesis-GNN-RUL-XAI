@@ -1913,18 +1913,32 @@ button.pg-vstep-value:hover { text-decoration: underline; }
 .ev-scroll { overflow-x: auto; margin: 8px 0; border-bottom: 1px solid var(--line); }
 /* Keep the drawing close to its designed size so the selected sensor's text
    remains nearby; the surrounding explanation card still spans the page. */
-.ev-drawing { display: block; width: 100%; min-width: 860px; max-width: 1000px; height: auto; margin: 0 auto; }
-.ev-machine { fill: var(--panel-2); stroke: var(--fig-axis); stroke-width: 1.2; }
+.ev-drawing { display: block; width: 100%; min-width: 820px; max-width: 1000px; height: auto; margin: 0 auto; }
+.ev-machine { fill: var(--panel-2); stroke: var(--fig-axis); stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
 .ev-casing { fill: var(--panel-2); }
 .ev-part { fill: var(--line-strong); fill-opacity: .4; }
 .ev-part.is-active { stroke: var(--ink); stroke-width: 2.5; fill-opacity: .85; }
-.ev-shaft { fill: none; stroke: var(--fig-axis); stroke-width: 5; }
+.ev-duct { fill: var(--fig-cool); fill-opacity: .1; stroke: none; }
+.ev-part.is-active .ev-duct { fill-opacity: .3; }
+.ev-vane { fill: none; stroke: var(--fig-axis); stroke-width: 1; }
 .ev-air { fill: none; stroke: var(--fig-cool); stroke-width: 2; opacity: .6; }
-.ev-splitter { fill: none; stroke: var(--fig-axis); stroke-width: 5; }
-.ev-flame { fill: none; stroke: var(--fig-axis); stroke-width: 2; }
-.ev-fuel, .ev-cooling { fill: none; stroke: var(--fig-axis); stroke-width: 2; }
+.ev-flame { fill: var(--fig-bg); fill-opacity: 1; stroke: var(--fig-axis); stroke-width: 1.2; }
+.ev-fuel, .ev-cooling, .ev-tip { fill: none; stroke: var(--fig-axis); stroke-width: 2; }
 .ev-cooling { stroke-dasharray: 7 4; }
-.ev-component-label { text-anchor: middle; stroke: var(--fig-bg); stroke-width: 4; paint-order: stroke; fill: var(--ink-soft); font: 15px var(--sans); }
+.ev-part.is-active .ev-fuel, .ev-part.is-active .ev-cooling, .ev-part.is-active .ev-tip { stroke: var(--ink); stroke-width: 2.5; }
+.ev-rail { fill: none; stroke: var(--fig-axis); stroke-width: 1.2; }
+.ev-component-label { text-anchor: middle; stroke: var(--fig-bg); stroke-width: 4; paint-order: stroke; fill: var(--ink-soft); font: 16px var(--sans); }
+.ev-key text { text-anchor: start; stroke: none; fill: var(--ink-soft); font: 16px var(--sans); }
+/* On the Data page the engine's two shafts are told apart by colour. Under
+   Explain predictions the same two colours mean a positive and a negative
+   share, so there the engine stays grey. */
+.figure[data-figure="engine"] .ev-lp { fill: var(--fig-accent); fill-opacity: .84; }
+.figure[data-figure="engine"] .ev-hp { fill: var(--fig-warn); fill-opacity: .84; }
+.figure[data-figure="engine"] .ev-part.is-active { fill-opacity: 1; }
+/* On the Data page nothing sits between the drawing and its text, so one rule
+   separates them, and two short lines of text are not stretched to the margin. */
+.figure[data-figure="engine"] .ev-scroll { border-bottom: 0; }
+.figure[data-figure="engine"] p { text-align: left; }
 .ev-leader { fill: none; stroke: var(--fig-axis); stroke-width: 1.2; stroke-dasharray: 3 4; }
 .ev-anchor { fill: var(--fig-axis); }
 .ev-node { cursor: pointer; }
@@ -1932,8 +1946,15 @@ button.pg-vstep-value:hover { text-decoration: underline; }
 .ev-node-value { stroke: none; }
 .ev-node.is-selected .ev-node-base, .ev-node:focus-visible .ev-node-base { stroke: var(--ink); stroke-width: 3.5; }
 .ev-node:hover .ev-node-base { stroke: var(--ink); }
+/* A quiet marker is one that is not selected, or not on the chosen walk. Its
+   rim, its tint and its words fade. Its base stays solid, so a connection that
+   ends on it stops at its rim and does not show through its name. Pointing at
+   it or reaching it by keyboard restores the rim. */
+.ev-node.is-quiet .ev-node-base { stroke-opacity: .38; }
+.ev-node.is-quiet .ev-node-value, .ev-node.is-quiet text { opacity: .38; }
+.ev-node.is-quiet:hover .ev-node-base, .ev-node.is-quiet:focus-visible .ev-node-base { stroke-opacity: 1; }
 .ev-symbol { font: 600 16px var(--sans); fill: var(--ink); text-anchor: middle; stroke: var(--fig-bg); stroke-width: 2.5; paint-order: stroke; }
-.ev-value { font: 14px var(--sans); fill: var(--ink-soft); text-anchor: middle; stroke: var(--fig-bg); stroke-width: 4; paint-order: stroke; }
+.ev-value { font: 15px var(--sans); fill: var(--ink-soft); text-anchor: middle; stroke: var(--fig-bg); stroke-width: 4; paint-order: stroke; }
 .ev-details { border-top: 1px solid var(--line); padding-top: 12px; margin: 12px 0; max-width: 100%; }
 .ev-details p { max-width: var(--measure); margin: 8px 0; }
 .ev-walk-steps { display: flex; gap: 10px; align-items: center; overflow-x: auto; padding-bottom: 8px; }

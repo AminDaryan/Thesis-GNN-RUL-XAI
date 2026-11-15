@@ -113,6 +113,17 @@ along the engine, "such as the temperature transfer chain T24→T30→T50"
 those authors chose (Wen et al., 2026, Table 3); a connection is not proof of
 a causal effect.
 
+The drawing's two colours show what turns together. Two shafts run along the
+engine's centre line, one inside the other. The fan, the LPC and the LPT are
+fixed to the inner shaft, drawn in blue, and the HPC and the HPT to the outer
+one, drawn in orange. That is this page's reading of the engine diagram of
+Saxena et al. (2008, Fig. 1, p. 2), which draws each shaft's compressor and
+turbine in one colour and sets the fan on the inner shaft; the
+[C-MAPSS resource page](../resources/cmapss.md#the-engine-and-its-flow-path)
+says how that figure is read. The files record one speed for each shaft:
+`Nf`, the "Physical fan speed", and `Nc`, the "Physical core speed", both in
+revolutions per minute (Saxena et al., 2008, Table 2, p. 3).
+
 ## How the steps below are written
 
 Each **Process** follows the same sample from input to output.

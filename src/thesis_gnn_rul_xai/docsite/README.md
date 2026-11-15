@@ -232,10 +232,11 @@ failing. That was measured on nbconvert 7.17.1 against its `basic`, `lab` and
 `tests/test_docsite.py` renders notebook 01 as the site does and requires the
 map to be in the page.
 
-Ten of them read the **real NASA files**: `rul-curve`, `worked-example`,
-`correlation`, `smoothing`, `windowing`, `notebook-map`, and the four the
+Twelve of them read the **real NASA files**: `rul-curve`, `worked-example`,
+`correlation`, `smoothing`, `windowing`, `notebook-map`, and the six the
 C-MAPSS resource page draws, `lifetimes`, `sensor-trends`,
-`sensor-correlations` and `noise-limit`. If those files are
+`sensor-correlations`, `sensor-changes`, `drift-shares` and `noise-limit`. If
+those files are
 not in `data/raw/`, the figure is replaced by a note saying so and pointing at
 the download. `worked-example` also needs the saved training run it follows,
 and its note names that run. A figure does **not** draw an invented signal that
@@ -247,7 +248,7 @@ actually do?" in a single picture. It runs the pipeline while the page loads
 and prints the count the data really has at every step, so it cannot drift away
 from the notebook it describes the way a hand-drawn diagram would.
 
-The C-MAPSS resource page's four figures are drawn from small tables that the
+The C-MAPSS resource page's six figures are drawn from small tables that the
 page's own Python examples print as well, so a chart and the numbers beside it
 cannot disagree; `tests/test_examples.py` compares the two. Each table comes
 from one function in `figures.py`, all reading the 100 engines of
@@ -274,6 +275,34 @@ from one function in `figures.py`, all reading the 100 engines of
 Why those quantities, and what they show about the paper's correlation
 heatmap, is taught on the page itself (finding F-23).
 
+What each of the six draws:
+
+- `lifetimes`: one dot per engine at its life, with the shortest, the longest
+  and the middle one named.
+- `sensor-trends`: one small panel per sensor over the last 128 cycles of
+  every engine, with the middle value of the 100 engines, the band that holds
+  the middle 80 of them, and engine 1 alone. Every number printed on a panel's
+  left edge sits on a grid line at its own height.
+- `sensor-correlations`: the correlation of every pair of sensors over all the
+  rows, as a triangle of 91 tiles with the value printed in each. Red is above
+  zero and blue below, in five steps of strength on each side, so two tiles of
+  one shade hold values of about the same size.
+- `sensor-changes`: the same correlations set beside those of the changes from
+  one flight to the next. One pair, T50 and Ps30, is drawn as two clouds of
+  small squares, stronger in colour where more flights fall, with the straight line that
+  fits each best; under each cloud all 91 pairs stand as thin marks on a line
+  from minus one to plus one. It replaced a second table of 91 near-zero
+  values, which was correct and showed a reader nothing (2026-11-15). Its key
+  stands under the title, outside both clouds. It first stood inside each
+  cloud's frame, where in the second cloud it covered three of the lightest
+  squares; that was found the same day by counting the squares under every
+  piece of text, and a test now holds that none lies under a word.
+- `drift-shares`: one bar per sensor, divided into slow drift and scatter from
+  one flight to the next, largest share of drift first.
+- `noise-limit`: one mark per pair, its measured correlation against the
+  largest its scatter allows, with the three groups of pairs named in the
+  drawing and explained in a key beside it.
+
 Three figures need PyTorch, the library the network is written in.
 `architecture` and `architecture-overview` build the default network to read
 its layer sizes and its counts of learned numbers off it, and `worked-example`
@@ -289,8 +318,10 @@ shown in place of a figure without PyTorch said the same.
 needs PyTorch. This was found when a review of the figure fixes compared these
 paragraphs with what each figure in `FIGURES` says it needs.
 
-`architecture-overview` uses the same default model for the Architecture and
-training page. Each graph has the same sensor nodes and actual connections.
+`architecture-overview` uses the same default model. It is the first picture
+of the network a reader meets, on the Start here page, and it heads the
+Architecture and training page, which then follows one window through every
+box. Each graph has the same sensor nodes and actual connections.
 GCN names a graph convolution layer; FC names a fully connected layer. Each
 layer's ReLU or Sigmoid is labelled. Output sizes and counts of learned numbers
 come from the model. Flattening turns the final sensor values into one list:

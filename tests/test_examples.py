@@ -91,6 +91,31 @@ for (const s of sensors) {
   assert.ok(engine.includes('data-ev-sensor="' + s + '"'));
   assert.ok(engine.includes(row['start_' + s].toFixed(3)));
 }
+// The parts' names are drawn over the model's connections and under the markers, so no line crosses a name
+// out; the colour key belongs to the Data page; and the graph layout draws no engine.
+const named = engine.indexOf('<g class="ev-component-label"');
+assert.ok(named > engine.lastIndexOf('<g class="ev-edge"') && named < engine.indexOf('data-ev-sensor='));
+assert.ok(!engine.includes('class="ev-key"'));
+assert.ok(!graph.includes('ev-machine') && !graph.includes('ev-component-label'));
+// On the engine each number stands on the outer side of its marker, clear of the lines that cross to the other
+// row: above a marker that is above the engine, below one that is below it. On the graph it is below every marker.
+for (const s of sensors) {
+  const [x, y] = E.locations[s].at;
+  assert.ok(engine.includes('<text x="' + x + '" y="' + (y < 330 ? y - 31 : y + 42) + '" class="ev-value">'), s);
+}
+const drawnAt = [...graph.matchAll(/<(?:circle cx="[\d.]+" cy|rect x="[\d.]+" y)="([\d.]+)"[^>]*class="ev-node-base"/g)].map(m => Number(m[1]));
+const numbersAt = [...graph.matchAll(/<text x="[\d.]+" y="([\d.]+)" class="ev-value">/g)].map(m => Number(m[1]));
+assert.equal(numbersAt.length, sensors.length);
+numbersAt.forEach((y, i) => assert.ok(y > drawnAt[i], sensors[i]));
+// With T30 selected its eight connections stay lit and the other thirteen markers turn quiet by a class, never by
+// making the whole marker see-through, so a line that ends on a quiet marker does not show through its name.
+const chosen = E.graphPicture(data, opts, {...base, layout: 'engine', sensor: 'T30'}, sensors, edges, limits);
+const markers = [...chosen.matchAll(/<g role="button"[^>]*data-ev-sensor="(\w+)"[^>]*class="([^"]*)"[^>]*>/g)];
+assert.equal(markers.length, 14);
+assert.ok(markers.every(m => !m[0].includes(' opacity=')));
+assert.deepEqual(markers.filter(m => !m[2].includes('is-quiet')).map(m => m[1]), ['T30']);
+assert.equal([...chosen.matchAll(/class="ev-edge" opacity="0.82"/g)].length, 8);
+assert.ok(!engine.includes('is-quiet') && !engine.includes('opacity="0.07"'));
 for (const r of data.values) {
   const sensorTotal = sensors.reduce((total, s) => total + r['start_' + s], 0);
   assert.ok(Math.abs(sensorTotal + r.constant - r.score) < 1e-9);
@@ -127,6 +152,155 @@ console.log(JSON.stringify({edges: edges.length, sensors: sensors.length, nodePe
     assert measured["sensors"] == len(named)
     assert measured["nodePeak"] == max(abs(r[f"start_{s}"]) for r in data["values"]
                                        for s in named)
+
+
+def test_example_engine_cutaway_is_drawn_about_one_axis_with_both_shafts_on_it():
+    """The fan's shaft is a bar 10 units thick on the axis at y = 330; the core's is a sleeve round it, 11 to 19 units out."""
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is needed to check the browser's engine drawing.")
+    # The Data page's drawing needs no stored result: it is written into a plain object here, as into the page there.
+    script = r"""
+const E = require('./src/thesis_gnn_rul_xai/docsite/assets/engine-view.js').ThesisEngineView;
+const holder = {}; E.mountGuide(holder);
+const html = holder.innerHTML;
+const machine = html.split('<g class="ev-machine"')[1].split('<g class="ev-component-label"')[0];
+const points = d => (d.match(/-?[\d.]+ -?[\d.]+/g) || []).map(p => p.split(' ').map(Number));
+const outlines = markup => [...markup.matchAll(/<path(?: class="([^"]*)")? d="([^"]+)"\/>/g)]
+  .map(m => ({cls: m[1] || '', points: points(m[2])}));
+const parts = {};
+for (const m of machine.matchAll(/<g class="ev-part([^"]*)" data-engine-part="(\w+)">(.*?)<\/g>/g)) {
+  parts[m[2]] = {shaft: (m[1].match(/ev-(lp|hp)/) || [null, null])[1], outlines: outlines(m[3])};
+}
+const key = html.split('<g class="ev-key"')[1].split('</g>')[0];
+console.log(JSON.stringify({box: html.match(/viewBox="([^"]+)"/)[1], parts, all: outlines(machine),
+  key: [...key.matchAll(/<text[^>]*>([^<]+)<\/text>/g)].map(m => m[1])}));
+"""
+    result = subprocess.run([node, "-e", script], cwd=root, text=True, encoding="utf-8",
+                            capture_output=True, check=True)
+    drawing = json.loads(result.stdout)
+    parts, axis = drawing["parts"], 330
+
+    def across(outline):
+        return [x for x, _ in outline["points"]]
+
+    def heights(outline):
+        return [y for _, y in outline["points"]]
+
+    assert drawing["box"] == "0 0 1160 688"
+    # Which shaft each turning part is on: the C-MAPSS page's reading of NASA's diagram, which colours them alike.
+    assert {name: part["shaft"] for name, part in parts.items()} == {
+        "bypass": None, "cooling": None, "burner": None,
+        "fan": "lp", "lpc": "lp", "lpt": "lp", "hpc": "hp", "core": "hp", "hpt": "hp"}
+    # The fan's shaft: one bar from the fan's hub at x = 326 to the back of the low-pressure turbine at 954.
+    shaft = parts["fan"]["outlines"][0]
+    assert sorted(set(across(shaft))) == [326, 954]
+    assert sorted(set(heights(shaft))) == [axis - 5, axis + 5]
+    # The core's shaft: a sleeve round that bar, from the high-pressure compressor at 648 to its turbine at 800.
+    sleeve, = parts["core"]["outlines"]
+    assert sorted(set(across(sleeve))) == [648, 800]
+    assert sorted(set(heights(sleeve))) == [axis - 19, axis - 11, axis + 11, axis + 19]
+    # Every solid outline is the same above the axis and below it. Only the arrows
+    # of the moving air and the brackets under the names are drawn one by one.
+    solid = [outline for outline in drawing["all"] if outline["cls"] not in ("ev-air", "ev-rail")]
+    assert len(solid) == 26 and len(drawing["all"]) == 31
+    for outline in solid:
+        above_axis = sorted(round(y - axis, 1) for y in heights(outline))
+        assert above_axis == sorted(-y for y in above_axis), outline
+    # The sizes the log quotes (assumption A-31): the fan's blades end 135 units from the axis, and the engine
+    # runs from the tip of the fan's hub at x = 236 to the tip of the exhaust cone at 1,106.
+    blades = heights(parts["fan"]["outlines"][2])
+    nacelle, _, cone = (outline for outline in drawing["all"] if outline["cls"] == "ev-casing")
+    diameter, tip, tail = max(blades) - min(blades), min(across(parts["fan"]["outlines"][1])), max(across(cone))
+    assert (diameter, tip, tail, max(across(nacelle))) == (270, 236, 1106, 690)
+    assert round(diameter / (tail - tip), 2) == 0.31                      # 270 / 870
+    assert round((max(across(nacelle)) - tip) / (tail - tip), 2) == 0.52  # 454 / 870
+    # On the Data page the two colours are named in words beside the drawing.
+    assert drawing["key"] == ["on the fan\u2019s shaft, speed Nf", "on the core\u2019s shaft, speed Nc"]
+
+
+def test_example_engine_markers_hide_none_of_the_paper_graphs_connections():
+    """The line from T30's marker to T50's passes 33.9 units above phi's box, and no connection runs behind a marker."""
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    from thesis_gnn_rul_xai.docsite import playground
+
+    root = Path(__file__).resolve().parents[1]
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is needed to read the engine drawing's marker places.")
+    script = ("console.log(JSON.stringify(require('./src/thesis_gnn_rul_xai/docsite/assets/"
+              "engine-view.js').ThesisEngineView.locations))")
+    result = subprocess.run([node, "-e", script], cwd=root, text=True, encoding="utf-8",
+                            capture_output=True, check=True)
+    places = json.loads(result.stdout)
+    edges = playground.options()["graph"]["edges"]
+    assert len(places) == 14 and len(edges) == 41
+
+    def distance(p, q, c):
+        """How far the point c is from the straight line drawn from p to q."""
+        (px, py), (qx, qy), (cx, cy) = p, q, c
+        along = ((cx - px) * (qx - px) + (cy - py) * (qy - py)) / ((qx - px) ** 2 + (qy - py) ** 2)
+        along = min(1.0, max(0.0, along))
+        return ((px + along * (qx - px) - cx) ** 2 + (py + along * (qy - py) - cy) ** 2) ** 0.5
+
+    def touches(p, q, box):
+        """Whether the straight line from p to q enters the box (left, top, right, bottom)."""
+        first, last = 0.0, 1.0
+        for start, change, least, most in ((p[0], q[0] - p[0], box[0], box[2]), (p[1], q[1] - p[1], box[1], box[3])):
+            if change == 0:
+                if not least <= start <= most:
+                    return False
+                continue
+            enter, leave = sorted(((least - start) / change, (most - start) / change))
+            first, last = max(first, enter), min(last, leave)
+        return first <= last
+
+    def hidden_behind(name, p, q, rim=3):
+        """Whether the line from p to q comes within rim units of the marker: a circle of 25, or a box 76 by 42."""
+        x, y = places[name]["at"]
+        if places[name]["kind"] == "station":
+            return distance(p, q, (x, y)) < 25 + rim
+        return touches(p, q, (x - 38 - rim, y - 21 - rim, x + 38 + rim, y + 21 + rim))
+
+    # One connection by hand. T30's marker is at (700, 46) and T50's at (1010, 70), so the line between them
+    # falls 24 units over 310. phi's box is centred on (780, 110): it ends at x = 818 and begins at y = 89.
+    t30, t50, phi = (places[name]["at"] for name in ("T30", "T50", "phi"))
+    assert (t30, t50, phi) == ([700, 46], [1010, 70], [780, 110])
+    at_the_box = t30[1] + (t50[1] - t30[1]) * (phi[0] + 38 - t30[0]) / (t50[0] - t30[0])
+    assert round(at_the_box, 1) == 55.1                    # 46 + 24 * 118 / 310
+    assert round(phi[1] - 21 - at_the_box, 1) == 33.9      # the box's top edge at 89, less 55.1
+    assert not hidden_behind("phi", t30, t50)
+    # Every connection of the paper's graph against every marker it does not end on.
+    hidden = [(a, b, name) for a, b in edges for name in places
+              if name not in (a, b) and hidden_behind(name, places[a]["at"], places[b]["at"])]
+    assert hidden == []
+
+    def number_box(name):
+        """Where a marker's number is printed: above a marker that is above the engine, below one that is below it."""
+        x, y = places[name]["at"]
+        return (x - 28, y - 46, x + 28, y - 29) if y < 330 else (x - 28, y + 31, x + 28, y + 46)
+
+    # No connection passes through a number either, its own markers' included. With every number
+    # below its marker, as before 2026-11-15, the lines leaving a marker above the engine ran through its own.
+    crossed = [(a, b, name) for a, b in edges for name in places
+               if touches(places[a]["at"], places[b]["at"], number_box(name))]
+    assert crossed == []
+    # Every marker, with its number, lies inside the drawing's box of 1,160 by 688.
+    for name, place in places.items():
+        x, _ = place["at"]
+        left, top, right, bottom = number_box(name)
+        assert 38 <= x <= 1160 - 38 and 0 <= left < right <= 1160 and 0 <= top < bottom <= 688, name
+        assert 0 <= place["anchor"][0] <= 1160 and 0 <= place["anchor"][1] <= 688, name
 
 
 @pytest.mark.parametrize("scope", ["engine", "test"])

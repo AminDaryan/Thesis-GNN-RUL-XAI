@@ -4,20 +4,20 @@
 
   // ASSUMPTION A-31: anchor variables to documented sections or systems; drawing coordinates are illustrative, not probe locations.
   var locations = {
-    T24: { at: [340, 95], anchor: [350, 332], part: "lpc", kind: "station", name: "Temperature leaving the low-pressure compressor", note: "The marker points to the outlet region, where air leaves the first compressor." },
-    T30: { at: [500, 75], anchor: [496, 330], part: "hpc", kind: "station", name: "Temperature leaving the high-pressure compressor", note: "This is the compressor outlet, before fuel is burned." },
-    P30: { at: [560, 155], anchor: [496, 342], part: "hpc", kind: "station", name: "Total pressure leaving the high-pressure compressor", note: "Total pressure includes the effect of bringing the moving air to rest. It shares an outlet region with T30 and Ps30." },
-    Ps30: { at: [435, 160], anchor: [496, 352], part: "hpc", kind: "station", name: "Static pressure leaving the high-pressure compressor", note: "Static pressure is the local pressure of the flowing air. It shares an outlet region with T30 and P30." },
-    T50: { at: [1040, 130], anchor: [976, 340], part: "lpt", kind: "station", name: "Temperature leaving the low-pressure turbine", note: "The marker points to the turbine outlet, before the core exhaust nozzle." },
-    P15: { at: [235, 100], anchor: [290, 249], part: "bypass", kind: "station", name: "Total pressure in the bypass duct", note: "The outer passage carries air around the compressor, combustor and turbines." },
-    Nf: { at: [145, 525], anchor: [175, 390], part: "fan", kind: "shaft", name: "Physical fan speed", note: "A rotational speed of the fan shaft. The callout identifies the shaft, not a documented speed-probe mounting point." },
-    NRf: { at: [280, 565], anchor: [310, 390], part: "fan", kind: "derived", name: "Corrected fan speed", note: "Fan speed adjusted for inlet conditions. This is a calculated quantity associated with the same fan shaft as Nf, not another probe." },
-    Nc: { at: [460, 530], anchor: [510, 407], part: "core", kind: "shaft", name: "Physical core speed", note: "A rotational speed of the shaft joining the high-pressure compressor and turbine. Its exact measuring point is not supplied." },
-    phi: { at: [665, 75], anchor: [620, 287], part: "burner", kind: "derived", name: "Fuel flow divided by Ps30", note: "A ratio involving the fuel supply and compressor-outlet static pressure. Its fuel-system callout is an illustration, not a separate probe." },
-    BPR: { at: [95, 145], anchor: [265, 276], part: "bypass", kind: "derived", name: "Bypass ratio", note: "The mass flow around the core divided by the mass flow through it. This describes two air paths; it is not a measurement at one point." },
-    htBleed: { at: [645, 555], anchor: [560, 300], part: "cooling", kind: "system", name: "Bleed enthalpy", note: "An energy quantity for air taken from the main flow. The source names the quantity, but does not give a unique probe station or detailed pipe route." },
-    W31: { at: [795, 130], anchor: [765, 307], part: "hpt", kind: "system", name: "High-pressure turbine coolant bleed", note: "The cooling-air flow associated with the high-pressure turbine. The drawn cooling branch is schematic; its exact extraction and measuring points are not specified." },
-    W32: { at: [915, 170], anchor: [898, 311], part: "lpt", kind: "system", name: "Low-pressure turbine coolant bleed", note: "The cooling-air flow associated with the low-pressure turbine, following the dataset paper's Table 2. Its exact extraction and measuring points are not specified." }
+    T24: { at: [488, 624], anchor: [484, 385], part: "lpc", kind: "station", name: "Temperature leaving the low-pressure compressor", note: "The marker points to the outlet region, where air leaves the first compressor." },
+    T30: { at: [700, 46], anchor: [658, 276], part: "hpc", kind: "station", name: "Temperature leaving the high-pressure compressor", note: "This is the compressor outlet, before fuel is burned." },
+    P30: { at: [626, 50], anchor: [658, 286], part: "hpc", kind: "station", name: "Total pressure leaving the high-pressure compressor", note: "Total pressure includes the effect of bringing the moving air to rest. It shares an outlet region with T30 and Ps30." },
+    Ps30: { at: [556, 118], anchor: [658, 296], part: "hpc", kind: "station", name: "Static pressure leaving the high-pressure compressor", note: "Static pressure is the local pressure of the flowing air. It shares an outlet region with T30 and P30." },
+    T50: { at: [1010, 70], anchor: [964, 280], part: "lpt", kind: "station", name: "Temperature leaving the low-pressure turbine", note: "The marker points to the turbine outlet, before the core exhaust nozzle." },
+    P15: { at: [398, 50], anchor: [470, 213], part: "bypass", kind: "station", name: "Total pressure in the bypass duct", note: "The outer passage carries air around the compressor, combustor and turbines." },
+    Nf: { at: [268, 580], anchor: [310, 340], part: "fan", kind: "shaft", name: "Physical fan speed", note: "A rotational speed of the fan shaft. The callout identifies the shaft, not a documented speed-probe mounting point." },
+    NRf: { at: [176, 634], anchor: [286, 338], part: "fan", kind: "derived", name: "Corrected fan speed", note: "Fan speed adjusted for inlet conditions. This is a calculated quantity associated with the same fan shaft as Nf, not another probe." },
+    Nc: { at: [650, 600], anchor: [656, 345], part: "core", kind: "shaft", name: "Physical core speed", note: "A rotational speed of the shaft joining the high-pressure compressor and turbine. Its exact measuring point is not supplied." },
+    phi: { at: [780, 110], anchor: [726, 216], part: "burner", kind: "derived", name: "Fuel flow divided by Ps30", note: "A ratio involving the fuel supply and compressor-outlet static pressure. Its fuel-system callout is an illustration, not a separate probe." },
+    BPR: { at: [318, 104], anchor: [332, 248], part: "bypass", kind: "derived", name: "Bypass ratio", note: "The mass flow around the core divided by the mass flow through it. This describes two air paths; it is not a measurement at one point." },
+    htBleed: { at: [777, 632], anchor: [777, 420], part: "cooling", kind: "system", name: "Bleed enthalpy", note: "An energy quantity for air taken from the main flow. The source names the quantity, but does not give a unique probe station or detailed pipe route." },
+    W31: { at: [883, 600], anchor: [812, 406], part: "hpt", kind: "system", name: "High-pressure turbine coolant bleed", note: "The cooling-air flow associated with the high-pressure turbine. The drawn cooling branch is schematic; its exact extraction and measuring points are not specified." },
+    W32: { at: [900, 110], anchor: [880, 252], part: "lpt", kind: "system", name: "Low-pressure turbine coolant bleed", note: "The cooling-air flow associated with the low-pressure turbine, following the dataset paper's Table 2. Its exact extraction and measuring points are not specified." }
   };
   var kinds = { station: "Measurement region", shaft: "Shaft quantity", derived: "Calculated quantity", system: "System quantity" };
   // NASA's copy of the dataset paper as cited; its Technical Reports Server file is an earlier draft.
@@ -69,39 +69,90 @@
     return (Number(row["link_" + edge[0] + "_" + edge[1]]) || 0) + (Number(row["link_" + edge[1] + "_" + edge[0]]) || 0);
   }
 
-  function blades(x, count, width, top, bottom) {
-    var out = "";
+  // The engine is drawn around one axis. An outline is written once, as pairs
+  // "x,r" with r the distance above that axis, and drawn above it and below it.
+  var BOX = "0 0 1160 688", AXIS = 330;
+  function half(d, sign) {
+    return d.replace(/(-?[\d.]+),(-?[\d.]+)/g, function (_, x, r) { return x + " " + +(AXIS + sign * Number(r)).toFixed(1); });
+  }
+  function shape(d, cls) { return '<path' + (cls ? ' class="' + cls + '"' : "") + ' d="' + d + '"/>'; }
+  function both(d, cls) { return shape(half(d, -1) + " " + half(d, 1), cls); }
+  function above(d, cls) { return shape(half(d, -1), cls); }
+  function below(d, cls) { return shape(half(d, 1), cls); }
+  // The distance from the axis of a wall that runs straight between two points.
+  function wall(x0, r0, x1, r1) { return function (x) { return +(r0 + (r1 - r0) * (x - x0) / (x1 - x0)).toFixed(1); }; }
+  // Rows of blades standing on a hub and ending just inside a casing.
+  function rows(first, pitch, count, width, hub, casing) {
+    var d = "";
     for (var i = 0; i < count; i++) {
-      var a = x + i * width;
-      out += '<path d="M' + a + " " + top + " l9 7 -2 " + (bottom - top - 14) + ' -9 7Z"/>';
+      var x = first + i * pitch, a = hub(x + width / 2), b = +(casing(x + width / 2) - 1.5).toFixed(1);
+      d += "M" + x + "," + a + " L" + (x + 1.5) + "," + b + " L" + (x + width - 1.5) + "," + b + " L" + (x + width) + "," + a + " Z ";
     }
-    return out;
+    return d;
+  }
+  // The fixed vanes between two rows of blades, hanging from the casing.
+  function vanes(places, casing, hub) {
+    return places.map(function (x) { return "M" + x + "," + casing(x) + " L" + x + "," + (hub(x) + 3); }).join(" ");
   }
 
+  // Under the engine, one bracket for each part the core's air passes: where it starts, where it ends, and its name.
+  var RAIL = [[294, 326, ["Fan"]], [338, 476, ["Low-", "pressure", "compressor"]], [492, 648, ["High-", "pressure", "compressor"]],
+    [668, 786, ["Combustor"]], [800, 838, ["High-", "pressure", "turbine"]], [856, 954, ["Low-", "pressure", "turbine"]],
+    [958, 1016, ["Nozzle"]]];
+  function label(x, y, words, more) { return '<text x="' + x + '" y="' + y + '"' + (more || "") + ">" + words + "</text>"; }
+
+  // ASSUMPTION A-31: the arrangement follows the simplified diagram of the simulated engine, with both shafts
+  // on the axis and the core's shaft around the fan's; sizes, blade counts and the pipes are illustrative.
   function cutaway(part) {
-    var group = function (name, markup) { return '<g class="ev-part' + (part === name ? " is-active" : "") + '" data-engine-part="' + name + '">' + markup + "</g>"; };
+    var group = function (name, shaft, markup) {
+      return '<g class="ev-part' + (shaft ? " ev-" + shaft : "") + (part === name ? " is-active" : "") + '" data-engine-part="' + name + '">' + markup + "</g>";
+    };
+    var lpcHub = wall(326, 34, 476, 44), lpcCase = wall(338, 79, 476, 66), hpcHub = wall(492, 40, 648, 44), hpcCase = wall(492, 64, 648, 50);
+    var hptHub = wall(800, 36, 838, 36), hptCase = wall(796, 56, 856, 58), lptHub = wall(856, 36, 954, 30), lptCase = wall(856, 58, 958, 72);
+    var brackets = RAIL.map(function (r) {
+      return "M" + r[0] + " 504V509H" + r[1] + "V504M" + (r[0] + r[1]) / 2 + " 509V514";
+    }).join("");
+    var skin = "M332,82 C380,88 440,98 520,104 C580,108 640,109 690,108";
     return '<g class="ev-machine" aria-hidden="true">' +
-      '<path class="ev-casing" d="M68 236 Q90 178 182 177 Q244 179 317 204 L1066 237 L1100 260 L1060 269 L320 244 Q235 219 103 251Z"/>' +
-      '<path class="ev-casing" d="M68 437 Q90 484 182 486 Q244 484 317 464 L1066 437 L1100 413 L1060 405 L320 424 Q235 450 103 420Z"/>' +
-      group("bypass", '<path class="ev-air" d="M225 252 Q660 257 1060 280 M225 417 Q660 412 1060 391"/>' +
-        '<path class="ev-splitter" d="M244 294 Q280 277 355 280 L486 307 M244 378 Q280 394 355 392 L486 366"/>') +
-      '<path class="ev-casing" d="M360 280 L498 302 Q590 277 696 297 L980 310 L1100 327 L1100 344 L980 364 L696 376 Q590 394 498 370 L360 392 L360 378 L498 355 Q590 377 696 362 L980 350 L1055 336 L980 324 L696 311 Q590 291 498 319 L360 295Z"/>' +
-      group("fan", '<path class="ev-shaft" d="M140 390H960"/>' + blades(160, 3, 15, 213, 450) + '<path d="M96 336 Q124 310 165 316 L216 323V351L165 358Q124 362 96 336Z"/>') +
-      group("lpc", blades(270, 4, 19, 297, 375)) +
-      group("hpc", blades(379, 6, 17, 315, 359)) +
-      group("core", '<path class="ev-shaft" d="M386 407H794"/>') +
-      group("burner", '<path d="M555 313 Q611 299 675 316L675 355Q611 371 555 356Z"/>' +
-        '<path class="ev-flame" d="M575 331q17-13 52 5-27 18-52 4m40-9q20-11 39 5-20 13-39 6"/>' +
-        '<path class="ev-fuel" d="M620 274V320m-8-9 8 9 8-9"/>') +
-      group("hpt", blades(738, 3, 18, 313, 362)) +
-      group("lpt", blades(838, 6, 20, 301, 374)) +
-      group("cooling", '<path class="ev-cooling" d="M492 320V286H768V314 M492 353V385H900V371"/>') +
-      '<path class="ev-air" d="M24 271H120m-10-5 10 5-10 5M25 400H120m-10-5 10 5-10 5M1030 336H1130m-10-5 10 5-10 5"/>' +
-      '<g class="ev-component-label"><text x="182" y="202">Fan</text><text x="305" y="322">Low-pressure</text><text x="305" y="339">compressor</text>' +
-      '<text x="424" y="438">High-pressure</text><text x="424" y="455">compressor</text>' +
-      '<text x="615" y="418">Combustor</text><text x="765" y="435">High-pressure</text><text x="765" y="452">turbine</text>' +
-      '<text x="903" y="438">Low-pressure</text><text x="903" y="455">turbine</text>' +
-      '<text x="790" y="240">Bypass air →</text><text x="1050" y="375">Core exhaust</text><text x="620" y="262">Fuel</text></g></g>';
+      group("bypass", "", both(skin + " L690,124 C600,133 470,138 330,138 Z", "ev-duct") +
+        above("M540,121 C590,122 640,120 680,116.5 M670,121.5 L680,116.5 L670,111.5", "ev-air") +
+        below("M470,119 C540,122 620,120 680,116.5 M670,121.5 L680,116.5 L670,111.5", "ev-air")) +
+      both("M92,150 C92,163 140,166 230,166 L420,166 C530,166 630,146 690,126 L690,124 C600,133 470,138 330,138 L300,138 C210,138 150,136 120,134 C100,133 92,138 92,150 Z", "ev-casing") +
+      both(skin + " C790,106 900,92 1016,66 L1016,63 L958,72 L856,58 L800,56 C788,80 692,80 664,54 L648,50 L492,64 L476,66 L338,79 C334,79.4 332,80 332,82 Z", "ev-casing") +
+      above("M954,30 C1010,29 1066,12 1106,0 C1066,-12 1010,-29 954,-30 Z", "ev-casing") +
+      group("cooling", "", both("M752,74 L752,82 Q752,90 760,90 L872,90 Q880,90 880,82 L880,66 M812,90 L812,60", "ev-cooling") +
+        both("M875.5,73 L880,66 L884.5,73 M807.5,67 L812,60 L816.5,67", "ev-tip")) +
+      group("fan", "lp", above("M326,5 L954,5 L954,-5 L326,-5 Z") +
+        above("M236,0 C258,6 276,27 294,34 L326,34 L326,-34 L294,-34 C276,-27 258,-6 236,0 Z") +
+        both("M294,34 C288,62 288,106 295,135 L319,135 C326,106 326,62 322,34 Z")) +
+      group("lpc", "lp", both("M326,5 L326,34 L476,44 L476,5 Z") + both(rows(344, 34, 4, 15, lpcHub, lpcCase)) +
+        both(vanes([368.5, 402.5, 436.5, 470.5], lpcCase, lpcHub), "ev-vane")) +
+      group("hpc", "hp", both("M492,14 L492,40 L648,44 L648,14 Z") + both(rows(498, 22, 7, 11, hpcHub, hpcCase)) +
+        both(vanes([514.5, 536.5, 558.5, 580.5, 602.5, 624.5, 645], hpcCase, hpcHub), "ev-vane")) +
+      group("core", "hp", both("M648,11 L800,11 L800,19 L648,19 Z")) +
+      group("burner", "", both("M668,44 C668,60 690,66 724,65 C752,64 772,60 786,52 L786,40 C772,32 752,28 724,28 C690,28 668,30 668,44 Z") +
+        both("M686,46 C700,35 728,38 748,46 C728,54 700,57 686,46 Z", "ev-flame") +
+        both("M726,114 L726,70", "ev-fuel") + both("M721.5,77 L726,70 L730.5,77", "ev-tip")) +
+      group("hpt", "hp", both("M800,11 L800,36 L838,36 L838,11 Z") + both(rows(804, 20, 2, 13, hptHub, hptCase)) +
+        both(vanes([798], hptCase, hptHub), "ev-vane")) +
+      group("lpt", "lp", both("M856,5 L856,36 L954,30 L954,5 Z") + both(rows(862, 24, 4, 14, lptHub, lptCase)) +
+        both(vanes([881, 905, 929], lptCase, lptHub), "ev-vane")) +
+      both("M24,84 L84,84 M74,89 L84,84 L74,79", "ev-air") + above("M1114,0 L1150,0 M1140,5 L1150,0 L1140,-5", "ev-air") +
+      shape(brackets + "M908 450L886 426", "ev-rail") + "</g>";
+  }
+
+  // The words on the drawing: each part's name under its bracket, the flows, and on the Data page what the two colours mean.
+  function names(key) {
+    var out = "";
+    RAIL.forEach(function (r) {
+      r[2].forEach(function (words, i) { out += label((r[0] + r[1]) / 2, 530 + 18 * i, words); });
+    });
+    return '<g class="ev-component-label" aria-hidden="true">' + out + label(54, AXIS - 96, "Air in") + label(420, AXIS + 121, "Bypass air") +
+      label(726, AXIS + 133, "Fuel") + label(946, AXIS + 134, "Cooling air") + label(1150, AXIS + 37, "Core exhaust", ' text-anchor="end"') + "</g>" +
+      (key ? '<g class="ev-key" aria-hidden="true"><rect class="ev-part ev-lp" x="24" y="28" width="18" height="12" rx="2"/>' +
+        label(50, 39, "on the fan’s shaft, speed Nf") +
+        '<rect class="ev-part ev-hp" x="24" y="52" width="18" height="12" rx="2"/>' +
+        label(50, 63, "on the core’s shaft, speed Nc") + "</g>" : "");
   }
 
   function graphPicture(data, opt, state, sensors, edges, limit) {
@@ -112,9 +163,9 @@
     steps.forEach(function (step) { highlighted = highlighted.concat(step); });
     var at = function (s) {
       var p = opt.graph.positions[s];
-      return state.layout === "graph" && p ? [75 + p[0] / opt.graph.width * 1000, 35 + p[1] / opt.graph.height * 545] : locations[s].at;
+      return state.layout === "graph" && p ? [75 + p[0] / opt.graph.width * 1000, 35 + p[1] / opt.graph.height * 613] : locations[s].at;
     };
-    var out = '<svg viewBox="0 0 1160 620" class="ev-drawing" role="group" aria-label="' +
+    var out = '<svg viewBox="' + BOX + '" class="ev-drawing" role="group" aria-label="' +
       (state.layout === "engine" ? "Engine cutaway with explanation markers" : "Explanation on the sensor graph") + '">';
     if (state.layout === "engine") { out += cutaway(selected && locations[selected].part); }
     // The model's connections are always drawn: they are what makes this the sensor graph.
@@ -131,21 +182,25 @@
           '<line x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '" stroke="transparent" stroke-width="12"/></g>';
       });
     }
+    if (state.layout === "engine") { out += names(false); }
     sensors.forEach(function (s) {
       var loc = locations[s], p = at(s), v = row[(walks ? "start_" : "") + s];
       var active = chosenWalk ? highlighted.indexOf(s) >= 0 : !selected || selected === s;
+      // On the engine a marker's number stands on its outer side, clear of the lines that cross to the other row.
+      var outer = state.layout === "engine" && p[1] < AXIS;
       if (state.layout === "engine") {
         out += '<path class="ev-leader" opacity="' + (active ? 0.8 : 0.2) + '" d="M' + p[0] + " " + p[1] + " L" + loc.anchor[0] + " " + loc.anchor[1] + '"/>' +
           '<circle class="ev-anchor" cx="' + loc.anchor[0] + '" cy="' + loc.anchor[1] + '" r="3"/>';
       }
       var title = s + ": " + loc.name + "; " + signed(v) + (walks ? " of the score" : " cycles");
-      out += '<g role="button" tabindex="0" data-ev-sensor="' + s + '" data-sensor-tip="' + s + '" data-tip-note="' + esc(signed(v) + (walks ? " of the score" : " cycles")) + '" aria-label="' + esc(title) + '" aria-pressed="' + String(selected === s) + '" class="ev-node' + (selected === s ? " is-selected" : "") + '" opacity="' + (active ? 1 : 0.38) + '">';
+      // A marker that is not selected, or not on the chosen walk, turns quiet: rim, tint and words fade, the base stays solid.
+      out += '<g role="button" tabindex="0" data-ev-sensor="' + s + '" data-sensor-tip="' + s + '" data-tip-note="' + esc(signed(v) + (walks ? " of the score" : " cycles")) + '" aria-label="' + esc(title) + '" aria-pressed="' + String(selected === s) + '" class="ev-node' + (selected === s ? " is-selected" : "") + (active ? "" : " is-quiet") + '">';
       var shape = loc.kind === "station" ? '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="25"' :
         '<rect x="' + (p[0] - 38) + '" y="' + (p[1] - 21) + '" width="76" height="42" rx="9"';
       out += shape + ' class="ev-node-base"/>' + shape + ' fill="' + (v >= 0 ? "var(--fig-accent)" : "var(--fig-warn)") +
         '" fill-opacity="' + (number(v) ? 0.12 + 0.78 * Math.abs(v) / (limit.nodes || 1) : 0).toFixed(3) + '" class="ev-node-value"/>' +
         '<text x="' + p[0] + '" y="' + (p[1] + 5) + '" class="ev-symbol">' + s + '</text>' +
-        '<text x="' + p[0] + '" y="' + (p[1] + 42) + '" class="ev-value">' + esc(signed(v)) + '</text></g>';
+        '<text x="' + p[0] + '" y="' + (outer ? p[1] - 31 : p[1] + 42) + '" class="ev-value">' + esc(signed(v)) + '</text></g>';
     });
     return out + "</svg>";
   }
@@ -230,16 +285,17 @@
   function mountGuide(container) {
     var selected = null;
     function render() {
-      var out = '<figcaption>Select a variable to see what it measures. This is the same schematic used in Explain predictions, without explanation scores.</figcaption><div class="ev-scroll" tabindex="0" aria-label="Engine and sensor locations; scroll horizontally"><svg viewBox="0 0 1160 620" class="ev-drawing" role="group" aria-label="Engine sensor guide">' + cutaway(selected && locations[selected].part);
+      var out = '<figcaption>Select a variable to see what it measures. This is the same schematic used in Explain predictions, without explanation scores.</figcaption><div class="ev-scroll" tabindex="0" aria-label="Engine and sensor locations; scroll horizontally"><svg viewBox="' + BOX + '" class="ev-drawing" role="group" aria-label="Engine sensor guide">' + cutaway(selected && locations[selected].part) + names(true);
       Object.keys(locations).forEach(function (sensor) {
         var loc = locations[sensor], p = loc.at;
         out += '<path class="ev-leader" d="M' + p[0] + ' ' + p[1] + ' L' + loc.anchor[0] + ' ' + loc.anchor[1] + '"/>' +
+          '<circle class="ev-anchor" cx="' + loc.anchor[0] + '" cy="' + loc.anchor[1] + '" r="3"/>' +
           '<g role="button" tabindex="0" data-ev-sensor="' + sensor + '" data-sensor-tip="' + sensor + '" aria-pressed="' + (selected === sensor) + '" aria-label="' + esc(sensor + ': ' + loc.name) + '" class="ev-node' + (selected === sensor ? ' is-selected' : '') + '">' +
           (loc.kind === 'station' ? '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="25"' : '<rect x="' + (p[0]-38) + '" y="' + (p[1]-21) + '" width="76" height="42" rx="9"') +
           ' class="ev-node-base"/><text x="' + p[0] + '" y="' + (p[1]+5) + '" class="ev-symbol">' + sensor + '</text></g>';
       });
       var item = selected && locations[selected];
-      container.innerHTML = out + '</svg></div><div class="ev-details" aria-live="polite"><p>' + (item ? '<strong>' + esc(selected + ': ' + item.name) + '</strong><br>' + esc(item.note) + ' ' + kinds[item.kind] + '.' : 'Circles show measurement regions. Rounded boxes identify shaft, calculated or system quantities. The fourteen model inputs are shown, not all raw-file columns.') + '</p></div><p class="pg-faint">Schematic locations, not exact probe coordinates or fault locations. <a href="#/entry/A-31">Placement choices and sources</a></p>';
+      container.innerHTML = out + '</svg></div><div class="ev-details" aria-live="polite"><p>' + (item ? '<strong>' + esc(selected + ': ' + item.name) + '</strong><br>' + esc(item.note) + ' ' + kinds[item.kind] + '.' : 'Circles show measurement regions. Rounded boxes identify shaft, calculated or system quantities. The fourteen model inputs are shown, not all raw-file columns.') + '</p></div><p class="pg-faint">Schematic locations, not exact probe coordinates or fault locations. Parts of one colour turn on one shaft, which is this project’s reading of the colours in Saxena et al. (2008, Fig. 1): <a href="#/doc/docs/resources/cmapss.md#the-engine-and-its-flow-path">how that figure is read</a>. <a href="#/entry/A-31">Placement choices and sources</a></p>';
     }
     container.onclick = function (event) {
       var marker = event.target.closest('[data-ev-sensor]');

@@ -1308,6 +1308,20 @@ taught on
 
 ### How far the sensors move together
 
+{{figure:sensor-correlations}}
+
+Each tile is one pair of the 14 sensors and holds their correlation over all
+20,631 rows of the training file, the 100 engines pooled: a number between −1
+and +1 that says how far the two rise and fall together, defined just below.
+A red tile is a pair whose readings tend to be high together, a blue tile a
+pair where one tends to be high while the other is low, and the stronger the
+colour, the further the number lies from zero. Every pair is drawn once, which
+is why the table is a triangle. Point at a tile for its value to three
+decimals. Wen et al.'s Fig. 5 draws the same correlations, with four more rows
+and columns for the engine number, the cycle and two of the operating settings
+(Wen et al., 2026, Fig. 5, p. 8), and all 91 of its pairs of sensors agree
+with these tiles to the two decimals it prints (finding F-23).
+
 **What a correlation is.** Wen et al. measure how two variables move together
 with the Pearson correlation coefficient (Wen et al., 2026, Section 3.2.2,
 Eq. 17, p. 8):
@@ -1371,24 +1385,24 @@ $$r = \frac{-0.3008}{\sqrt{6.845067 \times 0.0296}} = \frac{-0.3008}{0.450127} =
 
 which the code gives as −0.668256 before rounding. Over these three flights
 the two sensors moved in opposite directions. Over all 20,631 rows of the file
-the same two sensors correlate at +0.830136. Which of the two numbers says
-something about T50 and Ps30, and what it says, is the question the rest of
-this part answers.
+the same two sensors correlate at +0.830136, the value in their tile above.
+Which of the two numbers says something about T50 and Ps30, and what it says,
+is the question the rest of this part answers.
 
-{{figure:sensor-correlations}}
+**Readings, and their changes from one flight to the next.** The answer comes
+from correlating something else as well: for every sensor, how far its reading
+moved since the same engine's previous flight.
 
-The left table holds the correlation of every pair of the 14 sensors over all
-20,631 rows of the training file, the 100 engines pooled. Wen et al.'s Fig. 5
-draws the same table, with four more rows and columns for the engine number,
-the cycle and two of the operating settings (Wen et al., 2026, Fig. 5, p. 8),
-and all 91 of its pairs of sensors agree with the left table to the two
-decimals it prints (finding F-23). The
-right table correlates something else: for every sensor, the change in its
-reading since the same engine's previous flight. Red means that two sensors
-move in the same direction, blue in opposite directions, and the grey middle
-that they have no straight-line relation; the stronger the colour, the larger
-the correlation. Each sensor correlates perfectly with itself, so the diagonal
-is +1 in both. Point at a square for its value.
+{{figure:sensor-changes}}
+
+The left half correlates the readings, the right half their changes since the
+previous flight. Each upper picture follows T50 and Ps30. One small square
+covers a narrow range of both, and the stronger its colour, the more flights
+fall inside it. The line through the squares is the straight line that fits
+those flights best: it climbs for the readings and lies flat for the changes.
+Under each picture all 91 pairs of sensors are drawn, each as one thin mark at
+its correlation. The readings' marks spread from −0.85 to +0.83. The changes'
+marks all lie within 0.05 of zero. Point at a mark for its pair.
 
 <details class="process-example">
 <summary>Example in Python</summary>
@@ -1423,37 +1437,50 @@ averages 0.569119 over the 91 pairs. From one flight to the next it averages
 0.011354, and the largest, Nf against NRf, is 0.047887: from one flight to the
 next, every sensor moves on its own.
 
-**Why the two tables differ.** Think of each reading as two parts added
+**Why the two halves differ.** Think of each reading as two parts added
 together. This is this page's model of the data, not the paper's: the dataset
 paper names three kinds of noise but gives the size of none of them
 ([Three kinds of noise](#three-kinds-of-noise)).
 
-- A **slow part**, the drift of the figure above, which wear moves a little at
-  each flight and a long way over a life.
+- A **slow part**, the drift drawn under
+  [How each sensor moves on the way to failure](#how-each-sensor-moves-on-the-way-to-failure),
+  which wear moves a little at each flight and a long way over a life.
 - A **fast part**, the scatter, drawn afresh at every flight.
 
 From one flight to the next the slow part barely moves, so a change since the
-previous flight is almost all fast part, and the right table says that the
-fast parts of different sensors are unrelated. Over a whole life the slow
-parts move a long way, and they move together, because one fault drives them
-all: FD001 has a single fault mode, HPC degradation (NASA PCoE, 2008). The
-left table sees both parts at once. The shared slow parts pull every
-correlation towards +1 or −1, and each sensor's own scatter pulls it back
-towards 0.
+previous flight is almost all fast part, and the right half of the figure
+says that the fast parts of different sensors are unrelated. Over a whole life
+the slow parts move a long way, and they move together, because one fault
+drives them all: FD001 has a single fault mode, HPC degradation (NASA PCoE,
+2008). The correlation of the readings, in the left half, sees both parts at
+once. The shared slow parts pull every correlation towards +1 or −1, and each
+sensor's own scatter pulls it back towards 0.
 
-The right table also says something about the dataset paper's noise. Of its
+The changes also say something about the dataset paper's noise. Of its
 three kinds, the process noise disturbs the engine's efficiency and flow, so
 the simulator passes it on to all the outputs together, while the measurement
 noise is added to each output channel on its own (Saxena et al., 2008,
 Section V.B, p. 6). If the process noise moved the readings much from one
 flight to the next, the changes of different sensors would correlate. They do
 not, so the scatter seen here behaves like separate noise on each sensor. That
-is this page's reading of the right table; neither source says how large
-either kind of noise is.
+is this page's reading of the changes; neither source says how large either
+kind of noise is.
 
-**How large the scatter is.** Suppose the scatter of one flight is unrelated
-to the scatter of the next. Then the change from one flight to the next is,
-apart from the slow part's small step, the difference of two unrelated draws.
+**How large the scatter is.** It differs from sensor to sensor.
+
+{{figure:drift-shares}}
+
+Each bar is the variance of one sensor's readings over the file, the square of
+their typical spread, divided into the part that is slow drift and the part
+that is scatter from one flight to the next. The number at the end of a bar is
+the share that is slow drift, and the sensors are sorted by it. P15's bar
+should not be read like the others: a sensor recorded at two values only does
+not fit this division. How the two parts are told apart is what the rest of
+this passage works out.
+
+Suppose the scatter of one flight is unrelated to the scatter of the next.
+Then the change from one flight to the next is, apart from the slow part's
+small step, the difference of two unrelated draws.
 The variance of a quantity is the square of its typical spread, and the
 variance of a sum or a difference of two unrelated draws is the sum of their
 variances. So the variance of the change is twice the variance of the scatter,
@@ -1516,7 +1543,21 @@ assert step.min() > -0.511 and step.max() < -0.486
 | W31 | 0.180746 | 0.100997 | 0.68777 | -0.501082 |
 | W32 | 0.108251 | 0.060272 | 0.689992 | -0.502489 |
 
-**What the scatter does to a correlation.** Write one sensor's reading as
+**What the scatter does to a correlation.** Scatter weakens it. Two sensors whose
+slow parts move in perfect step still correlate at less than 1, because each
+also carries scatter of its own. The largest size the pair's correlation can
+then reach is called here its **noise limit**, and it follows from the two
+sensors' shares of slow drift.
+
+{{figure:noise-limit}}
+
+Each mark is one of the 91 pairs. Across: its noise limit. Up: the size of the
+correlation of its readings, the number in its tile in the first figure of
+this part. A mark on the dashed line is a pair that correlates exactly as
+strongly as its scatter allows, which is what perfect step between its two
+slow parts would give. Point at a mark for its pair.
+
+**Where the limit comes from.** Write one sensor's reading as
 $x = a + e$, with $a$ its slow part and $e$ its scatter, and another's as
 $y = b + f$. Put these into Equation 17.
 
@@ -1537,8 +1578,8 @@ $$r_{xy} = r_{ab}\,\sqrt{s_x\,s_y}$$
 where $r_{ab}$ is the correlation of the two slow parts, and $s_x$ and $s_y$
 are the two sensors' shares of slow drift. When the slow parts move in perfect
 step, $r_{ab}$ is +1 or −1, and the size of the measured correlation is
-$\sqrt{s_x s_y}$, called here the **noise limit**: the largest size the two
-sensors' correlation can reach, given how much scatter each carries. Scatter
+$\sqrt{s_x s_y}$. That is the noise limit: the largest size the two sensors'
+correlation can reach, given how much scatter each carries. Scatter
 can only shrink a correlation, and more rows do not undo the shrinking: it
 does not depend on $n$. Spearman (1904, pp. 89–90) called this weakening by
 "accidental" errors of measurement "attenuation", and wrote that it "cannot be
@@ -1587,16 +1628,9 @@ limit_examples = pd.DataFrame([
 | T24 and T30 | 0.63541 | 0.574262 | 0.604063 | 0.60261 | -0.000447 |
 | Nc and T50 | 0.964263 | 0.799516 | 0.878034 | 0.297429 | -0.000507 |
 
-T50 and Ps30, and T24 and T30, sit at their limits too. Nc and T50 fall far
-below theirs, for a reason given under the next figure.
-
-{{figure:noise-limit}}
-
-Each mark is one of the 91 pairs. Across: its noise limit, from the two shares
-in the table of shares above. Up: the size of its correlation in the left
-table of the previous figure. A mark on the dashed line is a pair whose slow
-parts move in perfect step, so that the scatter alone decides how strong the
-correlation looks. Point at a mark for its pair.
+T50 and Ps30, the pair ringed in the figure, and T24 and T30 sit at their
+limits too. Nc and T50 fall far below theirs, for a reason given after the
+next table, which counts the figure's three groups of marks.
 
 <details class="process-example">
 <summary>Example in Python</summary>
@@ -1649,7 +1683,9 @@ lowest of them are the 20 pairs that join Nf or NRf to one of the other ten
 sensors, all below 0.97: the drift of the two fan speeds follows the others' a
 little less closely than theirs follow each other.
 
-The two groups below the line are the two exceptions of the previous figure.
+The two groups below the line belong to the two sensors that broke the
+pattern under
+[How each sensor moves on the way to failure](#how-each-sensor-moves-on-the-way-to-failure).
 Within one engine, Nc rises and falls with T50 on the 71 engines where Nc
 rises, and against T50 on the 29 where it falls: its correlation with T50 over
 each engine's own record is positive on exactly those 71 engines and negative

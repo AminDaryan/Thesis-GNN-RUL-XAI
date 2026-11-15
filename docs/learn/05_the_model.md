@@ -4,12 +4,6 @@ The [GNN page](02_graphs.md) builds the table of permitted sensor connections
 and combining shares. This page follows sensor values through the layers that
 use it, until one window has one remaining-life prediction.
 
-There are two separate operations in a graph layer: the **graph shares**
-combine allowed senders, then **learned multipliers** turn that mixture into
-new values (Wen et al., 2026, Section 2.3.2, Eqs. 8–10). The paper calls only
-the multipliers learnable (Wen et al., 2026, p. 6). In this project the graph
-shares stay fixed: training adjusts the multipliers, not the graph table.
-
 ## The whole route
 
 {{figure:architecture-overview}}
@@ -23,6 +17,13 @@ The paper places a separate long short-term memory network (LSTM; Hochreiter
 & Schmidhuber, 1997, Section 4) before these layers for each sensor (Wen et
 al., 2026, Section 2.2, Eq. 7); that stage is omitted by the command-line
 default (assumption A-11).
+
+Each of the three graph layers in the figure performs two separate operations:
+the **graph shares** combine allowed senders, then **learned multipliers** turn
+that mixture into new values (Wen et al., 2026, Section 2.3.2, Eqs. 8–10). The
+paper calls only the multipliers learnable (Wen et al., 2026, p. 6). In this
+project the graph shares stay fixed: training adjusts the multipliers, not the
+graph table.
 
 ## Example setup
 

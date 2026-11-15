@@ -1708,6 +1708,18 @@ def _panel_y(values: np.ndarray, top: float, height: float, low: float, high: fl
     return top + height * (1 - (np.asarray(values, dtype=float) - low) / (high - low))
 
 
+def _nice_ticks(low: float, high: float, at_least: int = 2) -> tuple[list[float], int]:
+    """Round values lying between low and high, at least so many of them, and the decimals needed to print them."""
+    exponent = int(np.floor(np.log10(high - low))) + 1
+    while True:
+        for lead in (5, 2, 1):
+            step = lead * 10.0**exponent
+            first, last = int(np.ceil(low / step - 1e-9)), int(np.floor(high / step + 1e-9))
+            if last - first + 1 >= at_least:
+                return [k * step for k in range(first, last + 1)], max(0, -exponent)
+        exponent -= 1
+
+
 def draw_sensor_trends() -> str:
     """The 14 sensors over the last 128 cycles of every training engine, lined up at failure."""
     frame = training_engines()
@@ -1746,10 +1758,10 @@ def draw_sensor_trends() -> str:
         own = pd.Series(values[engine_one], index=before[engine_one]).reindex(steps).to_numpy()
 
         # A sensor recorded at two values only is drawn between those two.
-        low = float(min(lower.min(), own.min(), values.min() if way[symbol] == "two values" else np.inf))
-        high = float(max(upper.max(), own.max(), values.max() if way[symbol] == "two values" else -np.inf))
-        pad = (high - low) * 0.06 or 0.01
-        low, high = low - pad, high + pad
+        drawn_low = float(min(lower.min(), own.min(), values.min() if way[symbol] == "two values" else np.inf))
+        drawn_high = float(max(upper.max(), own.max(), values.max() if way[symbol] == "two values" else -np.inf))
+        pad = (drawn_high - drawn_low) * 0.06 or 0.01
+        low, high = drawn_low - pad, drawn_high + pad
         column, row = index % columns, index // columns
         x0 = margin + column * (label_w + plot_w + gap) + label_w
         y0 = 10 + row * row_h + title_h
@@ -1768,6 +1780,11 @@ def draw_sensor_trends() -> str:
             f"{upper[0]:.{places}f} at the start and between {lower[-1]:.{places}f} and "
             f"{upper[-1]:.{places}f} at the end."
         )
+        # Each printed value sits on its own grid line, at the height where
+        # the panel draws that value.
+        ticks, tick_places = _nice_ticks(drawn_low, drawn_high)
+        tick_ys = _panel_y(np.array(ticks), *scale)
+        printed = range(len(ticks)) if np.abs(np.diff(tick_ys)).min() >= 13 else (0, len(ticks) - 1)
         out += (
             _text(x0 - label_w + 4, y0 - 7, symbol, size=12, anchor="start", weight="600")
             + _text(x0 + plot_w, y0 - 7, f"{units[symbol]}  {way[symbol]}".strip(), size=11,
@@ -1775,15 +1792,23 @@ def draw_sensor_trends() -> str:
             + f'<g><title>{html.escape(hover)}</title>'
             f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{plot_w}" height="{plot_h}" '
             f'fill="var(--fig-bg, #ffffff)" stroke="var(--line, #dfe3e9)" stroke-width="1" />'
-            f'<polygon points="{band}" fill="var(--fig-accent, #1f5fa8)" fill-opacity="0.18" />'
+            + "".join(
+                f'<line x1="{x0:.1f}" y1="{y:.1f}" x2="{x0 + plot_w:.1f}" y2="{y:.1f}" '
+                f'stroke="var(--line, #dfe3e9)" stroke-width="1" />'
+                for y in tick_ys
+            )
+            + f'<polygon points="{band}" fill="var(--fig-accent, #1f5fa8)" fill-opacity="0.18" />'
             f'<polyline points="{_points(xs, _panel_y(own, *scale))}" fill="none" '
             f'stroke="var(--ink-faint, #646d7a)" '
             f'stroke-width="1" stroke-linejoin="round" />'
             f'<polyline points="{_points(xs, _panel_y(middle, *scale))}" fill="none" '
             f'stroke="var(--fig-accent, #1f5fa8)" '
             f'stroke-width="2" stroke-linejoin="round" /></g>'
-            + _mono(x0 - 4, y0 + 9, f"{high - pad:.{decimals}f}", size=10, anchor="end", fill=ink_soft)
-            + _mono(x0 - 4, y0 + plot_h, f"{low + pad:.{decimals}f}", size=10, anchor="end", fill=ink_soft)
+            + "".join(
+                _mono(x0 - 4, tick_ys[k] + 3.5, f"{ticks[k]:.{tick_places}f}", size=10, anchor="end",
+                      fill=ink_soft)
+                for k in printed
+            )
             + "".join(
                 _mono(x0 + plot_w * (shortest - 1 - s) / (shortest - 1), y0 + plot_h + 13, str(s),
                       size=10, fill=ink_soft)
@@ -1812,114 +1837,347 @@ def draw_sensor_trends() -> str:
     )
     return out + "</svg>"
 
+def _signed(value: float, places: int = 2, plus: bool = False) -> str:
+    """A number with a true minus sign, and no sign on a value that rounds to zero."""
+    rounded = round(value, places)
+    sign = "\u2212" if rounded < 0 else "+" if plus and rounded > 0 else ""
+    return f"{sign}{abs(rounded):.{places}f}"
 
-def _heatmap(matrix: pd.DataFrame, x0: float, y0: float, pitch: float, what: str) -> str:
-    """One 14 by 14 correlation table as squares tinted towards red above zero and blue below."""
-    out = ""
-    labels = list(matrix.columns)
-    for row, row_label in enumerate(labels):
-        for column, column_label in enumerate(labels):
-            value = float(matrix.iloc[row, column])
-            x, y = x0 + column * pitch, y0 + row * pitch
-            hue = "var(--fig-burn, #b3261e)" if value >= 0 else "var(--fig-accent, #1f5fa8)"
-            # A tint laid over a neutral square: at zero only the neutral
-            # square shows, at one only the tint, the same rule the scale uses.
-            out += (
-                f"<g><title>{html.escape(row_label)} and {html.escape(column_label)}, {what}: "
-                f"{value:.3f}</title>"
-                f'<rect x="{x:.1f}" y="{y:.1f}" width="{pitch - 2}" height="{pitch - 2}" '
-                f'fill="var(--panel-2, #eceff3)" />'
-                f'<rect x="{x:.1f}" y="{y:.1f}" width="{pitch - 2}" height="{pitch - 2}" '
-                f'fill="{hue}" fill-opacity="{min(1.0, abs(value)):.3f}" /></g>'
-            )
-    return out
+
+# The five steps of a correlation's tint: the size below which a step ends,
+# how strongly the colour of its sign is laid on, and how much ink goes over it.
+_CORRELATION_STEPS = ((0.2, 0.10, 0.0), (0.4, 0.25, 0.0), (0.6, 0.45, 0.0), (0.8, 0.85, 0.0), (np.inf, 1.0, 0.2))
+
+
+def _correlation_tile(value: float, x: float, y: float, width: float, height: float) -> tuple[str, str]:
+    """A tile tinted red above zero and blue below in five steps of strength, and the text colour that reads on it."""
+    hue = "var(--fig-burn, #b3261e)" if value >= 0 else "var(--fig-accent, #1f5fa8)"
+    # The step is chosen from the value as printed, so a tile showing 0.80
+    # wears the colour the scale gives to 0.8.
+    step = next(k for k, (limit, _, _) in enumerate(_CORRELATION_STEPS) if abs(round(value, 2)) < limit)
+    _, tint, ink = _CORRELATION_STEPS[step]
+    box = f'x="{x:.1f}" y="{y:.1f}" width="{width:g}" height="{height:g}" rx="2"'
+    tile = (
+        f'<rect {box} fill="var(--panel-2, #eceff3)" />'
+        f'<rect {box} fill="{hue}" fill-opacity="{tint:g}" />'
+        + (f'<rect {box} fill="var(--fig-ink, #16191d)" fill-opacity="{ink:g}" />' if ink else "")
+    )
+    return tile, "var(--fig-bg, #ffffff)" if step >= 3 else "var(--fig-ink, #16191d)"
 
 
 def draw_sensor_correlations() -> str:
-    """Two correlation tables of the 14 sensors side by side: of the readings, and of their flight-to-flight changes."""
-    readings, changes = sensor_correlations()
+    """The correlation of every pair of the 14 sensors' readings, printed in a triangle of tinted tiles."""
+    frame = training_engines()
+    readings, _ = sensor_correlations(frame)
     labels = list(PAPER_SENSOR_SYMBOLS)
     count = len(labels)
-    upper = np.triu_indices(count, 1)
-    pitch, top, left, gap = 23.0, 58.0, 62.0, 26.0
-    size = pitch * count
-    second = left + size + gap
-    bar_x = second + size + 20
+    cell_w, cell_h, left, top = 46.0, 28.0, 70.0, 16.0
+    bottom = top + (count - 1) * cell_h
     ink_soft = "var(--ink-soft, #4a525e)"
+    out = _open(_WIDTH, bottom + 30)
 
-    def mean_size(matrix: pd.DataFrame) -> float:
-        return float(np.abs(matrix.to_numpy()[upper]).mean())
-
-    out = _open(_WIDTH, top + size + 62) + (
-        '<defs><linearGradient id="cmapss-correlation-scale" x1="0" y1="0" x2="0" y2="1">'
-        '<stop offset="0" style="stop-color:var(--fig-burn, #b3261e)" />'
-        '<stop offset="0.5" style="stop-color:var(--panel-2, #eceff3)" />'
-        '<stop offset="1" style="stop-color:var(--fig-accent, #1f5fa8)" />'
-        "</linearGradient></defs>"
-    )
-    for x0, title, matrix, what in (
-        (left, "The readings", readings, "readings"),
-        (second, "Their change from one flight to the next", changes, "changes"),
-    ):
-        out += (
-            _text(x0, 20, title, size=13, anchor="start", weight="600")
-            + _text(x0, 38, f"average size over the 91 pairs: {mean_size(matrix):.2f}", size=11,
-                    anchor="start", fill=ink_soft)
-            + _heatmap(matrix, x0, top, pitch, what)
-        )
-        for column, label in enumerate(labels):
-            x = x0 + column * pitch + (pitch - 2) / 2
+    # Row and column of a tile are two different sensors, so the first row is
+    # the second sensor and the last column the last but one: 91 tiles.
+    pairs: dict[tuple[str, str], float] = {}
+    for row in range(1, count):
+        y = top + (row - 1) * cell_h
+        out += _text(left - 8, y + cell_h / 2 + 3, labels[row], size=11, anchor="end")
+        for column in range(row):
+            value = float(readings.iloc[row, column])
+            pairs[labels[column], labels[row]] = value
+            x = left + column * cell_w
+            tile, ink = _correlation_tile(value, x, y, cell_w - 2, cell_h - 2)
             out += (
-                f'<g transform="translate({x + 3:.1f},{top + size + 6:.1f}) rotate(-55)">'
-                + _text(0, 0, label, size=11, anchor="end")
+                f"<g><title>{html.escape(labels[column])} and {html.escape(labels[row])}, readings: "
+                f"{value:.3f}</title>{tile}"
+                + _text(x + (cell_w - 2) / 2, y + cell_h / 2 + 3, _signed(value), size=11, fill=ink)
                 + "</g>"
             )
-    for row, label in enumerate(labels):
-        out += _text(left - 8, top + row * pitch + pitch / 2 + 3, label, size=11, anchor="end")
+    for column in range(count - 1):
+        out += _text(left + column * cell_w + (cell_w - 2) / 2, bottom + 16, labels[column], size=11)
+
+    # The empty corner above the triangle holds the title and the scale.
+    x0, swatch = 470.0, 30.0
+    strongest = max(pairs, key=lambda pair: abs(pairs[pair]))
     out += (
-        _text(bar_x, 20, "correlation", size=11, anchor="start", fill=ink_soft)
-        + f'<rect x="{bar_x}" y="{top}" width="14" height="{size - 2}" '
-        f'fill="url(#cmapss-correlation-scale)" />'
+        _text(x0, top + 14, "How the readings of two sensors move together", size=13, anchor="start",
+              weight="600")
+        + _text(x0, top + 32, f"correlation of each pair over all {len(frame):,} rows of the file",
+                size=11, anchor="start", fill=ink_soft)
     )
-    for tick, words in ((1.0, "+1 together"), (0.5, "+0.5"), (0.0, "0 unrelated"), (-0.5, "\u22120.5"),
-                        (-1.0, "\u22121 opposite")):
-        y = top + (size - 2) * (1 - tick) / 2
+    scale_y = top + 52
+    for k in range(10):
+        tile, _ = _correlation_tile(-0.9 + 0.2 * k, x0 + k * swatch, scale_y, swatch - 2, 14)
+        out += tile
+    for k in range(11):
+        out += _mono(x0 + k * swatch - 1, scale_y + 28, _signed(-1 + 0.2 * k, 1, plus=True), size=10,
+                     fill=ink_soft)
+    out += (
+        _text(x0, scale_y + 46, "opposite directions", size=11, anchor="start", fill=ink_soft)
+        + _text(x0 + 5 * swatch - 1, scale_y + 46, "unrelated", size=11, fill=ink_soft)
+        + _text(x0 + 10 * swatch - 2, scale_y + 46, "same direction", size=11, anchor="end", fill=ink_soft)
+        + _text(x0, scale_y + 76,
+                f"Average size over the 91 pairs: {np.mean(np.abs(list(pairs.values()))):.2f}",
+                size=12, anchor="start")
+        + _text(x0, scale_y + 96,
+                f"Strongest: {strongest[0]} and {strongest[1]}, {_signed(pairs[strongest])}",
+                size=12, anchor="start")
+        + _text(x0, scale_y + 124, "A tile sits where its two sensors' row and column meet:",
+                size=11, anchor="start", fill=ink_soft)
+        + _text(x0, scale_y + 140,
+                f"T50's row and T24's column meet at {_signed(pairs['T24', 'T50'])}.",
+                size=11, anchor="start", fill=ink_soft)
+    )
+    return out + "</svg>"
+
+# The pair of sensors the C-MAPSS page follows from its arithmetic by hand to its last chart.
+_EXAMPLE_PAIR = ("T50", "Ps30")
+# FD001 records both of them to two decimals.
+_EXAMPLE_STEP = 0.01
+
+
+def _density(xs: np.ndarray, ys: np.ndarray, about_zero: bool, bins: int = 43) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """How many (x, y) points fall in each square of a grid whose squares are equally wide in units of each axis's spread."""
+    step = _EXAMPLE_STEP
+    # Every bin holds a whole number of recorded values, so no bin is fuller
+    # than its neighbour only because one more value happens to fall in it.
+    values_y = max(1, round(0.21 * ys.std() / step))
+    values_x = max(1, round(values_y * step / ys.std() * xs.std() / step))
+    edges = []
+    for values, per_bin in ((xs, values_x), (ys, values_y)):
+        centre = 0.0 if about_zero else round(values.mean() / step) * step
+        centre += step / 2 if per_bin % 2 == 0 else 0.0
+        edges.append(centre + per_bin * step * (np.arange(bins + 1) - bins / 2))
+    counts, _, _ = np.histogram2d(xs, ys, bins=edges)
+    return counts, edges[0], edges[1]
+
+
+def _density_squares(counts: np.ndarray, x0: float, y0: float, side: float) -> str:
+    """The occupied squares of a grid of counts, darker in eight steps where more points fall."""
+    cell = side / counts.shape[0]
+    level = np.ceil(8 * np.sqrt(counts / counts.max())).astype(int)
+    out = ""
+    for step in range(1, 9):
+        squares = "".join(
+            f"M{x0 + i * cell:.2f} {y0 + side - (j + 1) * cell:.2f}h{cell:.2f}v{cell:.2f}h-{cell:.2f}z"
+            for i, j in zip(*np.nonzero(level == step), strict=True)
+        )
+        if squares:
+            out += (f'<path d="{squares}" fill="var(--fig-accent, #1f5fa8)" '
+                    f'fill-opacity="{0.1 + 0.9 * step / 8:.3f}" shape-rendering="crispEdges" />')
+    return out
+
+
+def _pair_cloud(xs: np.ndarray, ys: np.ndarray, x0: float, y0: float, side: float, about_zero: bool,
+                x_title: str, y_title: str, words: str, hover: str) -> str:
+    """One pair of series as a cloud of counted squares with its best straight line, on axes equally wide in spreads."""
+    counts, x_edges, y_edges = _density(xs, ys, about_zero)
+    to_x = lambda v: x0 + side * (v - x_edges[0]) / (x_edges[-1] - x_edges[0])  # noqa: E731
+    to_y = lambda v: y0 + side * (1 - (v - y_edges[0]) / (y_edges[-1] - y_edges[0]))  # noqa: E731
+    ink_soft = "var(--ink-soft, #4a525e)"
+    r = float(np.corrcoef(xs, ys)[0, 1])
+    slope = r * ys.std() / xs.std()
+    ends = np.array([xs.min(), xs.max()])
+    line = ys.mean() + slope * (ends - xs.mean())
+    x_ticks, x_places = _nice_ticks(x_edges[0], x_edges[-1], at_least=4)
+    y_ticks, y_places = _nice_ticks(y_edges[0], y_edges[-1], at_least=4)
+    sign = (lambda v, places: _signed(v, places, plus=True)) if about_zero else (lambda v, places: f"{v:.{places}f}")
+    out = (
+        f"<g><title>{html.escape(hover)}</title>"
+        f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{side:g}" height="{side:g}" fill="var(--fig-bg, #ffffff)" '
+        f'stroke="var(--line, #dfe3e9)" stroke-width="1" />'
+    )
+    for tick in x_ticks:
+        out += (f'<line x1="{to_x(tick):.1f}" y1="{y0:.1f}" x2="{to_x(tick):.1f}" y2="{y0 + side:.1f}" '
+                f'stroke="var(--line, #dfe3e9)" stroke-width="1" />')
+    for tick in y_ticks:
+        out += (f'<line x1="{x0:.1f}" y1="{to_y(tick):.1f}" x2="{x0 + side:.1f}" y2="{to_y(tick):.1f}" '
+                f'stroke="var(--line, #dfe3e9)" stroke-width="1" />')
+    out += (
+        _density_squares(counts, x0, y0, side)
+        + f'<line x1="{to_x(ends[0]):.1f}" y1="{to_y(line[0]):.1f}" x2="{to_x(ends[1]):.1f}" '
+        f'y2="{to_y(line[1]):.1f}" stroke="var(--fig-ink, #16191d)" stroke-width="1.5" />'
+        + "</g>"
+    )
+    for tick in x_ticks:
+        out += _mono(to_x(tick), y0 + side + 14, sign(tick, x_places), size=10, fill=ink_soft)
+    for tick in y_ticks:
+        out += _mono(x0 - 6, to_y(tick) + 3.5, sign(tick, y_places), size=10, anchor="end", fill=ink_soft)
+    # The only words inside the frame stand in its upper left corner, which
+    # both clouds leave empty; their outline in the background colour keeps
+    # the grid's lines from running through the letters.
+    return out + (
+        _text(x0 + side / 2, y0 + side + 32, x_title, size=11, fill=ink_soft)
+        + f'<g transform="translate({x0 - 44:.1f},{y0 + side / 2:.1f}) rotate(-90)">'
+        + _text(0, 0, y_title, size=11, fill=ink_soft)
+        + "</g>"
+        + _text(x0 + 10, y0 + 21, f"correlation {_signed(r, plus=True)}", size=13, anchor="start",
+                weight="600", halo=True)
+        + _text(x0 + 10, y0 + 38, words, size=11, anchor="start", fill=ink_soft, halo=True)
+    )
+
+
+def _pair_strip(matrix: pd.DataFrame, what: str, x0: float, y0: float, width: float) -> str:
+    """Every pair's correlation as one thin mark on a line from minus one to plus one, with the example pair pointed out."""
+    labels = list(matrix.columns)
+    to_x = lambda v: x0 + width * (v + 1) / 2  # noqa: E731
+    ink_soft = "var(--ink-soft, #4a525e)"
+    values = {(a, b): float(matrix.loc[a, b]) for a, b in itertools.combinations(labels, 2)}
+    out = _text(x0, y0 - 26,
+                f"correlation of all {len(values)} pairs of sensors: average size "
+                f"{np.mean(np.abs(list(values.values()))):.2f}",
+                size=11, anchor="start", fill=ink_soft)
+    for (first, second), value in values.items():
         out += (
-            f'<line x1="{bar_x + 14}" y1="{y:.1f}" x2="{bar_x + 18}" y2="{y:.1f}" '
+            f"<g><title>{html.escape(first)} and {html.escape(second)}, {what}: {value:.3f}</title>"
+            f'<rect x="{to_x(value) - 3:.1f}" y="{y0:.1f}" width="6" height="22" fill="transparent" />'
+            f'<rect x="{to_x(value) - 1:.1f}" y="{y0:.1f}" width="2" height="22" '
+            f'fill="var(--fig-accent, #1f5fa8)" fill-opacity="0.55" /></g>'
+        )
+    example = values[_EXAMPLE_PAIR]
+    x = to_x(example)
+    near_end = example > 0.5
+    out += (
+        f'<polygon points="{x - 4:.1f},{y0 - 7:.1f} {x + 4:.1f},{y0 - 7:.1f} {x:.1f},{y0 - 1:.1f}" '
+        f'fill="var(--fig-ink, #16191d)" />'
+        + _text(x + 6 if near_end else x, y0 - 11,
+                f"{_EXAMPLE_PAIR[0]} and {_EXAMPLE_PAIR[1]}: {_signed(example, plus=True)}", size=11,
+                anchor="end" if near_end else "middle")
+        + f'<line x1="{x0:.1f}" y1="{y0 + 24:.1f}" x2="{x0 + width:.1f}" y2="{y0 + 24:.1f}" '
+        f'stroke="var(--fig-axis, #8a93a0)" stroke-width="1" />'
+    )
+    for tick in (-1.0, -0.5, 0.0, 0.5, 1.0):
+        out += (
+            f'<line x1="{to_x(tick):.1f}" y1="{y0 + 24:.1f}" x2="{to_x(tick):.1f}" y2="{y0 + 29:.1f}" '
             f'stroke="var(--fig-axis, #8a93a0)" stroke-width="1" />'
-            + _text(bar_x + 22, y + 4, words, size=11, anchor="start", fill=ink_soft)
+            + _mono(to_x(tick), y0 + 42, _signed(tick, 1, plus=True) if tick else "0", size=10, fill=ink_soft)
+        )
+    return out + (
+        _text(x0, y0 + 58, "opposite", size=11, anchor="start", fill=ink_soft)
+        + _text(x0 + width / 2, y0 + 58, "unrelated", size=11, fill=ink_soft)
+        + _text(x0 + width, y0 + 58, "together", size=11, anchor="end", fill=ink_soft)
+    )
+
+
+def draw_sensor_changes() -> str:
+    """One pair of sensors, then all 91, correlated twice: as readings, and as changes since the previous flight."""
+    frame = training_engines()
+    readings = sensor_readings(frame)
+    changes = flight_to_flight_changes(frame)
+    of_readings, of_changes = sensor_correlations(frame)
+    first, second = _EXAMPLE_PAIR
+    units = {sensor.symbol: _UNIT_LABEL.get(sensor.unit, sensor.unit) for sensor in SENSORS}
+    side, top = 301.0, 94.0
+    ink_soft = "var(--ink-soft, #4a525e)"
+    out = _open(_WIDTH, top + side + 152) + _text(
+        20, 22, "Sensor readings are correlated. Their changes from one flight to the next are not.",
+        size=13, anchor="start", weight="600")
+    # The key stands under the title, outside both frames, so that no word of it covers a square.
+    out += (
+        "".join(
+            f'<rect x="{20 + 12 * place}" y="36" width="10" height="10" fill="var(--fig-accent, #1f5fa8)" '
+            f'fill-opacity="{0.1 + 0.9 * step / 8:.3f}" />'
+            for place, step in enumerate((1, 3, 5, 8))
+        )
+        + _text(74, 45, "stronger colour: more flights", size=11, anchor="start")
+        + '<line x1="246" y1="41" x2="270" y2="41" stroke="var(--fig-ink, #16191d)" stroke-width="1.5" />'
+        + _text(278, 45, "the straight line that fits best", size=11, anchor="start")
+    )
+    columns = (
+        (96.0, "The readings", readings, of_readings, "readings", False,
+         f"one pair as an example, {first} and {second}: {len(readings):,} flights",
+         f"{first}, {units[first]}", f"{second}, {units[second]}", "high together, low together"),
+        (523.0, "Their change since the previous flight", changes, of_changes, "changes", True,
+         f"the same pair: {len(changes):,} changes",
+         f"change in {first}, {units[first]}", f"change in {second}, {units[second]}", "no pattern"),
+    )
+    for x0, title, table, matrix, what, about_zero, about, x_title, y_title, words in columns:
+        xs, ys = table[first].to_numpy(dtype=float), table[second].to_numpy(dtype=float)
+        hover = (f"{first} against {second}, {what}: {len(table):,} points, "
+                 f"correlation {float(matrix.loc[first, second]):.3f}")
+        out += (
+            _text(x0, top - 28, title, size=12, anchor="start", weight="600")
+            + _text(x0, top - 12, about, size=11, anchor="start", fill=ink_soft)
+            + _pair_cloud(xs, ys, x0, top, side, about_zero, x_title, y_title, words, hover)
+            + _pair_strip(matrix, what, x0, top + side + 84, side)
         )
     return out + "</svg>"
 
 
+def draw_drift_shares() -> str:
+    """Each of the 14 sensors' variance split into its slow drift and its flight-to-flight scatter, largest drift first."""
+    table = sensor_noise_table().sort_values("share of the slow drift", ascending=False, kind="stable")
+    two_valued = set(drift_directions().query("`distinct values` == 2")["sensor"])
+    left, width, top, pitch, thick = 110.0, 520.0, 66.0, 24.0, 14.0
+    bottom = top + len(table) * pitch
+    ink_soft = "var(--ink-soft, #4a525e)"
+    accent = "var(--fig-accent, #1f5fa8)"
+    out = _open(_WIDTH, bottom + 44) + (
+        _text(20, 22, "How much of each sensor's variation is slow drift", size=13, anchor="start",
+              weight="600")
+        + f'<rect x="20" y="36" width="14" height="10" rx="2" fill="{accent}" />'
+        + _text(40, 45, "slow drift", size=11, anchor="start")
+        + f'<rect x="112" y="36" width="14" height="10" rx="2" fill="{accent}" fill-opacity="0.2" />'
+        + _text(132, 45, "scatter from one flight to the next", size=11, anchor="start")
+    )
+    for tick in (0.0, 0.25, 0.5, 0.75, 1.0):
+        x = left + width * tick
+        out += (
+            f'<line x1="{x:.1f}" y1="{top - 6:.1f}" x2="{x:.1f}" y2="{bottom:.1f}" '
+            f'stroke="var(--line, #dfe3e9)" stroke-width="1" />'
+            + _mono(x, bottom + 14, f"{tick:g}", size=10, fill=ink_soft)
+        )
+    for index, row in enumerate(table.itertuples(index=False)):
+        symbol, share = row[0], float(row[3])
+        y = top + index * pitch
+        split = left + width * share
+        out += (
+            f"<g><title>{html.escape(symbol)}: slow drift {share:.3f} of the variance of its readings, "
+            f"scatter from one flight to the next {1 - share:.3f}</title>"
+            f'<rect x="{left - 100:.1f}" y="{y - 5:.1f}" width="{width + 150:g}" height="{pitch:g}" '
+            f'fill="transparent" />'
+            f'<rect x="{left:.1f}" y="{y:.1f}" width="{split - left - 1:.1f}" height="{thick:g}" rx="2" '
+            f'fill="{accent}" />'
+            f'<rect x="{split + 1:.1f}" y="{y:.1f}" width="{left + width - split - 1:.1f}" height="{thick:g}" '
+            f'rx="2" fill="{accent}" fill-opacity="0.2" /></g>'
+            + _text(left - 10, y + 11, symbol, size=12, anchor="end")
+            + _mono(left + width + 10, y + 11, f"{share:.2f}", size=11, anchor="start")
+            + (_text(left + width + 48, y + 11, "recorded at two values only", size=11, anchor="start",
+                     fill=ink_soft) if symbol in two_valued else "")
+        )
+    return out + _text(left + width / 2, bottom + 34,
+                       "share of the variance of the sensor's readings over the file",
+                       size=12, fill=ink_soft) + "</svg>"
+
+
 def draw_noise_limit() -> str:
     """Every pair of the 14 sensors: the size of its correlation against the largest size their scatter allows."""
-    table = noise_limit_table()
+    frame = training_engines()
+    table = noise_limit_table(frame)
     table["group"] = table["pair"].map(_pair_group)
-    left, top, side = 96.0, 24.0, 360.0
+    shares = sensor_noise_table(frame).set_index("sensor")["share of the slow drift"]
+    directions = drift_directions(frame).set_index("sensor")
+    left, top, side = 96.0, 62.0, 400.0
     to_x = lambda v: left + side * v  # noqa: E731
     to_y = lambda v: top + side * (1 - v)  # noqa: E731
-    ink_soft = "var(--ink-soft, #4a525e)"
-    styles = {
-        "other": ("var(--fig-accent, #1f5fa8)", "circle"),
-        "Nc": ("var(--fig-warn, #c2521f)", "triangle"),
-        "P15": ("var(--ink-faint, #646d7a)", "square"),
-    }
+    ink, ink_soft = "var(--fig-ink, #16191d)", "var(--ink-soft, #4a525e)"
 
-    def mark(x: float, y: float, colour: str, shape: str, title: str = "") -> str:
-        hover = f"<title>{html.escape(title)}</title>" if title else ""
-        if shape == "circle":
-            return (f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.5" fill="{colour}" '
-                    f'stroke="var(--panel, #f6f7f9)" stroke-width="1">{hover}</circle>')
-        if shape == "square":
-            return (f'<rect x="{x - 4:.1f}" y="{y - 4:.1f}" width="8" height="8" fill="{colour}" '
-                    f'stroke="var(--panel, #f6f7f9)" stroke-width="1">{hover}</rect>')
-        return (f'<polygon points="{x:.1f},{y - 5.5:.1f} {x + 5:.1f},{y + 3.5:.1f} {x - 5:.1f},{y + 3.5:.1f}" '
-                f'fill="{colour}" stroke="var(--panel, #f6f7f9)" stroke-width="1">{hover}</polygon>')
+    def mark(x: float, y: float, group: str) -> str:
+        ring = 'stroke="var(--fig-bg, #ffffff)" stroke-width="1.5"'
+        if group == "other":
+            return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.5" fill="var(--fig-accent, #1f5fa8)" {ring} />'
+        if group == "Nc":
+            return (f'<polygon points="{x:.1f},{y - 6:.1f} {x + 5.5:.1f},{y + 4:.1f} {x - 5.5:.1f},{y + 4:.1f}" '
+                    f'fill="var(--fig-warn, #c2521f)" {ring} />')
+        return (f'<rect x="{x - 4:.1f}" y="{y - 4:.1f}" width="8" height="8" fill="var(--fig-bg, #ffffff)" '
+                f'stroke="{ink_soft}" stroke-width="1.5" />')
 
-    out = _open(_WIDTH, top + side + 64)
-    out += (
-        f'<rect x="{left}" y="{top}" width="{side}" height="{side}" fill="var(--fig-bg, #ffffff)" '
+    out = _open(_WIDTH, top + side + 58) + (
+        _text(20, 22, "Most pairs of sensors correlate as strongly as their scatter allows", size=13,
+              anchor="start", weight="600")
+        + _text(20, 40, "each mark is one of the 91 pairs of sensors", size=11, anchor="start",
+                fill=ink_soft)
+        + f'<rect x="{left}" y="{top}" width="{side}" height="{side}" fill="var(--fig-bg, #ffffff)" '
         f'stroke="var(--line, #dfe3e9)" stroke-width="1" />'
     )
     for value in (0.25, 0.5, 0.75):
@@ -1932,41 +2190,95 @@ def draw_noise_limit() -> str:
     for value in (0.0, 0.25, 0.5, 0.75, 1.0):
         out += (
             _mono(to_x(value), top + side + 16, f"{value:g}", size=10, fill=ink_soft)
-            + _mono(left - 8, to_y(value) + 4, f"{value:g}", size=10, anchor="end", fill=ink_soft)
+            + _mono(left - 8, to_y(value) + 3.5, f"{value:g}", size=10, anchor="end", fill=ink_soft)
         )
     out += (
         f'<line x1="{to_x(0):.1f}" y1="{to_y(0):.1f}" x2="{to_x(1):.1f}" y2="{to_y(1):.1f}" '
-        f'stroke="var(--fig-ink, #16191d)" stroke-width="1" stroke-dasharray="5 4" />'
-        + _text(to_x(0.5), top + side + 38,
-                "noise limit of the pair, from the two sensors' shares of slow drift",
+        f'stroke="{ink}" stroke-width="1.25" stroke-dasharray="5 4" />'
+        + _text(to_x(0.5), top + side + 38, "noise limit: the largest correlation the pair's scatter allows",
                 size=12, fill=ink_soft)
-        + f'<g transform="translate({left - 52},{top + side / 2}) rotate(-90)">'
-        + _text(0, 0, "size of the correlation of the readings", size=12, fill=ink_soft)
+        + f'<g transform="translate({left - 46},{top + side / 2}) rotate(-90)">'
+        + _text(0, 0, "size of the correlation measured", size=12, fill=ink_soft)
         + "</g>"
+        + f'<g transform="translate({to_x(0.27):.1f},{to_y(0.30):.1f}) rotate(-45)">'
+        + _text(0, 0, "measured = limit", size=11, fill=ink_soft)
+        + "</g>"
+        + _text(to_x(0.03), to_y(0.945), "above the line: more than", size=11, anchor="start",
+                fill=ink_soft)
+        + _text(to_x(0.03), to_y(0.905), "the scatter allows", size=11, anchor="start",
+                fill=ink_soft)
+        + _text(to_x(0.97), to_y(0.445), "below the line: the slow drifts", size=11, anchor="end",
+                fill=ink_soft)
+        + _text(to_x(0.97), to_y(0.405), "of the two do not move in step", size=11, anchor="end",
+                fill=ink_soft)
     )
     for group in ("P15", "Nc", "other"):
-        colour, shape = styles[group]
         chosen = table[table["group"] == group]
         for pair, value, limit in zip(chosen["pair"], chosen["correlation"], chosen["noise limit"],
                                       strict=True):
-            title = f"{pair}: correlation {value:.3f}, noise limit {limit:.3f}"
-            out += mark(to_x(limit), to_y(abs(value)), colour, shape, title)
+            x, y = to_x(limit), to_y(abs(value))
+            out += (
+                f"<g><title>{html.escape(pair)}: correlation {value:.3f}, noise limit {limit:.3f}</title>"
+                f'<circle cx="{x:.1f}" cy="{y:.1f}" r="11" fill="transparent" />{mark(x, y, group)}</g>'
+            )
 
+    # The names of the three groups stand beside their marks, and the pair
+    # the page has followed so far is ringed.
     counts = table["group"].value_counts()
-    key_x, key_y = left + side + 48, top + 18
-    entries = (
-        ("other", f"the other {counts['other']} pairs"),
-        ("Nc", f"pairs with Nc ({counts['Nc']})"),
-        ("P15", f"pairs with P15 ({counts['P15']})"),
-    )
-    for offset, (group, words) in enumerate(entries):
-        colour, shape = styles[group]
-        y = key_y + offset * 24
-        out += mark(key_x, y, colour, shape) + _text(key_x + 14, y + 4, words, size=12, anchor="start")
+    first, second = _EXAMPLE_PAIR
+    example = table.set_index("pair").loc[f"{first} and {second}"]
+    ex, ey = to_x(example["noise limit"]), to_y(abs(example["correlation"]))
     out += (
-        f'<line x1="{key_x - 8}" y1="{key_y + 72}" x2="{key_x + 8}" y2="{key_y + 72}" '
-        f'stroke="var(--fig-ink, #16191d)" stroke-width="1" stroke-dasharray="5 4" />'
-        + _text(key_x + 14, key_y + 76, "size equal to the limit", size=12, anchor="start")
+        _text(to_x(0.60), to_y(0.775), f"{counts['other']} pairs along the line", size=11, anchor="end")
+        + _text(to_x(0.71), to_y(0.215), f"{counts['Nc']} pairs with Nc", size=11, anchor="end")
+        + _text(to_x(0.30), to_y(0.125), f"{counts['P15']} pairs with P15", size=11, anchor="start")
+        + f'<circle cx="{ex:.1f}" cy="{ey:.1f}" r="8.5" fill="none" stroke="{ink}" stroke-width="1.5" />'
+        f'<line x1="{ex - 6.5:.1f}" y1="{ey - 6.5:.1f}" x2="{to_x(0.795):.1f}" y2="{to_y(0.868):.1f}" '
+        f'stroke="{ink}" stroke-width="1" />'
+        + _text(to_x(0.79), to_y(0.875), f"{first} and {second}", size=11, anchor="end")
+    )
+
+    # The key says in words what each group of marks is.
+    ratio = table["size ÷ limit"]
+    plain = ratio[table["group"] == "other"]
+    key_x, y = left + side + 44, top + 14
+    rises, falls = int(directions.loc["Nc", "engines where it rises"]), int(directions.loc["Nc", "engines where it falls"])
+    entries = (
+        ("other", f"{counts['other']} pairs of the twelve sensors that drift in step",
+         (f"Each correlates at {plain.min():.2f} to {plain.max():.2f} of its limit:",
+          "how strong the pair looks is set by its scatter.")),
+        ("Nc", f"{counts['Nc']} pairs with Nc",
+         (f"Far below their limits: Nc rises on {rises} engines",
+          f"and falls on {falls}, so its drift is out of step.")),
+        ("P15", f"{counts['P15']} pairs with P15",
+         ("P15 is recorded at two values only, so the",
+          "split into drift and scatter does not fit it.")),
+    )
+    for group, name, lines in entries:
+        out += mark(key_x, y - 4, group) + _text(key_x + 14, y, name, size=12, anchor="start", weight="600")
+        for k, words in enumerate(lines):
+            out += _text(key_x + 14, y + 17 + 15 * k, words, size=11, anchor="start", fill=ink_soft)
+        y += 66
+    limit_text = (
+        f"\u221a({shares[first]:.2f} \u00d7 {shares[second]:.2f}) = {example['noise limit']:.2f}"
+    )
+    out += (
+        f'<line x1="{key_x - 8}" y1="{y - 4}" x2="{key_x + 8}" y2="{y - 4}" stroke="{ink}" '
+        f'stroke-width="1.25" stroke-dasharray="5 4" />'
+        + _text(key_x + 14, y, "The noise limit", size=12, anchor="start", weight="600")
+        + _text(key_x + 14, y + 17, "The correlation a pair would show if its two", size=11,
+                anchor="start", fill=ink_soft)
+        + _text(key_x + 14, y + 32, "slow drifts moved in perfect step.", size=11, anchor="start",
+                fill=ink_soft)
+        + f'<circle cx="{key_x}" cy="{y + 62}" r="8.5" fill="none" stroke="{ink}" stroke-width="1.5" />'
+        + mark(key_x, y + 62, "other")
+        + _text(key_x + 14, y + 66, f"Example: {first} and {second}", size=12, anchor="start", weight="600")
+        + _text(key_x + 14, y + 83,
+                f"Drift shares {shares[first]:.2f} and {shares[second]:.2f}, so the limit is",
+                size=11, anchor="start", fill=ink_soft)
+        + _text(key_x + 14, y + 98,
+                f"{limit_text}. Measured: {abs(example['correlation']):.2f}.",
+                size=11, anchor="start", fill=ink_soft)
     )
     return out + "</svg>"
 
@@ -1996,6 +2308,8 @@ FIGURES: tuple[Figure, ...] = (
     Figure("lifetimes", draw_lifetimes, needs_data=True),
     Figure("sensor-trends", draw_sensor_trends, needs_data=True),
     Figure("sensor-correlations", draw_sensor_correlations, needs_data=True),
+    Figure("sensor-changes", draw_sensor_changes, needs_data=True),
+    Figure("drift-shares", draw_drift_shares, needs_data=True),
     Figure("noise-limit", draw_noise_limit, needs_data=True),
 )
 

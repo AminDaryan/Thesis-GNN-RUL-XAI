@@ -1660,6 +1660,20 @@ same cutaway and variable-location catalogue as Explain predictions. It shows
 no invented explanation values. Selecting a marker identifies the component
 and explains the measurement; Enter and Space provide the same action.
 
+On the Data page, and only there, the parts that turn on one shaft share a
+colour: blue for the fan, the low-pressure compressor and the low-pressure
+turbine, orange for the high-pressure compressor and the high-pressure
+turbine. A key on the drawing names the two colours and the speed the files
+record for each shaft, `Nf` and `Nc`. Which parts share a shaft is this
+project's reading of the colours in NASA's own diagram of the engine,
+recorded on the C-MAPSS page under "The engine and its flow path". Under
+Explain predictions the engine stays grey, because there blue and orange
+already mean a positive and a negative share. As drawn, each colour is 84
+parts in 100 of the website's blue or orange over the figure's background. In
+the light theme they stand out from that background by 4.3 and 3.4 to 1, and
+in the dark theme by 5.7 and 5.5, where a drawn shape needs 3 to 1;
+`tests/test_docsite.py` computes the four.
+
 ### Help cards and the separate worked example
 
 Settings and diagram steps with the same title use the same `sectionHelp`
@@ -1706,6 +1720,49 @@ assumption (A-31). NASA's
 provided a precedent for selecting a component on a cutaway; its code and artwork
 are not embedded in this page.
 
+**How the engine is drawn.** The drawing is 1,160 units wide and 688 tall, and
+the engine's centre line runs across it at a height of 330. Each outline is
+written once in `engine-view.js`, as pairs of a place along the engine and a
+distance from that centre line. `both` draws it above the line and below it,
+and `above` and `below` draw one side only. The core's shaft, for one, is
+written `"M648,11 L800,11 L800,19 L648,19 Z"`. That becomes a strip from 648
+to 800 at heights 311 to 319, which is 330 less 19 and 330 less 11, and its
+twin at heights 341 to 349. Together they are a sleeve 11 to 19 units out from
+the centre line. Inside it runs the fan's shaft, a bar 5 units either side of
+the line, from 326 to 954. Because nothing is drawn by hand on one side only,
+the two halves of the engine cannot differ. The arrangement is that of NASA's
+simplified diagram of the engine. The proportions are not: the fan is 0.31 of
+the engine's length across, against 0.50 in NASA's diagram, because fourteen
+markers need the room above and below. The engine-overlay assumption (A-31)
+gives both, with how they were measured and what was wrong with the drawing
+before 2026-11-15. Under the engine a row of brackets, `RAIL`, marks where
+each part that the core's air passes begins and ends. Each part's name stands
+below its bracket, so no name covers the part it names.
+
+**What is drawn over what.** The overlay draws the engine first, then the
+model's connections, then the names of the parts, then each sensor's dashed
+leader and its marker. A connection can therefore pass behind a name or a
+marker, never over one. The markers stand where no connection of the paper's
+graph passes behind a marker it does not end on: `tests/test_examples.py`
+tests all 41 connections against all fourteen markers, counting a line as
+hidden when it comes within 3 units of a marker's outline. Before 2026-11-15
+six were hidden. The line from T30's marker to T50's, for one, ran behind the
+box of phi; it now passes 33.9 units above that box. The same test checks
+that no connection passes through a number. On the engine a marker's number
+stands on its outer side: above a marker that is above the engine, below one
+that is below it. Before 2026-11-15 every number was below its marker, and 20
+lines ran through one, 19 of them through the number of a marker they end
+on, because a line that leaves a marker above the engine for one below it
+leaves downwards. On the graph layout the numbers stay below their markers.
+
+When a sensor is selected or a saved walk is chosen, every other marker turns
+quiet: its rim, its tint and its words fade to 38 parts in 100 of their
+strength, and its base stays solid. Before 2026-11-15 the whole marker, its
+base included, was faded to 38 parts in 100, so the lines drawn under it
+showed through it: with T30 selected, each of its eight connections ran
+through the name of the marker it ends on. Found by looking at the picture of
+T30 selected.
+
 The engine panel answers two different questions. Dashed leaders answer
 "where does this variable belong?"; graph connections answer "which other
 variables can it exchange information with in this model?" The two types of
@@ -1723,6 +1780,11 @@ or Space. The surrounding chart keeps the page's full width, but the drawing
 itself stops at 1,000 pixels and stays centred so the selected sensor's
 explanation remains close below it. A narrow screen scrolls the drawing
 horizontally while the controls and explanation wrap to the available width.
+The drawing never shrinks below 820 pixels, where the parts' names, written at
+16 units, are still 11 pixels tall. That is also the least any figure on a
+documentation page takes, so on the Data page the engine fits wherever the
+other figures fit. Until 2026-11-15 its least was 860, and 38 pixels of it
+were out of sight there, in a box 822 wide.
 
 The engine and graph views show the same stored values, with the same colour
 and width scales. Positive shares are blue and negative shares orange; the

@@ -574,7 +574,8 @@ def test_the_correlation_figure_is_the_papers_eighteen_by_eighteen_table(raw_dir
 
 
 def test_the_cmapss_page_charts_show_every_engine_sensor_and_pair(raw_dir: Path):
-    """One dot per training engine, one panel per sensor, both correlation tables whole, one mark per pair."""
+    """One dot per training engine, one panel and one bar per sensor, and every pair once in each chart of pairs."""
+    import itertools
     import re
 
     from thesis_gnn_rul_xai.data.sensors import PAPER_SENSOR_SYMBOLS
@@ -586,10 +587,38 @@ def test_the_cmapss_page_charts_show_every_engine_sensor_and_pair(raw_dir: Path)
     trends = figures.render_figure("sensor-trends")
     for symbol in PAPER_SENSOR_SYMBOLS:
         assert f"<title>{symbol}: the median of the 100 engines" in trends, symbol
-    cells = re.findall(r"<title>(\w+) and (\w+), ([^:<]+): (-?\d\.\d{3})</title>",
-                       figures.render_figure("sensor-correlations"))
-    assert len(cells) == 2 * 14 * 14 and len({what for _, _, what, _ in cells}) == 2
-    assert all(value == "1.000" for first, second, _, value in cells if first == second)
+    pairs = {f"{first} and {second}" for first, second in itertools.combinations(PAPER_SENSOR_SYMBOLS, 2)}
+    tiles = dict(re.findall(r"<title>(\w+ and \w+), readings: (-?\d\.\d{3})</title>",
+                            figures.render_figure("sensor-correlations")))
+    assert set(tiles) == pairs
+    assert (tiles["T50 and Ps30"], tiles["Ps30 and phi"]) == ("0.830", "-0.847")
+    # Readings beside their changes: the example pair as two clouds, and all 91 pairs under each.
+    changes = figures.render_figure("sensor-changes")
+    for what, points, value, largest in (("readings", "20,631", "0.830", 0.847), ("changes", "20,531", "0.010", 0.048)):
+        assert f"<title>T50 against Ps30, {what}: {points} points, correlation {value}</title>" in changes
+        marks = re.findall(rf"<title>(\w+ and \w+), {what}: (-?\d\.\d{{3}})</title>", changes)
+        assert len(marks) == 91 and {pair for pair, _ in marks} == pairs
+        assert max(abs(float(size)) for _, size in marks) == largest
+    # The key stands once, under the title, and no word inside a frame stands on a counted square.
+    assert changes.count("stronger colour: more flights") == changes.count("the straight line that fits best") == 1
+    squares = [(float(x), float(y), float(x) + float(side), float(y) + float(side))
+               for x, y, side in re.findall(r"M([\d.]+) ([\d.]+)h([\d.]+)v", changes)]
+    inside = re.findall(r'<text x="([\d.]+)" y="([\d.]+)" text-anchor="start" font-size="(\d+)"[^>]*'
+                        r'paint-order="stroke">([^<]*)</text>', changes)
+    assert [words for *_, words in inside] == [
+        "correlation +0.83", "high together, low together", "correlation +0.01", "no pattern"]
+    assert len(squares) == 1175
+    for x, y, size, words in inside:
+        # Half the letters' height for each character is wider than Chromium draws these words
+        # (0.48 of it), and 1.5 more on every side is the outline round the letters.
+        left, top = float(x) - 1.5, float(y) - float(size) - 1.5
+        right, bottom = float(x) + 0.5 * float(size) * len(words) + 1.5, float(y) + 0.25 * float(size) + 1.5
+        assert not [s for s in squares if s[0] < right and s[2] > left and s[1] < bottom and s[3] > top], words
+    bars = re.findall(r"<title>(\w+): slow drift (\d\.\d{3}) of the variance of its readings",
+                      figures.render_figure("drift-shares"))
+    assert {symbol for symbol, _ in bars} == set(PAPER_SENSOR_SYMBOLS) and len(bars) == 14
+    assert [share for _, share in bars] == sorted((share for _, share in bars), reverse=True)
+    assert (bars[0], bars[-1], dict(bars)["T50"]) == (("Nc", "0.964"), ("P15", "0.077"), "0.800")
     marks = re.findall(r"<title>(\w+) and (\w+): correlation (-?\d\.\d{3}), noise limit (\d\.\d{3})</title>",
                        figures.render_figure("noise-limit"))
     assert len(marks) == 91 and len({(first, second) for first, second, _, _ in marks}) == 91
@@ -1217,6 +1246,57 @@ def test_the_engine_drawing_takes_each_stations_sensors_from_the_sensor_table():
     for words, names in groups:
         for symbol in names.split(", "):
             assert set(words.split()) & set(station_of[symbol].lower().split()), symbol
+
+
+def test_the_data_pages_engine_is_as_narrow_as_any_figure_and_only_it_colours_the_shafts(root: Path):
+    """The engine may shrink to 820 pixels, the least any figure takes, and its two shaft colours are the Data page's alone."""
+    assets = root / "src" / "thesis_gnn_rul_xai" / "docsite" / "assets"
+    css = (assets / "app.css").read_text(encoding="utf-8")
+    script = (assets / "engine-view.js").read_text(encoding="utf-8")
+
+    # A figure's box on a documentation page is 822 pixels wide inside where the text's line is 848. At 860,
+    # its least width until 2026-11-15, the engine left 38 of its pixels out of sight there.
+    drawing = re.search(r"\.ev-drawing\s*\{([^}]*)\}", css).group(1)
+    figure = re.search(r"\.prose \.figure-svg\s*\{([^}]*)\}", css).group(1)
+    assert re.search(r"min-width: (\d+)px", drawing).group(1) == "820"
+    assert re.search(r"min-width: (\d+)px", figure).group(1) == "820"
+
+    # Blue and orange already mean a positive and a negative share under Explain predictions, so there
+    # the engine stays grey: the only rules that colour a shaft's parts name the Data page's figure.
+    shafts = dict(re.findall(r"(?m)^([^{}\n]*\.ev-(?:lp|hp))\s*\{([^}]*)\}", css))
+    assert set(shafts) == {'.figure[data-figure="engine"] .ev-lp', '.figure[data-figure="engine"] .ev-hp'}
+    assert "fill: var(--fig-accent); fill-opacity: .84" in shafts['.figure[data-figure="engine"] .ev-lp']
+    assert "fill: var(--fig-warn); fill-opacity: .84" in shafts['.figure[data-figure="engine"] .ev-hp']
+
+    # As drawn, each colour is 84 parts in 100 of itself over the figure's background, light theme first, and
+    # stands out from that background by more than the 3 to 1 a drawn shape needs.
+    def tokens(name: str) -> list[str]:
+        return re.findall(rf"--{name}:\s*(#[0-9a-fA-F]{{6}})", css)
+
+    def over(colour: str, ground: str) -> str:
+        return "#" + "".join(f"{round(int(colour[i:i + 2], 16) * 0.84 + int(ground[i:i + 2], 16) * 0.16):02x}"
+                             for i in (1, 3, 5))
+
+    grounds = tokens("panel")
+    assert len(grounds) == 2 and "background: var(--panel)" in css.split("\n.figure {", 1)[1].split("}", 1)[0]
+    drawn = {name: [over(colour, ground) for colour, ground in zip(tokens(name), grounds, strict=True)]
+             for name in ("fig-accent", "fig-warn")}
+    assert drawn == {"fig-accent": ["#4177b5", "#6198cf"], "fig-warn": ["#ca6c42", "#c68158"]}
+    ratios = {name: [round(markup.contrast_ratio(colour, ground), 1) for colour, ground in zip(pair, grounds, strict=True)]
+              for name, pair in drawn.items()}
+    assert ratios == {"fig-accent": [4.3, 5.7], "fig-warn": [3.4, 5.5]}
+    # The key that says what the two colours mean is drawn with them, on the Data page only.
+    guide = script.split("function mountGuide", 1)[1].split("function sensorTips", 1)[0]
+    overlay = script.split("function graphPicture", 1)[1].split("function selection", 1)[0]
+    assert "names(true)" in guide and "names(true)" not in overlay
+    assert "names(false)" in overlay
+    # A quiet marker, one that is not selected or not on the chosen walk, fades its rim, its tint and
+    # its words and keeps a solid base, so a connection that ends on it does not show through its name.
+    quiet = {selector.strip(): body.strip() for selector, body in
+             re.findall(r"(?m)^(\.ev-node\.is-quiet[^{}\n]*)\{([^}]*)\}", css)}
+    assert quiet[".ev-node.is-quiet .ev-node-base"] == "stroke-opacity: .38;"
+    assert quiet[".ev-node.is-quiet .ev-node-value, .ev-node.is-quiet text"] == "opacity: .38;"
+    assert '" opacity="' not in overlay.split('class="ev-node', 1)[1].split("\n", 1)[0]
 
 
 @pytest.mark.parametrize("area", [(figures._WIDTH, figures._HEIGHT), (1000.0, 600.0)])
