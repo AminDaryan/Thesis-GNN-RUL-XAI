@@ -475,8 +475,10 @@ that comparison does not cover:
   run used.
 - **A clean commit.** The comparison's runs were trained from `b30eb80` with
   the option's changes not yet committed; each run keeps them in its
-  `code_state`. Once the option is committed, five-seed runs of the default
-  with both sets from a clean checkout would tie the comparison to a commit.
+  `code_state`. The option was committed afterwards as `bca9ca1`, which
+  should train as the second copy did (finding F-26 says how far it differs);
+  five-seed runs of the default with both sets from a clean checkout of it
+  would tie the comparison to a commit.
 
 **What finishing looks like:** each item run and written up with the
 comparison (finding F-26) or with the choice of how `NRc` is joined
