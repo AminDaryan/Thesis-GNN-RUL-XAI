@@ -33,6 +33,8 @@ practice; each entry's opening says which. They belong in the thesis. Each is in
 | [F-22](F-22.md) | Flexible ordinary models given the default network's fourteen numbers trail it on four or five seeds of five, by less than the test engines can resolve; given each window's latest reading and slope, an untuned gradient booster beats the default clearly, and the recurrent-stage network on every seed, by enough to clear the bar for the whole entry only when that network is trained the paper's way, and then only just, on a row chosen after the first results were seen | [A-40](../assumptions/A-40.md) |
 | [F-23](F-23.md) | The paper reads its correlation heatmap as physical coupling, but the sizes in it are set by how much scatter each sensor carries | — |
 | [F-24](F-24.md) | Of four training lengths, held-back engines choose 20 passes for the recurrent-stage network, a tenth of the paper's 200, and training on all 100 engines for that length scores 0.91 cycles lower than the default | — |
+| [F-25](F-25.md) | The data's corrected speeds are its physical speeds corrected by an inlet temperature: the fan's by T2, the core's by T24 | — |
+| [F-26](F-26.md) | Putting `NRc` in `P15`'s place moves the explanations more than the test error | — |
 
 **Logged after** names the assumption in whose section each finding sat until
 2026-10-03, when the assumptions and the findings were one file,

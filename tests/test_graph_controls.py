@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 
 from thesis_gnn_rul_xai.config import SENSOR_GRAPHS, PreprocessingConfig
-from thesis_gnn_rul_xai.data.sensors import PAPER_SENSOR_SYMBOLS
+from thesis_gnn_rul_xai.data.sensors import PAPER_SENSOR_SYMBOLS, sensor_symbols
 from thesis_gnn_rul_xai.graph.adjacency import (
     adjacency_report,
     build_physics_adjacency,
@@ -232,7 +232,9 @@ def test_a_stored_runs_graph_is_the_one_its_network_holds_and_its_seed_rebuilds(
 
     run = read_run(path)
     seeds = run.summary.get("graph_seeds")
-    index = {symbol: i for i, symbol in enumerate(SYMBOLS)}
+    # Each run's own sensors name its graph's rows: the common set's runs put
+    # NRc where the paper's put P15 (assumption A-44).
+    index = {symbol: i for i, symbol in enumerate(sensor_symbols(run.preprocessing.sensor_set))}
     for position, seed in enumerate(run.seeds):
         folder = path / f"seed_{seed}"
         record = json.loads((folder / "graph.json").read_text(encoding="utf-8"))

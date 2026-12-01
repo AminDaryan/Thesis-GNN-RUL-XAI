@@ -369,7 +369,7 @@ def _explanation_edges(run: Path, summary: Mapping[str, Any]) -> list[list[str]]
 
     import numpy as np
 
-    from ...data.sensors import PAPER_SENSOR_SYMBOLS
+    from ...data.sensors import sensor_symbols
 
     try:
         import torch
@@ -377,7 +377,9 @@ def _explanation_edges(run: Path, summary: Mapping[str, Any]) -> list[list[str]]
         seed = int(summary["seed"])
         saved = torch.load(run / f"seed_{seed}" / "model.pt", map_location="cpu", weights_only=True)
         matrix = saved["adjacency"].detach().cpu().numpy()
-        symbols = PAPER_SENSOR_SYMBOLS
+        # ASSUMPTION A-44: the rows are the run's own sensor set; a settings
+        # file that names none is the paper's set, the only one before 2026-11-30.
+        symbols = sensor_symbols(_read_yaml(run / "preprocessing_config.yaml").get("sensor_set", "paper"))
         if matrix.shape != (len(symbols), len(symbols)) or not np.isfinite(matrix).all():
             return None
         return [[a, b] for i, a in enumerate(symbols) for j, b in enumerate(symbols)

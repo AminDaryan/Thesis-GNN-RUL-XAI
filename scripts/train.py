@@ -71,7 +71,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from thesis_gnn_rul_xai.config import (
+    NRC_CONNECTIONS,
     SENSOR_GRAPHS,
+    SENSOR_SETS,
     PreprocessingConfig,
     load_config,
     settings_without_notes,
@@ -174,6 +176,18 @@ def main() -> int:
     parser.add_argument("--adjacency-norm", choices=("symmetric", "row"),
                         default=None,
                         help="Overrides the config. See assumption A-21")
+    parser.add_argument("--sensor-set", choices=SENSOR_SETS, default=None,
+                        help="Overrides the config. 'paper' is Table 3's 14 "
+                             "sensors, which keep P15 and drop NRc; 'common' "
+                             "puts NRc in P15's place, the set the other "
+                             "studies this project holds keep, joined in the "
+                             "graph to Nc and to every sensor Nc is joined "
+                             "to (A-44)")
+    parser.add_argument("--nrc-connections", choices=NRC_CONNECTIONS, default=None,
+                        help="Overrides the config; common set only. "
+                             "'like_nc_and_t24' also joins NRc to T24, the "
+                             "temperature the data's NRc is corrected by "
+                             "(A-44, F-25)")
     parser.add_argument("--fixed-split", action="store_true",
                         help="Reuse one train/validation split for every seed. "
                              "The default varies it, so the reported spread "
@@ -261,6 +275,10 @@ def main() -> int:
         preprocessing.graph = arguments.graph
     if arguments.adjacency_norm is not None:
         preprocessing.adjacency_normalization = arguments.adjacency_norm
+    if arguments.sensor_set is not None:
+        preprocessing.sensor_set = arguments.sensor_set
+    if arguments.nrc_connections is not None:
+        preprocessing.nrc_connections = arguments.nrc_connections
     if arguments.subset is not None:
         preprocessing.subset = arguments.subset
     preprocessing.__post_init__()          # re-validate after the overrides
@@ -317,7 +335,9 @@ def main() -> int:
     commit = current_commit()
     # Read now, while the code on disk is the code this process imported.
     code_state = capture_code_state()
-    print(f"commit {commit}   graph {preprocessing.graph}   "
+    print(f"commit {commit}   sensors {preprocessing.sensor_set}"
+          + ("" if preprocessing.nrc_connections == "like_nc" else ", NRc also joined to T24")
+          + f"   graph {preprocessing.graph}   "
           f"normalisation {preprocessing.adjacency_normalization}   "
           f"split {'none, nothing held back' if not preprocessing.validation_fraction else 'fixed' if arguments.fixed_split else 'varies with seed'}")
 
@@ -387,6 +407,7 @@ def main() -> int:
                                       ("test", prepared.test))
             },
             "scaling": prepared.normalizer.statistics_,
+            "sensors": prepared.sensor_symbols,
             # The graph this seed was given, written out by sensor name: a
             # random or rewired graph differs from seed to seed (A-41).
             "graph": graph_record(prepared),
@@ -541,7 +562,12 @@ def main() -> int:
     config_digest = preprocessing.digest()
     name = (
         f"{preprocessing.subset.lower()}"
-        f"_{preprocessing.graph}"
+        # ASSUMPTION A-44: the sensor set appears only when it is not the
+        # paper's, and NRc's way of being joined only when it is the check's,
+        # so earlier runs' names still read the same.
+        + ("" if preprocessing.sensor_set == "paper" else f"_{preprocessing.sensor_set}")
+        + ("" if preprocessing.nrc_connections == "like_nc" else "_nrct24")
+        + f"_{preprocessing.graph}"
         f"_{preprocessing.adjacency_normalization}"
         # The sensor rescaling appears only when it is not the default z-score,
         # so earlier runs' names still read the same (assumption A-03).
@@ -604,6 +630,12 @@ def main() -> int:
                 "data_files": file_fingerprints(data_files),
                 "uncommitted_code": changed_code,
                 "subset": preprocessing.subset,
+                # Which 14 sensors, by set and by name in the graph's order;
+                # added 2026-11-30 with the common set (assumption A-44).
+                "sensor_set": preprocessing.sensor_set,
+                **({"nrc_connections": preprocessing.nrc_connections}
+                   if preprocessing.sensor_set == "common" else {}),
+                "sensors": list(artefacts[0]["sensors"]),
                 "graph": preprocessing.graph,
                 "adjacency_normalization": preprocessing.adjacency_normalization,
                 "seeds": arguments.seeds,

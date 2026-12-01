@@ -1,4 +1,4 @@
-"""Sensor graphs with the paper's 41 connections but none of its engineering knowledge.
+"""Sensor graphs with the engineering graph's number of connections but none of its knowledge.
 
 Read README.md in this folder. It explains everything this file does.
 """
@@ -10,7 +10,7 @@ from collections.abc import Sequence
 import networkx as nx
 import numpy as np
 
-from ..data.sensors import PAPER_SENSOR_SYMBOLS
+from ..data.sensors import sensor_symbols
 from ..utils.logging_setup import get_logger
 from .adjacency import build_physics_adjacency, connections_of, to_networkx
 
@@ -61,10 +61,15 @@ def build_random_adjacency(
     n_edges: int | None = None,
     n_nodes: int = 14,
     connected: bool = True,
+    sensor_set: str = "paper",
 ) -> tuple[np.ndarray, tuple[str, ...]]:
-    """Join a number of sensor pairs chosen at random, by default as many as Table 3 joins."""
+    """Join a number of sensor pairs chosen at random, by default as many as the sensor set's engineering graph joins."""
     if n_edges is None:
-        n_edges = int(build_physics_adjacency()[0].sum() // 2)
+        # ASSUMPTION A-44: as many pairs as the engineering graph of the same
+        # sensor set joins: Table 3's 41 for the paper's set, 46 for the common
+        # one, so the control differs from the graph it stands beside only in
+        # which pairs are joined.
+        n_edges = int(build_physics_adjacency(sensor_set)[0].sum() // 2)
     rows, cols = np.triu_indices(n_nodes, k=1)
     if not 0 <= n_edges <= len(rows):
         raise ValueError(
@@ -89,7 +94,7 @@ def build_random_adjacency(
             break
     logger.info("Drew a random graph of %d connection(s) from seed %d in %d draw(s).",
                 n_edges, seed, draws)
-    return matrix, PAPER_SENSOR_SYMBOLS[:n_nodes]
+    return matrix, sensor_symbols(sensor_set)[:n_nodes]
 
 
 def swap_ends(
@@ -106,10 +111,11 @@ def build_rewired_adjacency(
     adjacency: np.ndarray | None = None,
     proposals: int = REWIRING_PROPOSALS,
     connected: bool = True,
+    sensor_set: str = "paper",
 ) -> tuple[np.ndarray, tuple[str, ...]]:
-    """Rewire a graph at random, keeping every sensor's number of connections. Default: Table 3."""
+    """Rewire a graph at random, keeping every sensor's number of connections. Default: the set's engineering graph."""
     if adjacency is None:
-        adjacency = build_physics_adjacency()[0]
+        adjacency = build_physics_adjacency(sensor_set)[0]
     matrix = np.asarray(adjacency)
     if not np.allclose(matrix, matrix.T) or np.any(np.diag(matrix) != 0):
         raise ValueError("Rewiring needs a symmetric graph with no sensor joined to itself.")
@@ -158,4 +164,4 @@ def build_rewired_adjacency(
             raise RuntimeError("1,000 rounds of proposals never gave a rewiring in one piece.")
     logger.info("Rewired the graph from seed %d in %d round(s) of %d proposal(s); %d swap(s) accepted.",
                 seed, rounds, proposals, accepted)
-    return result, PAPER_SENSOR_SYMBOLS[:n_nodes]
+    return result, sensor_symbols(sensor_set)[:n_nodes]

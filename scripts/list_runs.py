@@ -78,6 +78,12 @@ def describe_run(folder: Path, root: Path) -> dict[str, Any]:
             row[f"{column}_std"] = float(results[column].std()) if len(results) > 1 else None
     for key, value in _read_yaml(folder / "preprocessing_config.yaml").items():
         row[f"pre.{key}"] = _flat(value)
+    # ASSUMPTION A-44: a settings file leaves out the sensor set when it is the
+    # paper's, and NRc's wiring when it is the first, so both are written in
+    # here, where an empty cell would read as unknown.
+    row.setdefault("pre.sensor_set", "paper")
+    if row["pre.sensor_set"] == "common":
+        row.setdefault("pre.nrc_connections", "like_nc")
     for key, value in _read_yaml(folder / "model_config.yaml").items():
         row[f"model.{key}"] = _flat(value)
     # Every seed of a run shares one training configuration except its seed,

@@ -53,6 +53,26 @@ def test_every_run_is_listed_with_its_scaling_and_sorted_by_held_back_error(tmp_
     assert list(table["rmse_mean"]) == [12.5, 16.5]
 
 
+def test_the_sensor_set_and_nrcs_wiring_are_listed_even_where_the_settings_file_leaves_them_out(tmp_path):
+    """The paper's set and NRc's first wiring are not written in a settings file, so the table fills them in."""
+    for name, settings in (
+        ("a_paper", PreprocessingConfig()),
+        ("b_common", PreprocessingConfig(sensor_set="common")),
+        ("c_check", PreprocessingConfig(sensor_set="common", nrc_connections="like_nc_and_t24")),
+    ):
+        folder = tmp_path / name
+        folder.mkdir()
+        settings.save(folder / "preprocessing_config.yaml")
+        pd.DataFrame({"seed": [42], "rmse": [16.0]}).to_csv(folder / "results.csv", index=False)
+
+    table = _script().build_index(tmp_path).set_index("run")
+
+    assert "sensor_set" not in (tmp_path / "a_paper" / "preprocessing_config.yaml").read_text(encoding="utf-8")
+    assert list(table["pre.sensor_set"]) == ["paper", "common", "common"]
+    assert pd.isna(table.loc["a_paper", "pre.nrc_connections"])
+    assert list(table["pre.nrc_connections"][1:]) == ["like_nc", "like_nc_and_t24"]
+
+
 def test_a_folder_without_its_settings_file_is_not_a_run(tmp_path):
     """results.csv alone, as a baselines folder writes it, is not counted as a training run."""
     folder = tmp_path / "baselines_x"

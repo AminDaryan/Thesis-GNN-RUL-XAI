@@ -106,6 +106,15 @@ def find_runs(
         stored = run.preprocessing.to_dict()
         if any(stored.get(key) != value for key, value in wanted.items()):
             continue
+        # ASSUMPTION A-44: the paper's sensor set and NRc's first way of being
+        # joined are the two settings a saved file leaves out, so a run that
+        # differs in either would match a search on every written key. They
+        # are compared on the objects, where they are always present.
+        if preprocessing is not None and any(
+            getattr(run.preprocessing, name) != getattr(preprocessing, name)
+            for name in ("sensor_set", "nrc_connections")
+        ):
+            continue
         if seeds is not None and run.summary.get("seeds") != seeds:
             continue
         if any(run.summary.get(key) != value for key, value in summary_fields.items()):

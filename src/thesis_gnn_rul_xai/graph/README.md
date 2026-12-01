@@ -18,8 +18,9 @@ sensors the model may exchange information between directly.
   the normalisation the network applies before using it, and a report
   describing the graph's shape.
 - `controls.py` — two more graphs to compare it against, both drawn at random
-  with the paper's 41 connections: one that keeps only that count, and one
-  that also keeps every sensor's number of connections. See
+  with the paper's 41 connections (46 for the usual fourteen sensors): one
+  that keeps only that count, and one that also keeps every sensor's number of
+  connections. See
   [Two graphs drawn at random](#two-graphs-drawn-at-random-with-the-papers-41-connections).
 
 ## The vocabulary, in one place
@@ -155,6 +156,104 @@ breadth-first search written for one project is tested by that project alone,
 and these numbers appear in the thesis. `to_networkx` does the conversion;
 it ignores self-loops, because a node is never its own neighbour for the
 purpose of counting distance.
+
+## The graph for the usual fourteen sensors
+
+A run can be given a second set of fourteen sensors, the one the other
+studies this project holds keep where they name their fourteen: the paper's
+list with the corrected core speed `NRc` in
+the place of the bypass-duct pressure `P15`
+([the sensors folder](../data/sensors/README.md) says why, and why in that
+place). Table 3 has no row for `NRc`, because the paper drops that sensor, so
+the engineering graph for this set is built from Table 3 in two steps
+(assumption A-44).
+
+**First, `P15` goes, with its four connections**, to `T24`, `Nf`, `NRf` and
+`BPR`. No other connection changes.
+
+**Second, `NRc` is joined to `Nc` and to every sensor `Nc` is joined to.**
+Table 3 joins `Nc` to eight sensors, so `NRc` gets nine connections:
+
+```
+Table 3  Nc   joined to  T30, T50, P30, Ps30, phi, htBleed, W31, W32
+common   NRc  joined to  T30, T50, P30, Nc, Ps30, phi, htBleed, W31, W32
+
+41 connections - 4 of P15's + 9 of NRc's = 46
+```
+
+Why these nine:
+
+- **`NRc`–`Nc` is the paper's second rule.** It joins a physical speed to its
+  corrected counterpart, with `Nf` and `NRf` as its example. `NRc` is the
+  corrected value of `Nc` in the same way.
+- **The other eight follow the pattern both drawn graphs show for a corrected
+  speed.** Table 3 joins `NRf` to exactly the sensors it joins `Nf` to, plus
+  `Nf`. Cao et al. (2025) draw a graph from the engine's layout over this same
+  set of fourteen (their Fig. 3), and in it both corrected speeds follow that
+  pattern: `NRf` shares `Nf`'s connections, and `NRc` shares `Nc`'s. The
+  reason is physical: a corrected speed is the same spool's speed rescaled by
+  the temperature of the air entering it (finding F-25), so what the physical
+  speed is related to, the corrected one is too. The eight themselves are
+  Table 3's, because this graph keeps Table 3's connections among every
+  sensor both sets share.
+
+`build_physics_adjacency("common")` returns this graph and the common set's
+names. Its report, beside the paper's:
+
+| | Table 3 | the common set |
+|---|---|---|
+| connections | 41 | 46 |
+| diameter, the largest number of steps between two sensors | 4 | 4 |
+| articulation points, sensors whose removal splits the graph | `T24` | `T24` |
+| pairs beyond three graph layers | 4: `P15`, `Nf`, `NRf`, `BPR`, each with `W32` | 3: `Nf`, `NRf`, `BPR`, each with `W32` |
+
+### What it does to the graph layers
+
+`NRc` now has exactly `Nc`'s neighbours and `Nc` itself, and Table 3 already
+gave `W31` the same. Rescaled by rows, each of the three rows is ten entries of
+one tenth at the same ten places:
+
+```
+row of NRc:  T30 0.1  T50 0.1  NRc 0.1  P30 0.1  Nc 0.1  Ps30 0.1  phi 0.1  htBleed 0.1  W31 0.1  W32 0.1
+row of Nc:   the same ten entries
+row of W31:  the same ten entries
+```
+
+So a graph layer gives `NRc`, `Nc` and `W31` exactly the same numbers. Every
+other sensor joined to them gives the three the same weight in its own row, one
+over its own number of connections plus one: `T50`, with five connections, a
+sixth to each, and `P30`, with eight, a ninth. So it too receives only their
+total, a sixth or a ninth of it. The layers see the three only as that total,
+the way the paper's graph shows them `P15`, `Nf`, `NRf` and `BPR` (finding
+F-18, which explains what this does to training). Swapping the readings of
+`NRc` and `Nc` changes nothing any sensor receives;
+`test_example_the_common_sets_graph_hands_nrc_nc_and_w31_to_the_graph_layers_as_one_total`
+in `tests/test_examples.py` shows it on engine 1's last test window.
+
+### A check of the wiring: `NRc` joined to `T24` as well
+
+The data's `NRc` is `Nc` corrected by `T24`, the temperature at the
+low-pressure compressor's outlet (finding F-25), and the paper's second rule
+speaks of "inlet temperature conditions". Neither drawn graph joins a corrected
+speed to its temperature: Table 3 cannot, since `NRf`'s, `T2`, is not one of
+its sensors, and Cao et al. have both `NRc` and `T24` and do not join them.
+So the common set's graph leaves that connection out, and
+`build_physics_adjacency("common", "like_nc_and_t24")`, the setting
+`nrc_connections: like_nc_and_t24`, adds it, only to measure how much the
+choice matters. With it the graph has 47 connections; `NRc` leaves the group
+of `Nc` and `W31`, which stays a group of two; and the diameter falls from 4
+to 3, so no pair of sensors is beyond three graph layers.
+
+### The comparison graphs follow the set
+
+Every other graph is built over the set's fourteen sensors too. The all-joined
+graph joins all 91 pairs. The random graph draws as many connections as the
+set's engineering graph has, 46 (47 for the check); the rewired graph keeps
+every sensor's number of connections in it; and the correlation graph keeps
+that many of the most strongly correlated pairs. `build_random_adjacency` and
+`build_rewired_adjacency` take `sensor_set=` for the names and the default
+graph, and the pipeline hands them the engineering graph it built, so they
+follow the check's wiring as well.
 
 ## The graph built from the data instead
 
@@ -395,7 +494,13 @@ made it: the particular pairs, the groups, or the reach.
 
 ## Judgement calls made in this folder
 
-All four are recorded in full in `docs/assumptions/`.
+All five are recorded in full in `docs/assumptions/`.
+
+- **How `NRc` is joined in the graph for the usual fourteen sensors.** Table 3
+  has no row for it. It is joined to `Nc` and to every sensor `Nc` is joined
+  to, the pattern both drawn graphs show for a corrected speed, and its
+  connection to `T24` is trained only as a check, argued above (assumption
+  A-44).
 
 - **What the "without physics prior" experiment replaces the graph with.** The
   paper names that experiment — an ablation, meaning a run with one part
@@ -448,8 +553,8 @@ Everything `adjacency.py` and `controls.py` offer.
 
 | Name | What it is |
 |---|---|
-| `build_physics_adjacency()` | Returns the paper's own graph and the sensor name of each row: a 14-by-14 grid of zeros and ones with zeros down the diagonal, and the 14 names in order. |
-| `build_fully_connected_adjacency(n_nodes=14)` | Returns a graph where every sensor is joined to every other, for the comparison described above. Same pair of return values. |
+| `build_physics_adjacency(sensor_set="paper", nrc_connections="like_nc")` | Returns the engineering graph and the sensor name of each row: a 14-by-14 grid of zeros and ones with zeros down the diagonal, and the 14 names in order. By default the paper's own, Table 3; with `"common"`, the graph for the usual fourteen described above, and with `"like_nc_and_t24"` as well, its check. Refuses the check with the paper's set, which has no `NRc`. |
+| `build_fully_connected_adjacency(n_nodes=14, sensor_set="paper")` | Returns a graph where every sensor is joined to every other, for the comparison described above, named by the set's sensors. Same pair of return values. |
 | `build_correlation_adjacency(frame, sensor_columns, threshold=None, n_edges=None)` | Builds a graph from data instead. Give exactly one rule: `threshold` joins every pair whose absolute correlation reaches it; `n_edges` joins that many of the most strongly correlated pairs, ties going to the pair that comes first in sensor order. A sensor whose readings never change counts as correlated with nothing. **Training data only.** Same pair of return values. |
 | `normalize_adjacency(matrix, add_self_loops=True, method="symmetric")` | Rescales a graph for the network, in one of the two forms above. Rejects a matrix that is not square or not symmetric, and one where a node has nothing joined to it. Set `add_self_loops=False` only to demonstrate what the self-loops do; the network needs them. |
 | `adjacency_report(matrix, symbols)` | Measures a graph. Returns the dictionary described above. |
@@ -459,8 +564,8 @@ Everything `adjacency.py` and `controls.py` offer.
 | `to_networkx(matrix, symbols)` | Hands the graph to the `networkx` library, with the sensors named. Self-loops are ignored. |
 | `PHYSICS_ADJACENCY_ROWS` | Table 3 of the paper, copied out row by row. The row order matches `PAPER_SENSOR_SYMBOLS` and must not change. |
 | `AdjacencyNormalization` | The two allowed values of `method`: `"symmetric"` and `"row"`. |
-| `build_random_adjacency(seed, n_edges=None, n_nodes=14, connected=True)` | In `controls.py`. Joins `n_edges` pairs picked at random, by default Table 3's 41, every set equally likely; drawn again until every sensor can reach every other, unless `connected=False`. The same seed always gives the same graph. Same pair of return values. |
-| `build_rewired_adjacency(seed, adjacency=None, proposals=4000, connected=True)` | In `controls.py`. Rewires `adjacency`, by default Table 3, by proposing that many swaps, so every sensor keeps its number of connections; carries on for another round of proposals while the sensors are in more than one piece, unless `connected=False`, and gives up after 1,000 rounds. Rejects a matrix that is not symmetric or joins a sensor to itself, and, unless `connected=False`, one that no rewiring could join into one piece: a sensor with no connection, or fewer connections than one less than the number of sensors. Same pair of return values. |
+| `build_random_adjacency(seed, n_edges=None, n_nodes=14, connected=True, sensor_set="paper")` | In `controls.py`. Joins `n_edges` pairs picked at random, by default as many as the set's engineering graph has (Table 3's 41, the common set's 46), every set equally likely; drawn again until every sensor can reach every other, unless `connected=False`. The same seed always gives the same graph. Same pair of return values. |
+| `build_rewired_adjacency(seed, adjacency=None, proposals=4000, connected=True, sensor_set="paper")` | In `controls.py`. Rewires `adjacency`, by default the set's engineering graph (Table 3 for the paper's set), by proposing that many swaps, so every sensor keeps its number of connections; carries on for another round of proposals while the sensors are in more than one piece, unless `connected=False`, and gives up after 1,000 rounds. Rejects a matrix that is not symmetric or joins a sensor to itself, and, unless `connected=False`, one that no rewiring could join into one piece: a sensor with no connection, or fewer connections than one less than the number of sensors. Same pair of return values. |
 | `swap_ends(first, second)` | In `controls.py`. One swap: connections `(a, b)` and `(c, d)` become `(a, d)` and `(c, b)`, each with its lower position first. It does not check whether the result is allowed; the rewiring does. |
 | `graph_generator(seed)` | In `controls.py`. The NumPy random number generator both graphs are drawn from, started from the pair (seed, `GRAPH_DRAW_TAG`), which is (seed, 1). |
 | `REWIRING_PROPOSALS` | In `controls.py`. 4,000, the number of swaps a rewiring proposes, measured above. |

@@ -494,6 +494,87 @@ def check_noise() -> list[Claim]:
     ]
 
 
+def check_sensor_sets() -> list[Claim]:
+    """F-26's figures that need no trained network: the groups' totals and the correlation graphs, seed 42."""
+    config = load_config(Path(__file__).resolve().parents[1] / "config" / "fd001.yaml")
+    groups = {
+        "paper": {"fan": ["P15", "Nf", "NRf", "BPR"], "core": ["Nc", "W31"]},
+        "common": {"fan": ["Nf", "NRf", "BPR"], "core": ["NRc", "Nc", "W31"]},
+    }
+    # (correlation with the capped label, share of its spread 20 bins account for)
+    recorded = {("paper", "fan"): (-0.7252, 0.6038), ("common", "fan"): (-0.7555, 0.6052),
+                ("paper", "core"): (0.2724, 0.2596), ("common", "core"): (-0.0181, 0.3144)}
+    twelve = ["T24", "T30", "T50", "P30", "Nf", "Ps30", "phi", "NRf", "BPR", "htBleed", "W31", "W32"]
+
+    def binned(values: np.ndarray, label: np.ndarray) -> float:
+        """The share of the label's spread that the averages of 20 equal-sized bins of values account for."""
+        bins = pd.qcut(values, 20, labels=False, duplicates="drop")
+        means = pd.Series(label).groupby(bins).transform("mean").to_numpy()
+        return round(float(1 - ((label - means) ** 2).sum() / ((label - label.mean()) ** 2).sum()), 4)
+
+    claims: list[Claim] = []
+    for sensor_set in ("paper", "common"):
+        called = {"paper": "paper's set", "common": "usual set"}[sensor_set]
+        prepared = run_preprocessing(replace(config, sensor_set=sensor_set, graph="correlation"),
+                                     data_dir=raw_data_dir())
+        symbols = list(prepared.sensor_symbols)
+        # The graph layers of the last-reading network receive a group only as
+        # the total of its members' most recent rescaled readings (F-18).
+        latest = prepared.train.features[:, :, -1]
+        label = prepared.train.targets.astype(float)
+        for name, members in groups[sensor_set].items():
+            total = latest[:, [symbols.index(s) for s in members]].sum(axis=1)
+            r, share = recorded[(sensor_set, name)]
+            claims.append(Claim("F-26", f"{name} total, {called}, with the label", r,
+                                round(float(np.corrcoef(total, label)[0, 1]), 4), tolerance=1e-4))
+            claims.append(Claim("F-26", f"{name} total, {called}, 20 bins", share,
+                                binned(total, label), tolerance=1e-4))
+        if sensor_set == "paper":
+            w31, nc = latest[:, symbols.index("W31")], latest[:, symbols.index("Nc")]
+            claims.append(Claim("F-26", "W31 alone, 20 bins", 0.6571, binned(w31, label), tolerance=1e-4))
+            claims.append(Claim("F-26", "W31 with the label", 0.7913,
+                                round(float(np.corrcoef(w31, label)[0, 1]), 4), tolerance=1e-4))
+            claims.append(Claim("F-26", "Nc with the label", -0.4424,
+                                round(float(np.corrcoef(nc, label)[0, 1]), 4), tolerance=1e-4))
+        joined = (prepared.adjacency_raw - np.diag(np.diag(prepared.adjacency_raw))) > 0
+        among = [symbols.index(s) for s in twelve]
+        claims.append(Claim("F-26", f"correlation graph, {called}, joined to nothing",
+                            {"paper": "P15, Nc", "common": "none"}[sensor_set],
+                            ", ".join(s for s, row in zip(symbols, joined, strict=True) if not row.any()) or "none"))
+        claims.append(Claim("F-26", f"correlation graph, {called}, among the twelve",
+                            {"paper": 41, "common": 45}[sensor_set], int(joined[np.ix_(among, among)].sum() // 2)))
+        if sensor_set == "common":
+            claims.append(Claim("F-26", "correlation graph, usual set, NRc joined to", "Nc",
+                                ", ".join(symbols[j] for j in np.flatnonzero(joined[symbols.index("NRc")]))))
+
+    # P15's rare readings of 21.60 and test engine 25's last window, seed 42's rescaling.
+    data = load_subset("FD001", data_dir=raw_data_dir())
+    column = symbol_to_column("P15")
+    claims.append(Claim("F-26", "training rows where P15 reads 21.60", "406 of 20631",
+                        f"{int((data.train[column] < 21.605).sum())} of {len(data.train)}"))
+    last30 = data.test.groupby(UNIT_COL)[column].apply(lambda readings: bool((readings.tail(30) < 21.605).any()))
+    claims.append(Claim("F-26", "test engines with a 21.60 among their last 30 P15 readings", 22, int(last30.sum())))
+    engine = data.test[data.test[UNIT_COL] == 25].sort_values(CYCLE_COL)[column].tail(30).to_numpy()
+    claims.append(Claim("F-26", "engine 25's last 30 P15 readings: where the 21.60s are", "2",
+                        ", ".join(str(i + 1) for i in np.flatnonzero(engine < 21.605))))
+    prepared = run_preprocessing(replace(config, sensor_set="paper"), data_dir=raw_data_dir())
+    index = list(prepared.sensor_symbols).index("P15")
+    window = prepared.test.features[int(np.flatnonzero(prepared.test.units == 25)[0]), index, :]
+    claims.append(Claim("F-26", "engine 25's first five rescaled P15 readings", "0.23, -5.46, -2.62, -1.20, -0.48",
+                        ", ".join(f"{value:.2f}" for value in window[:5])))
+    # The window summary's change across the window (models/temporal/), without PyTorch.
+    steps = np.arange(window.size, dtype=float) - (window.size - 1) / 2
+    changes = (prepared.train.features[:, index, :] * steps).sum(axis=1) / (steps * steps).sum() * (window.size - 1)
+    change = float((window * steps).sum() / (steps * steps).sum() * (window.size - 1))
+    claims.append(Claim("F-26", "engine 25's change of P15 across its window", 1.836, round(change, 3), tolerance=5e-4))
+    claims.append(Claim("F-26", "training windows whose change of P15 is below engine 25's", 0.9525,
+                        round(float((changes < change).mean()), 4), tolerance=5e-5))
+    values, counts = np.unique(prepared.train.features[:, index, :].round(6), return_counts=True)
+    touched = np.abs(prepared.test.features[:, index, :] - values[counts.argmax()]).max(axis=1) > 1e-6
+    claims.append(Claim("F-26", "test windows a 21.60 reaches, through the smoothing", 33, int(touched.sum())))
+    return claims
+
+
 def check_labels() -> list[Claim]:
     """F-02 on how many test labels the ceiling touches, and F-03 on the shortest."""
     data = load_subset("FD001", data_dir=raw_data_dir())
@@ -715,6 +796,7 @@ CHECKS = [
     Check("starts", "A-34", False, False, check_starts),
     Check("sensors", "F-01, A-10", True, False, check_sensors),
     Check("noise", "F-23", True, False, check_noise),
+    Check("sensor_sets", "F-26", True, False, check_sensor_sets),
     Check("labels", "F-02, F-03", True, False, check_labels),
     Check("windows", "A-23", True, False, check_windows),
     Check("correlation", "A-27", True, False, check_correlation),

@@ -409,3 +409,96 @@ readings. For phi and W32 nothing found so far forces it.
 **What finishing looks like:** the share known for the stored default run, the
 documents that read the signs corrected, the cause for phi and W32 measured or
 stated as open, and the finding written; then this entry deleted.
+
+---
+
+## P-38 — The usual fourteen sensors: what the comparison of 2026-11-30 left out
+
+Since 2026-11-30 `sensor_set: common` trains the network on the fourteen
+sensors the other studies this project holds keep, `NRc` in `P15`'s place
+(assumption A-44), and sixteen configurations on FD001 have been trained with
+it and with the paper's set and compared, paired by seed (finding F-26). What
+that comparison does not cover:
+
+- **The correlation graph one sensor apart.** The one test-error difference
+  beyond the bar comes from the graph drawn from correlations, whose size
+  follows the set's own graph: 46 pairs for the usual set against 41, so the
+  twelve shared sensors other than `Nc` are joined differently as well. With
+  42 pairs it would be the paper set's 41 and `NRc`–`Nc` on every seed
+  (checked by `analysis/scripts/correlation_one_apart.py` in the study's
+  folder). Training that graph needs a way to set the number of pairs, which
+  `scripts/train.py` does not offer.
+- **Enough seeds for two small differences.** The default's difference, −0.192
+  cycles, would need 63 seeds to be found four times in five by a paired test
+  at 0.05, if it were the true one and its five differences' spread the true
+  spread; five cannot tell it from zero. With the recurrent stage under the
+  paper's procedure, twenty new seeds put the difference at −0.320 cycles (p =
+  0.195), which on the same terms would need 89.
+- **The thirteen shared sensors alone.** The usual set's one reliable gain,
+  with the window summary, was traced afterwards to `P15`'s rare readings of
+  21.60 by holding `P15` at 21.61 in networks trained with it. A network
+  trained on the thirteen sensors both sets share, with neither `P15` nor
+  `NRc`, would separate dropping `P15` from adding `NRc` by training rather
+  than by changing an input; the graph is indexed by fourteen positions, so
+  the code would need a way to leave one out.
+- **The window summary's earlier figures.** What the window summary is worth
+  was measured with the paper's set (assumption A-28), so those figures carry
+  engine 25's reading of 21.60, which here costs the paper set's window
+  summary 0.811 cycles of test RMSE (13.694 against 12.883 with `P15` held at
+  21.61). Whether that entry should say so, and whether its comparison with
+  the recurrent stage changes, is the author's call.
+- **Other ways of joining `NRc`.** Two readings named beside the choice of how
+  `NRc` is joined (assumption A-44) and not trained: `NRc` joined to `Nc`
+  alone, and Cao et al.'s whole graph. The second changes most of the
+  connections as well as the sensor, so it answers which graph to use rather
+  than which sensor.
+- **The check of the wiring beyond two configurations.** `nrc_connections:
+  like_nc_and_t24` was trained on the default and on the recurrent stage with
+  its best pass restored, not on the paper's 200-pass procedure, the
+  comparison graphs or the other stages.
+- **Explanations not made.** None for the random and rewired graphs, the
+  networks with no graph layers, the last reading with the paper's procedure
+  or the recurrent stage's comparison graphs; only the walk measurement for
+  every pair joined, the correlation graph and the window summary; only
+  Shapley values for the convolutional stage.
+- **FD002 to FD004.** Only FD001 was run. Where the operating condition
+  changes (FD002, FD004) `NRc` departs from `Nc` with `T24` (finding F-25), so
+  how `NRc` is joined may matter more there than on FD001.
+- **Stages not rerun:** the GRU, the mean and the raw window, and the TCN at
+  widths other than 16.
+- **The website and the playground show the paper's set only.** The figures,
+  the worked examples and the design page draw Table 3 over the paper's
+  fourteen, and the playground has no setting for the sensor set, so a run of
+  the common set can be trained only from `scripts/train.py`. Such a run is
+  listed under its folder's name, which carries `_common`, and its walk
+  explanation names its own sensors; nothing else on the site says which set a
+  run used.
+- **A clean commit.** The comparison's runs were trained from `b30eb80` with
+  the option's changes not yet committed; each run keeps them in its
+  `code_state`. Once the option is committed, five-seed runs of the default
+  with both sets from a clean checkout would tie the comparison to a commit.
+
+**What finishing looks like:** each item run and written up with the
+comparison (finding F-26) or with the choice of how `NRc` is joined
+(assumption A-44), or decided against by the author, and this entry deleted.
+---
+
+## P-39 — The temporal page's TCN table misses its own check in the sixth decimal
+
+`tests/test_examples_torch.py::test_example_design_model_tutorials[09_temporal.md-30]`
+fails, on the committed `b30eb80` as on the working tree (checked on
+2026-11-30 from a clean clone of that commit). The table `tcn_trace` in
+`docs/learn/09_temporal.md` (its row 2, the column that reads `0.469657`)
+was last written in `4efbe64` on 2026-11-15. Running the page's own code gives
+0.4696575403, which rounds to 0.469658, and the test allows a gap of 5.1e-7
+against 5.4e-7 found. It gives the same value with one thread and with the
+default number, so the order in which threads add up is not the cause.
+Whether the page or the code changed after the table was printed has not been
+checked.
+
+**How to check:** run that test; then compare the page's code blocks with the
+version of `models/` that `4efbe64` held.
+
+**What finishing looks like:** the table printed again from the code as it
+stands (or the code put back, if it changed by mistake), the test passing, and
+this entry deleted.

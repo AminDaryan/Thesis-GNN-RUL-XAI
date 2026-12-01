@@ -1,8 +1,8 @@
-"""Names the 21 sensors, and holds the list of the 14 the paper keeps.
+"""Names the 21 sensors, and holds the list of the 14 the paper keeps and of the usual 14, NRc in P15's place.
 
-The order of that list must not change. The sensor graph is stored as a plain
+The order of those lists must not change. The sensor graph is stored as a plain
 grid of numbers, so its rows are matched to sensors by position alone;
-reordering the list would quietly connect the wrong sensors together.
+reordering a list would quietly connect the wrong sensors together.
 
 Read README.md in this folder. It explains everything this file does, and the
 two things we found out about the paper's own choice of sensors.
@@ -15,6 +15,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 __all__ = [
+    "COMMON_SENSOR_SYMBOLS",
     "CYCLE_COL",
     "OP_SETTING_COLS",
     "PAPER_EXCLUDED_SYMBOLS",
@@ -23,10 +24,13 @@ __all__ = [
     "RAW_COLUMNS",
     "SENSORS",
     "SENSOR_COLS",
+    "SENSOR_SET_SYMBOLS",
     "UNIT_COL",
     "SensorInfo",
     "column_to_symbol",
     "detect_uninformative_sensors",
+    "sensor_columns",
+    "sensor_symbols",
     "symbol_to_column",
 ]
 
@@ -137,6 +141,40 @@ PAPER_SENSOR_COLUMNS: tuple[str, ...] = tuple(
     symbol_to_column(s) for s in PAPER_SENSOR_SYMBOLS
 )
 
+# ASSUMPTION A-44: the other set of 14, the one the other studies this project
+# holds keep where they name their fourteen. It
+# drops P15, the bypass-duct pressure that takes two values on FD001, and keeps
+# NRc, the corrected core speed, which the paper drops. NRc sits in the place
+# P15 holds in Table 3's order and every other sensor keeps its place, so a
+# network given either set sees the thirteen shared sensors in the same
+# positions. Written up in docs/assumptions/A-44.md.
+COMMON_SENSOR_SYMBOLS: tuple[str, ...] = (
+    "T24", "T30", "T50", "NRc", "P30", "Nf", "Nc",
+    "Ps30", "phi", "NRf", "BPR", "htBleed", "W31", "W32",
+)
+
+# The sets a run can be given, by the name its settings use for each.
+SENSOR_SET_SYMBOLS: dict[str, tuple[str, ...]] = {
+    "paper": PAPER_SENSOR_SYMBOLS,
+    "common": COMMON_SENSOR_SYMBOLS,
+}
+
+
+def sensor_symbols(sensor_set: str = "paper") -> tuple[str, ...]:
+    """The 14 sensor names of one named set, in the order the sensor graph's rows follow."""
+    try:
+        return SENSOR_SET_SYMBOLS[sensor_set]
+    except KeyError as exc:
+        raise ValueError(
+            f"sensor_set must be one of {list(SENSOR_SET_SYMBOLS)}, got {sensor_set!r}."
+        ) from exc
+
+
+def sensor_columns(sensor_set: str = "paper") -> tuple[str, ...]:
+    """The same 14 sensors of one named set, written as column names such as "sensor_2"."""
+    return tuple(symbol_to_column(s) for s in sensor_symbols(sensor_set))
+
+
 # Checks that run the moment this file is imported. If one of them fails, the
 # package contradicts itself and must not be used.
 assert len(PAPER_SENSOR_SYMBOLS) == 14, "Table 3 defines exactly 14 sensors."
@@ -147,6 +185,11 @@ assert set(PAPER_SENSOR_SYMBOLS).isdisjoint(PAPER_EXCLUDED_SYMBOLS), (
 assert len(set(PAPER_SENSOR_SYMBOLS) | set(PAPER_EXCLUDED_SYMBOLS)) == 21, (
     "The kept and excluded sets together must cover all 21 sensors."
 )
+assert len(set(COMMON_SENSOR_SYMBOLS)) == 14, "The common set holds 14 different sensors."
+assert [
+    (paper, common) for paper, common in zip(PAPER_SENSOR_SYMBOLS, COMMON_SENSOR_SYMBOLS, strict=True)
+    if paper != common
+] == [("P15", "NRc")], "The common set must differ from Table 3's only by NRc in P15's place."
 
 
 def detect_uninformative_sensors(

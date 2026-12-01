@@ -136,14 +136,21 @@ are windowed differently.
 ### Step 2 — the diagnosis that changes nothing, and the warning it produces
 
 ```python
+kept = sensor_symbols(config.sensor_set)
 detected = detect_uninformative_sensors(data.train)
 uninformative = set(detected["constant"]) | set(detected["low_resolution"])
-kept_but_uninformative = sorted(uninformative & set(PAPER_SENSOR_SYMBOLS))
+kept_but_uninformative = sorted(uninformative & set(kept))
 ```
 
-The set intersection asks: *which sensors does the paper keep that this data
-says carry no information?* On FD001 the answer is `['P15']`, the bypass-duct
-pressure, which takes exactly two distinct values across the whole training set.
+`kept` is the list of the fourteen sensor names the run uses: the paper's, by
+default, or the fourteen the other studies this project holds keep, when the
+setting `sensor_set` is `"common"` (assumption A-44, explained in
+[`sensors`](../sensors/README.md)). The set intersection then asks: *which of
+those fourteen does this data say carry no information?* With the paper's set
+on FD001 the answer is `['P15']`, the bypass-duct pressure, which takes exactly
+two distinct values across the whole training set. With the common set it is
+`[]` on all four subsets, because that set has the corrected core speed `NRc`
+where the paper's has `P15`, and no warning is written.
 
 **It is kept anyway.** The adjacency matrix is defined over the paper's fixed 14
 nodes, and removing one would change the graph into something the paper did not
@@ -156,8 +163,8 @@ paper's fixed 14-sensor set. Report this observation rather than silently changi
 the selection.
 ```
 
-That warning fires on every FD001 run and is expected. It is a finding about
-the paper, not a fault in the code.
+That warning fires on every FD001 run with the paper's set and is expected. It
+is a finding about the paper, not a fault in the code.
 
 ### Steps 3 and 4 — an order that differs from the paper's, and why it is safe
 
@@ -263,21 +270,41 @@ so it is verified rather than trusted.
 Built last, from settings rather than fixed values:
 
 ```python
+engineering, engineering_symbols = build_physics_adjacency(
+    config.sensor_set, config.nrc_connections
+)
 if config.graph == "physics":
-    adjacency_raw, symbols = build_physics_adjacency()
+    adjacency_raw, symbols = engineering, engineering_symbols
 elif config.graph == "complete":
-    adjacency_raw, symbols = build_fully_connected_adjacency(len(PAPER_SENSOR_SYMBOLS))
+    adjacency_raw, symbols = build_fully_connected_adjacency(
+        len(kept), sensor_set=config.sensor_set
+    )
 elif config.graph == "random":
-    adjacency_raw, symbols = build_random_adjacency(config.seed)
+    adjacency_raw, symbols = build_random_adjacency(
+        config.seed, n_edges=int(engineering.sum() // 2), sensor_set=config.sensor_set
+    )
 elif config.graph == "rewired":
-    adjacency_raw, symbols = build_rewired_adjacency(config.seed)
+    adjacency_raw, symbols = build_rewired_adjacency(
+        config.seed, adjacency=engineering, sensor_set=config.sensor_set
+    )
 elif config.graph == "correlation":
-    physics_edges = int(build_physics_adjacency()[0].sum() // 2)
     adjacency_raw, symbols = build_correlation_adjacency(
-        train[train[UNIT_COL].isin(train_units)], columns, n_edges=physics_edges,
+        train[train[UNIT_COL].isin(train_units)], columns,
+        n_edges=int(engineering.sum() // 2), symbols=kept,
     )
 adjacency_normalized = normalize_adjacency(adjacency_raw, method=config.adjacency_normalization)
 ```
+
+**The graph drawn from the engine's layout is built first, whichever graph is
+asked for**, because the three comparison graphs each take something from it:
+the random and the correlation graph keep as many connections as it has, and
+the rewired graph keeps every sensor's number of connections in it. With the
+paper's sensors it is Table 3's graph, 41 connections. With the common set it
+is Table 3's graph with `NRc` joined where `P15` was, 46 connections, or 47
+when the setting `nrc_connections` is `"like_nc_and_t24"`, a check that also
+joins `NRc` to `T24` (assumption A-44; `graph/README.md` draws both). `kept`
+and `columns` are the chosen set's fourteen names and the fourteen table
+columns that hold them, from step 2.
 
 The code comment explains why these are settings: *"so that the graph saved next
 to a result is the one the network was actually given. Before that was true, a

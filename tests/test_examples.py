@@ -1610,3 +1610,77 @@ def test_example_the_lean_of_the_errors_against_the_capped_label_and_against_the
     step5 = next("".join(cell["source"]) for cell in notebook["cells"] if cell.get("id") == "3c91166f")
     for figure in (f"{shown(-0.210)} ± 1.551", "1.541 ± 1.320", shown(-0.415), "1.801 ± 1.615", "1.070"):
         assert figure in step5, figure
+
+
+def test_example_the_common_sets_graph_hands_nrc_nc_and_w31_to_the_graph_layers_as_one_total(raw_dir):
+    """NRc wired like Nc, counted by hand; then on engine 1's last test window, swapping NRc and Nc changes nothing a sensor receives."""
+    from thesis_gnn_rul_xai.config import PreprocessingConfig
+    from thesis_gnn_rul_xai.data.pipeline import run_preprocessing
+    from thesis_gnn_rul_xai.data.sensors import PAPER_SENSOR_SYMBOLS
+    from thesis_gnn_rul_xai.graph.adjacency import PHYSICS_ADJACENCY_ROWS
+
+    # Step 1: Table 3 joins Nc to eight sensors and P15 to four.
+    def neighbours(symbol):
+        return [s for s, joined in zip(PAPER_SENSOR_SYMBOLS, PHYSICS_ADJACENCY_ROWS[symbol], strict=True) if joined]
+
+    assert neighbours("Nc") == ["T30", "T50", "P30", "Ps30", "phi", "htBleed", "W31", "W32"]
+    assert neighbours("P15") == ["T24", "Nf", "NRf", "BPR"]
+    # Step 2: P15 leaves with its four; NRc arrives joined to Nc and Nc's eight.
+    common, symbols = build_physics_adjacency("common")
+    assert int(common.sum() // 2) == 41 - 4 + (8 + 1) == 46
+    # Step 3: rescaled by rows, Nc, NRc and W31 each count nine neighbours and
+    # themselves, so each of their rows is ten entries of 1/10, at the same ten places.
+    prepared = run_preprocessing(PreprocessingConfig(sensor_set="common"), data_dir=raw_dir)
+    graph = prepared.adjacency_normalized
+    rows = {name: graph[symbols.index(name)] for name in ("Nc", "NRc", "W31")}
+    for row in rows.values():
+        assert [round(float(v), 6) for v in row[row > 0]] == [0.1] * 10
+        np.testing.assert_array_equal(row, rows["Nc"])
+    # Step 4: the latest rescaled reading of every sensor in engine 1's test window.
+    first = int(np.flatnonzero(prepared.test.units == 1)[0])
+    latest = prepared.test.features[first, :, -1]
+    reading = {s: round(float(v), 4) for s, v in zip(symbols, latest, strict=True)}
+    assert (reading["Nc"], reading["NRc"], reading["W31"]) == (-0.609, -0.6484, 0.5842)
+    # What T30 receives is a tenth of each of its ten: itself and its nine neighbours.
+    t30 = symbols.index("T30")
+    joined = [symbols[j] for j in np.flatnonzero(graph[t30])]
+    assert joined == ["T24", "T30", "T50", "NRc", "P30", "Nc", "Ps30", "phi", "htBleed", "W31"]
+    by_hand = 0.1 * sum(reading[s] for s in joined)
+    assert round(by_hand, 4) == round(float(graph[t30] @ latest), 4) == -0.3401
+    # Step 5: give Nc the reading of NRc and NRc that of Nc. Every sensor receives
+    # what it received before, to float precision: the graph layers see only the total.
+    swapped = latest.copy()
+    nc, nrc = symbols.index("Nc"), symbols.index("NRc")
+    swapped[nc], swapped[nrc] = latest[nrc], latest[nc]
+    assert float(np.abs(graph @ latest - graph @ swapped).max()) < 1e-6
+
+
+def test_example_the_corrected_core_speed_is_nc_corrected_by_t24(raw_dir):
+    """Finding F-25 on engine 1's first cycle of FD001, then its averages over the whole training file."""
+    from thesis_gnn_rul_xai.data.loading import load_subset
+    from thesis_gnn_rul_xai.data.sensors import symbol_to_column
+
+    rows = load_subset("FD001", data_dir=raw_dir).train
+    first = rows.iloc[0]
+    assert (first["unit"], first["cycle"]) == (1, 1)
+    nc, nrc, t24 = (float(first[symbol_to_column(s)]) for s in ("Nc", "NRc", "T24"))
+    assert (nc, nrc, t24) == (9046.19, 8138.62, 641.82)
+    # The correction factor: the square root of 518.67 over the temperature.
+    factor = np.sqrt(518.67 / t24)
+    assert round(factor, 6) == 0.898957
+    assert round(nc * factor, 2) == 8132.14
+    assert round(nrc - nc * factor, 1) == 6.5
+    # The fan's: T2 is 518.67 here, so the factor is 1 and NRf should be Nf.
+    nf, nrf, t2 = (float(first[symbol_to_column(s)]) for s in ("Nf", "NRf", "T2"))
+    assert (nf, nrf, t2) == (2388.06, 2388.02, 518.67)
+    assert np.sqrt(518.67 / t2) == 1.0
+    # Over all 20,631 rows the ratio averages 1 to five places for both, and the
+    # core's ratio against T2 does not.
+    read = {s: rows[symbol_to_column(s)].to_numpy(float) for s in ("Nf", "NRf", "Nc", "NRc", "T2", "T24")}
+    fan = read["NRf"] / (read["Nf"] * np.sqrt(518.67 / read["T2"]))
+    core = read["NRc"] / (read["Nc"] * np.sqrt(518.67 / read["T24"]))
+    core_by_t2 = read["NRc"] / (read["Nc"] * np.sqrt(518.67 / read["T2"]))
+    assert len(rows) == 20631
+    assert (round(fan.mean(), 5), round(fan.std(), 5)) == (1.0, 0.00002)
+    assert (round(core.mean(), 5), round(core.std(), 5)) == (0.99999, 0.00062)
+    assert (round(core_by_t2.mean(), 5), round(core_by_t2.std(), 5)) == (0.89835, 0.00059)

@@ -1,9 +1,12 @@
-# `sensors` — the 21 sensors, the 14 the paper keeps, and why their order carries meaning
+# `sensors` — the 21 sensors, the paper's 14, the usual 14, and why their order carries meaning
 
 This file holds no algorithm. It is a list: the names, descriptions and units
 of all 21 sensors in the dataset, which 14 of them the paper uses, and in what
-order. It also offers one diagnostic that looks at real data and reports which
-sensors never actually move.
+order. Beside the paper's 14 it holds a second set of 14, the one the other
+studies this project holds keep where they name their fourteen, which a run
+can be given instead. It also offers one
+diagnostic that looks at real data and reports which sensors never actually
+move.
 
 The order of those 14 is the single most fragile thing in this folder, and most
 of this page is about why.
@@ -78,6 +81,10 @@ and a tuple refuses.
 | `PAPER_SENSOR_SYMBOLS` | The 14 the paper keeps, **in the order of its Table 3**. Do not reorder. | A tuple of 14 symbols |
 | `PAPER_SENSOR_COLUMNS` | The same 14, as column names. | A tuple of 14 column names |
 | `PAPER_EXCLUDED_SYMBOLS` | The 7 the paper drops. | A tuple of 7 symbols |
+| `COMMON_SENSOR_SYMBOLS` | The 14 the other studies this project holds keep where they name them: the paper's list with `NRc` in the place of `P15`. | A tuple of 14 symbols |
+| `SENSOR_SET_SYMBOLS` | Both sets, under the names a run's settings use for them, `"paper"` and `"common"`. | A dictionary from name to a tuple of 14 symbols |
+| `sensor_symbols(sensor_set)` | The 14 symbols of the set named, the paper's when no name is given. | A tuple of 14 symbols; raises if the name is unknown |
+| `sensor_columns(sensor_set)` | The same 14, as column names. | A tuple of 14 column names |
 | `symbol_to_column(symbol)` | `"T24"` → `"sensor_2"`. | A string; raises if the symbol is unknown |
 | `column_to_symbol(column)` | `"sensor_2"` → `"T24"`. | A string; raises if the column is unknown |
 | `detect_uninformative_sensors(frame)` | Looks at real data and sorts the 21 sensors three ways. | A dictionary with keys `"constant"`, `"low_resolution"`, `"informative"` |
@@ -227,6 +234,111 @@ guard the membership of the set, and only care and review guard its order.
 
 ---
 
+## `COMMON_SENSOR_SYMBOLS` — the usual 14
+
+### Why there is a second set
+
+The paper keeps the bypass-duct pressure `P15` and drops the corrected core
+speed `NRc`. The studies this project holds that name their fourteen do the
+opposite. HAGCN (Li et al., 2021), AGCTE (Ma et al., 2024) and the survey of
+graph networks for remaining-life prediction by Wang et al. (2025) all keep
+NASA's sensors 2, 3, 4, 7, 8, 9, 11, 12, 13, 14, 15, 17, 20 and 21 (finding
+F-12), and so do Cao et al. (2025, Table II). That is the paper's list with
+sensor 6 (`P15`) swapped for sensor 14 (`NRc`), and nothing else changed.
+Not every study keeps fourteen: IMTSO-GCN builds its graph over all 21
+sensors, and Jin et al. (2025) keep sixteen, `P15` and `NRc` among them, so
+this is the usual fourteen of the studies here, not of every study. On FD001
+`P15` takes two values in the whole training set and `NRc` takes 6078, as the
+diagnostic further down this page shows.
+
+The second set exists so that a run can be trained on that usual fourteen and
+set beside the same run on the paper's. It is never the default: a run uses
+the paper's set unless its settings say `sensor_set: common`, which the
+training script's `--sensor-set common` writes for one run.
+
+### The output
+
+```
+  position  0  T24        sensor_2   Total temperature at LPC outlet
+  position  1  T30        sensor_3   Total temperature at HPC outlet
+  position  2  T50        sensor_4   Total temperature at LPT outlet
+  position  3  NRc        sensor_14  Corrected core speed
+  position  4  P30        sensor_7   Total pressure at HPC outlet
+  position  5  Nf         sensor_8   Physical fan speed
+  position  6  Nc         sensor_9   Physical core speed
+  position  7  Ps30       sensor_11  Static pressure at HPC outlet
+  position  8  phi        sensor_12  Ratio of fuel flow to Ps30
+  position  9  NRf        sensor_13  Corrected fan speed
+  position 10  BPR        sensor_15  Bypass ratio
+  position 11  htBleed    sensor_17  Bleed enthalpy
+  position 12  W31        sensor_20  HPT coolant bleed
+  position 13  W32        sensor_21  LPT coolant bleed
+```
+
+Set beside the paper's list, one position differs:
+
+```
+  differs at position 3 : P15 -> NRc
+```
+
+The seven it leaves out are `T2`, `P2`, `P15`, `epr`, `farB`, `Nf_dmd` and
+`PCNfR_dmd`, NASA's sensors 1, 5, 6, 10, 16, 18 and 19: the seven the survey
+names as removed.
+
+### Why NRc takes P15's position
+
+Putting `NRc` where `P15` was, and moving nothing else, is a choice
+(assumption A-44). Adding it at the end, with every sensor after position 3
+moved up one, would have held the same fourteen sensors. The reason for this
+placement is the comparison the set exists for.
+
+Every learned number of the network that belongs to one sensor belongs to a
+position. The first dense layer, for instance, multiplies the 32 numbers at
+position 0 by a block of weights of its own, those at position 1 by another,
+and so on. A run started from a given seed draws all of those starting weights
+in the same order whichever sensor sits where, because the network has the
+same shape either way. With `NRc` in position 3, the thirteen sensors both
+sets share sit at the same positions in both, read exactly the same rescaled
+numbers there, and start from the same weights. Two runs with the same seed
+then differ in one sensor and its connections, and in nothing else.
+
+The sensor graph for this set cannot be Table 3, which has no row for `NRc`.
+Where `NRc`'s connections come from is in
+[the graph folder](../../graph/README.md) (also assumption A-44).
+
+### Choosing a set by name
+
+`sensor_symbols` and `sensor_columns` take the name a run's settings use,
+`"paper"` or `"common"` (the two keys of `SENSOR_SET_SYMBOLS`), and return
+that set's fourteen symbols or column names. The data pipeline and the graph
+builders ask them, with the name from the run's settings, rather than
+importing one list directly. The website's figures and worked examples still
+show the paper's set only.
+
+```
+  sensor_symbols("common")[3]   'NRc'
+  sensor_columns("common")      ('sensor_2', 'sensor_3', 'sensor_4', 'sensor_14', 'sensor_7', 'sensor_8', ...)
+  sensor_symbols()              the paper's 14, the same tuple as PAPER_SENSOR_SYMBOLS
+  sensor_symbols("usual")       ValueError: sensor_set must be one of ['paper', 'common'], got 'usual'.
+```
+
+### The import-time checks
+
+```python
+assert len(set(COMMON_SENSOR_SYMBOLS)) == 14, "The common set holds 14 different sensors."
+assert [
+    (paper, common) for paper, common in zip(PAPER_SENSOR_SYMBOLS, COMMON_SENSOR_SYMBOLS, strict=True)
+    if paper != common
+] == [("P15", "NRc")], "The common set must differ from Table 3's only by NRc in P15's place."
+```
+
+The second check is the one the comparison rests on. It lists every position
+at which the two sets hold different sensors, and insists the list is the one
+pair `P15` and `NRc`. Reordering the common set, or swapping a second sensor
+into it, adds a pair to that list, and the package then refuses to load.
+
+---
+
 ## `symbol_to_column` and `column_to_symbol` — translating between the two names
 
 ### The input
@@ -266,9 +378,10 @@ disagree.
 ## `detect_uninformative_sensors` — a diagnostic, not a filter
 
 **Read the heading again.** This function never changes which sensors the
-pipeline uses. The pipeline always uses the paper's fixed 14. This exists so
-the paper's choice can be *checked* against the data, and a disagreement
-reported as a finding.
+pipeline uses. The pipeline always uses one of the two fixed sets of 14, the
+paper's unless a run's settings name the other. This exists so the paper's
+choice can be *checked* against the data, and a disagreement reported as a
+finding.
 
 ### The input
 
@@ -425,13 +538,36 @@ The bypass-duct pressure is one of the paper's 14 graph nodes, and on FD001 it
 takes exactly two values across the whole training set. It cannot represent
 gradual degradation.
 
-**It is kept anyway.** The adjacency matrix is defined over the paper's fixed
-14-sensor set, and removing a node would change the graph into something the
-paper did not describe. So this is reported rather than quietly corrected —
-[`pipeline`](../pipeline/README.md) emits a warning naming it on every FD001 run.
+**It is kept anyway, in the paper's set.** The adjacency matrix is defined
+over the paper's fixed 14-sensor set, and removing a node would change the
+graph into something the paper did not describe. So this is reported rather
+than quietly corrected — [`pipeline`](../pipeline/README.md) emits a warning
+naming it on every FD001 run of the paper's set. A run given the common set
+has no `P15` to warn about.
 
 This is a **finding about the paper** established from data, so it is an `F-xx`
 entry rather than an `A-xx` one: it is not a choice this project made.
+
+### A-44 — a second set, the usual fourteen, with NRc in P15's place
+
+**The gap.** The paper uses one set of fourteen. The only reason it gives for
+the seven it drops is the rule of its Section 3.2.2, the removal of features
+"with high correlational redundancy (above 0.95) and constant values". That
+rule removes `NRc`, the one sensor above 0.95 with another (`Nc`, at +0.9632;
+assumption A-10), and would remove `P15` only if two values in 20,631 rows
+counted as constant. The paper never trains on any other set.
+
+**What we chose.** A second set a run can be given, the fourteen the other
+studies this project holds keep, with `NRc` in the position `P15` holds in the
+paper's order and every other sensor where it was. The paper's set stays the
+default.
+
+**Why.** It measures what the paper's choice of sensors is worth, with as
+little else changed as possible: the placement keeps the thirteen shared
+sensors' positions, numbers and starting weights identical between the two
+runs of one seed, as shown above. The full entry, with the sensor graph this
+set needs, is in [the assumptions log](../../../../docs/assumptions/A-44.md)
+(assumption A-44).
 
 ---
 

@@ -205,6 +205,13 @@ independent of the figure they are compared with.
   paper names that experiment but never says what replaces the hand-designed
   matrix (assumption A-19).
 
+- **A second set of fourteen sensors can be chosen, never by default.** The
+  paper keeps `P15`, which takes two values on FD001, and drops `NRc`; most
+  other studies do the opposite. `sensor_set: common` puts `NRc` in `P15`'s
+  place and joins it in the graph to `Nc` and to everything `Nc` is joined to,
+  the pattern both drawn engineering graphs show for a corrected speed
+  (assumption A-44).
+
 - **The data-driven graph keeps the 41 most strongly correlated sensor pairs.**
   The paper describes no such graph for its network — it computes correlations
   only to choose which sensors to keep, and never says what replaced its graph
@@ -251,6 +258,8 @@ The section above explains the ones that need more than a line.
 | `window_stride` | `1` | How far the window moves between one example and the next, in cycles (assumption A-05). |
 | `rul_max` | `125` | The ceiling put on the label, in cycles (assumption A-01). |
 | `clip_test_labels` | `True` | Whether the same ceiling is put on the test labels. Leave it on; see above (assumption A-02). |
+| `sensor_set` | `"paper"` | Which fourteen sensors the network is given: `"paper"`, Table 3's, which keep `P15` and drop `NRc`; or `"common"`, the set the other studies this project holds keep, with `NRc` in `P15`'s place and its own sensor graph (assumption A-44). Not written to a settings file when `"paper"`; see the digest below. |
+| `nrc_connections` | `"like_nc"` | With the common set, how `NRc` is joined in the engineering graph: to `Nc` and to every sensor `Nc` is joined to, or with `"like_nc_and_t24"` to `T24` as well, which exists only to measure how much that choice matters (assumption A-44). The paper's set refuses anything but the default. Not written when `"like_nc"`. |
 | `normalization` | `"zscore"` | How the sensors are put on a comparable scale (assumption A-03). |
 | `smoothing_alpha` | `0.5` | How hard to smooth, between 0 and 1. Larger follows the raw signal more closely; smaller smooths harder. `None` turns smoothing off (assumption A-04). |
 | `graph` | `"physics"` | Which sensor graph the network gets: `"physics"`, `"complete"` (assumption A-19), `"correlation"` (assumption A-27), `"random"` or `"rewired"` (assumption A-41). |
@@ -303,6 +312,19 @@ and so do the four places that ask whether two sets of settings are alike:
 `scripts/baselines.py`'s check of a second run, and the store in
 `scripts/verify_claims.py` that trains one network per set of settings and
 hands it to every check that asks for the same settings again.
+
+**Two settings are left out at their defaults.** `sensor_set` and
+`nrc_connections` were added on 2026-11-30. Had they been written like the
+others, every settings file made before then would lack two keys that every
+new one has, and the default configuration would have changed its digest from
+`818b40` although nothing it does had changed. So `to_dict()` leaves out
+`sensor_set` when it is `"paper"` and `nrc_connections` when it is `"like_nc"`,
+and both appear only when a run differs: `PreprocessingConfig(sensor_set="common")`
+gives `29b2bf`, and with `nrc_connections="like_nc_and_t24"` as well, `9d9aba`.
+Because a file may now leave a setting out, `find_runs` also compares these
+two on the loaded settings themselves, where they are always present;
+otherwise a run on the common set would match a search for the paper's on
+every key either file writes (assumption A-44).
 
 Two settings can also be written differently and still be equal. A YAML file
 may hold `validation_fraction: 0` where another holds `0.0`; Python counts the

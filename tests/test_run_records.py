@@ -155,8 +155,8 @@ def test_two_configurations_that_differ_only_in_their_notes_share_a_digest():
 
 
 def test_a_change_to_any_setting_changes_the_digest():
-    """Every one of the eleven settings is inside the digest."""
-    from dataclasses import replace
+    """Every one of the eleven settings is inside the digest, and so are the two left unwritten at their defaults."""
+    from dataclasses import fields, replace
 
     from thesis_gnn_rul_xai.config import PreprocessingConfig, settings_without_notes
 
@@ -165,10 +165,19 @@ def test_a_change_to_any_setting_changes_the_digest():
         "subset": "FD002", "window_size": 31, "window_stride": 2, "rul_max": 130,
         "clip_test_labels": False, "normalization": "minmax_global", "smoothing_alpha": None,
         "graph": "complete", "adjacency_normalization": "symmetric",
-        "validation_fraction": 0.0, "seed": 43,
+        "validation_fraction": 0.0, "seed": 43, "sensor_set": "common",
+        "nrc_connections": "like_nc_and_t24",
     }
-    assert set(changed) == set(settings_without_notes(default.to_dict()))
-    digests = {key: replace(default, **{key: value}).digest() for key, value in changed.items()}
+    # The paper's sensor set and NRc's first wiring are not written
+    # (assumption A-44), so the default holds the other eleven.
+    unwritten = {"sensor_set", "nrc_connections"}
+    assert set(changed) == set(settings_without_notes(default.to_dict())) | unwritten
+    assert set(changed) | {"notes"} == {field.name for field in fields(PreprocessingConfig)}
+    variants = {key: replace(default, **{key: value}) for key, value in changed.items()
+                if key != "nrc_connections"}
+    # NRc's second wiring exists only with the common set, which has NRc.
+    variants["nrc_connections"] = replace(default, sensor_set="common", nrc_connections="like_nc_and_t24")
+    digests = {key: settings.digest() for key, settings in variants.items()}
     assert default.digest() not in digests.values()
     assert len(set(digests.values())) == len(changed)
 

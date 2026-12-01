@@ -12,7 +12,8 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 
-from ..data.sensors import PAPER_SENSOR_SYMBOLS
+from ..config import NRC_CONNECTIONS
+from ..data.sensors import PAPER_SENSOR_SYMBOLS, sensor_symbols
 from ..utils.logging_setup import get_logger
 
 __all__ = [
@@ -54,18 +55,54 @@ PHYSICS_ADJACENCY_ROWS: dict[str, tuple[int, ...]] = {
 }
 
 
-def build_physics_adjacency() -> tuple[np.ndarray, tuple[str, ...]]:
-    """Return the paper's own sensor graph, and the sensor name of each row."""
-    symbols = PAPER_SENSOR_SYMBOLS
+def build_physics_adjacency(
+    sensor_set: str = "paper", nrc_connections: str = "like_nc"
+) -> tuple[np.ndarray, tuple[str, ...]]:
+    """Return the engineering sensor graph of one sensor set, and the sensor name of each row; by default Table 3."""
     matrix = np.array(
-        [PHYSICS_ADJACENCY_ROWS[symbol] for symbol in symbols],
+        [PHYSICS_ADJACENCY_ROWS[symbol] for symbol in PAPER_SENSOR_SYMBOLS],
         dtype=np.float32,
     )
+    symbols = sensor_symbols(sensor_set)
+    if nrc_connections not in NRC_CONNECTIONS:
+        raise ValueError(
+            f"nrc_connections must be one of {list(NRC_CONNECTIONS)}, got {nrc_connections!r}."
+        )
+    if sensor_set == "paper" and nrc_connections != "like_nc":
+        raise ValueError(
+            "nrc_connections applies to the common sensor set only: the paper's "
+            "set has no NRc."
+        )
+    if sensor_set == "common":
+        # ASSUMPTION A-44: NRc takes P15's row and column, and is joined to Nc
+        # and to every sensor Nc is joined to; P15's four connections leave
+        # with it. Table 3 has no row for NRc, because the paper drops that
+        # sensor. The rule is the one Table 3 follows for the fan, whose
+        # corrected speed NRf is joined to the physical speed Nf and to all of
+        # Nf's neighbours. Written up in docs/assumptions/A-44.md.
+        slot, core = symbols.index("NRc"), symbols.index("Nc")
+        matrix[slot, :] = 0.0
+        matrix[:, slot] = 0.0
+        neighbours = matrix[core].copy()
+        matrix[slot, :] = neighbours
+        matrix[:, slot] = neighbours
+        matrix[slot, core] = matrix[core, slot] = 1.0
+        if nrc_connections == "like_nc_and_t24":
+            # ASSUMPTION A-44: the check of that rule joins NRc to T24 as well.
+            # In all four subsets NRc is Nc corrected by T24 against 518.67
+            # degrees Rankine (finding F-25), the "inlet temperature
+            # conditions" of the paper's second rule; Table 3 cannot show
+            # whether the authors would join a corrected speed to its
+            # temperature, because the fan's, T2, is not among its sensors.
+            inlet = symbols.index("T24")
+            matrix[slot, inlet] = matrix[inlet, slot] = 1.0
     return matrix, symbols
 
 
 def build_fully_connected_adjacency(
     n_nodes: int = 14,
+    *,
+    sensor_set: str = "paper",
 ) -> tuple[np.ndarray, tuple[str, ...]]:
     """Return a graph where every sensor is connected to every other one.
 
@@ -76,7 +113,7 @@ def build_fully_connected_adjacency(
     """
     matrix = np.ones((n_nodes, n_nodes), dtype=np.float32)
     np.fill_diagonal(matrix, 0.0)
-    return matrix, PAPER_SENSOR_SYMBOLS[:n_nodes]
+    return matrix, sensor_symbols(sensor_set)[:n_nodes]
 
 
 def build_correlation_adjacency(
@@ -276,4 +313,25 @@ assert np.all(np.diag(_matrix) == 0), "Table 3 has a zero diagonal."
 assert adjacency_report(_matrix, _symbols)["is_connected"], (
     "The physics graph must be connected."
 )
-del _matrix, _symbols
+# The common set's graph is built from Table 3 by one rule, so it is checked
+# the same way, and against what that rule must give (assumption A-44).
+_common, _common_symbols = build_physics_adjacency("common")
+assert np.allclose(_common, _common.T) and np.all(np.diag(_common) == 0), (
+    "The common set's graph must be symmetric with a zero diagonal."
+)
+assert adjacency_report(_common, _common_symbols)["is_connected"], (
+    "The common set's graph must be connected."
+)
+_nrc, _nc = _common_symbols.index("NRc"), _common_symbols.index("Nc")
+_closed = _common + np.eye(14, dtype=np.float32)
+assert np.array_equal(_closed[_nrc], _closed[_nc]), (
+    "NRc must be joined to Nc and to exactly the sensors Nc is joined to."
+)
+# The check of that rule differs from it by the one connection NRc-T24.
+_check = build_physics_adjacency("common", "like_nc_and_t24")[0]
+assert np.all(_check >= _common) and sorted(
+    {tuple(sorted(map(int, pair))) for pair in zip(*np.nonzero(_check != _common), strict=True)}
+) == [(_common_symbols.index("T24"), _nrc)], (
+    "The second way of joining NRc must add NRc-T24 and nothing else."
+)
+del _matrix, _symbols, _common, _common_symbols, _nrc, _nc, _closed, _check

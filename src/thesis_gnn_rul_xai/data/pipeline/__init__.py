@@ -28,10 +28,10 @@ from ..labeling import apply_piecewise_rul
 from ..loading import CMAPSSData, load_subset
 from ..normalization import OperatingConditionEncoder, SensorNormalizer
 from ..sensors import (
-    PAPER_SENSOR_COLUMNS,
-    PAPER_SENSOR_SYMBOLS,
     UNIT_COL,
     detect_uninformative_sensors,
+    sensor_columns,
+    sensor_symbols,
 )
 from ..smoothing import apply_ewma
 from ..windowing import (
@@ -149,18 +149,28 @@ def run_preprocessing(
     data = load_subset(config.subset, data_dir=data_dir)
 
     # -- 2. diagnose the sensor selection ---------------------------------
+    # ASSUMPTION A-44: which 14 sensors are kept is a setting, the paper's set
+    # or the one the other studies this project holds keep. Written up in
+    # docs/assumptions/A-44.md.
+    kept = sensor_symbols(config.sensor_set)
     detected = detect_uninformative_sensors(data.train)
     uninformative = set(detected["constant"]) | set(detected["low_resolution"])
-    kept_but_uninformative = sorted(uninformative & set(PAPER_SENSOR_SYMBOLS))
+    kept_but_uninformative = sorted(uninformative & set(kept))
+    diagnostics["sensor_set"] = config.sensor_set
     diagnostics["sensor_diagnostics"] = detected
     diagnostics["kept_but_uninformative"] = kept_but_uninformative
     if kept_but_uninformative:
+        # For the paper's set the message is word for word what it was before
+        # the second set existed.
+        paper = config.sensor_set == "paper"
         logger.warning(
-            "The paper keeps sensor(s) %s, but in this data they carry no "
-            "usable variation. They are kept anyway, because the adjacency "
-            "matrix is defined over the paper's fixed 14-sensor set. Report "
-            "this observation rather than silently changing the selection.",
+            "%s keeps sensor(s) %s, but in this data they carry no usable "
+            "variation. They are kept anyway, because the adjacency matrix is "
+            "defined over %s. Report this observation rather than silently "
+            "changing the selection.",
+            "The paper" if paper else f"The {config.sensor_set} sensor set",
             kept_but_uninformative,
+            "the paper's fixed 14-sensor set" if paper else "that set's fixed 14 sensors",
         )
 
     # -- 3 & 4. pick the sensors and cap the labels ------------------------
@@ -168,7 +178,7 @@ def run_preprocessing(
     # before. That cannot change anything: capping touches only the label
     # column and smoothing touches only the sensor columns, so neither reads
     # what the other writes. Doing it here keeps the label work together.
-    columns = list(PAPER_SENSOR_COLUMNS)
+    columns = list(sensor_columns(config.sensor_set))
     train = apply_piecewise_rul(data.train, rul_max=config.rul_max)
     test = apply_piecewise_rul(
         data.test, rul_max=config.rul_max
@@ -244,24 +254,37 @@ def run_preprocessing(
     # values, so that the graph saved next to a result is the one the network
     # was actually given. Before that was true, a run could store one graph
     # and train on another, and nothing would say so.
+    # Every graph below is built over the sensor set chosen in step 2; the
+    # three controls take their number of connections from that set's
+    # engineering graph, Table 3's 41, or the common set's 46 or 47 by how
+    # NRc is joined (A-44).
+    engineering, engineering_symbols = build_physics_adjacency(
+        config.sensor_set, config.nrc_connections
+    )
     if config.graph == "physics":
-        adjacency_raw, symbols = build_physics_adjacency()
+        adjacency_raw, symbols = engineering, engineering_symbols
     elif config.graph == "complete":
         adjacency_raw, symbols = build_fully_connected_adjacency(
-            len(PAPER_SENSOR_SYMBOLS)
+            len(kept), sensor_set=config.sensor_set
         )
     elif config.graph == "random":
-        # ASSUMPTION A-41: join 41 sensor pairs chosen at random, the paper's
-        # count, drawn from this run's seed and drawn again until every sensor
-        # can reach every other. The paper never describes such a graph; the
-        # audit of 2026-09-08 asked for it. Written up in docs/assumptions/A-41.md.
-        adjacency_raw, symbols = build_random_adjacency(config.seed)
+        # ASSUMPTION A-41: join as many sensor pairs chosen at random as the
+        # engineering graph joins, 41 for the paper's sensors, drawn from this
+        # run's seed and drawn again until every sensor can reach every other.
+        # The paper never describes such a graph; the audit of 2026-09-08 asked
+        # for it. Written up in docs/assumptions/A-41.md.
+        adjacency_raw, symbols = build_random_adjacency(
+            config.seed, n_edges=int(engineering.sum() // 2), sensor_set=config.sensor_set
+        )
     elif config.graph == "rewired":
-        # ASSUMPTION A-41: the paper's graph with the ends of its edges swapped
-        # at random, from this run's seed, so every sensor keeps its number of
+        # ASSUMPTION A-41: the engineering graph, Table 3's for the paper's
+        # sensors, with the ends of its edges swapped at random, from this
+        # run's seed, so every sensor keeps its number of
         # connections but which sensors are joined is no longer the engineer's
         # choice. Written up in docs/assumptions/A-41.md.
-        adjacency_raw, symbols = build_rewired_adjacency(config.seed)
+        adjacency_raw, symbols = build_rewired_adjacency(
+            config.seed, adjacency=engineering, sensor_set=config.sensor_set
+        )
     elif config.graph == "correlation":
         # ASSUMPTION A-27: join the sensor pairs whose readings move together
         # most strongly, as many pairs as the paper's graph has edges. Measured
@@ -269,11 +292,11 @@ def run_preprocessing(
         # neither the held-back nor the test engines help decide the graph --
         # the same rule the rescaling follows. The paper describes no such graph
         # for its network. Written up in docs/assumptions/A-27.md.
-        physics_edges = int(build_physics_adjacency()[0].sum() // 2)
         adjacency_raw, symbols = build_correlation_adjacency(
             train[train[UNIT_COL].isin(train_units)],
             columns,
-            n_edges=physics_edges,
+            n_edges=int(engineering.sum() // 2),
+            symbols=kept,
         )
     else:  # pragma: no cover - PreprocessingConfig refuses any other name
         raise ValueError(f"Unknown sensor graph {config.graph!r}.")

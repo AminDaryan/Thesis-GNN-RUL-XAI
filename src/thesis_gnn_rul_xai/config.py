@@ -21,17 +21,35 @@ from typing import Any, Literal
 import yaml
 
 __all__ = [
+    "NRC_CONNECTIONS",
     "SENSOR_GRAPHS",
+    "SENSOR_SETS",
     "AdjacencyNormalization",
     "NormalizationMethod",
+    "NrcConnections",
     "PreprocessingConfig",
     "SensorGraph",
+    "SensorSet",
     "load_config",
     "settings_without_notes",
 ]
 
 # The three ways of putting the sensors on a comparable scale. README.md.
 NormalizationMethod = Literal["minmax_per_condition", "minmax_global", "zscore"]
+
+# Which 14 sensors the network is given: the paper's own, which keep P15 and
+# drop NRc, or the set the other studies this project holds keep where they
+# name their fourteen, with NRc in P15's place (ASSUMPTION A-44).
+# data/sensors/ holds the names in each.
+SensorSet = Literal["paper", "common"]
+SENSOR_SETS: tuple[str, ...] = ("paper", "common")
+
+# How NRc is joined in the engineering sensor graph of the common set
+# (ASSUMPTION A-44): to Nc and to every sensor Nc is joined to, as Table 3
+# joins the fan's corrected speed; or to those and to T24 as well, the
+# temperature the data's corrected core speed is corrected by (finding F-25).
+NrcConnections = Literal["like_nc", "like_nc_and_t24"]
+NRC_CONNECTIONS: tuple[str, ...] = ("like_nc", "like_nc_and_t24")
 
 # Which sensor graph to give the network: the paper's own; one where every
 # sensor is connected to every other, which stands in for an experiment the
@@ -85,6 +103,23 @@ class PreprocessingConfig:
     # review of the playground's information cards on 2026-09-26. Written up
     # in docs/assumptions/A-02.md.
     clip_test_labels: bool = True
+
+    # --- Which sensors -------------------------------------------------------
+    # ASSUMPTION A-44: "paper" gives the network Table 3's 14 sensors, which
+    # keep P15, a pressure that takes two values on FD001, and drop NRc, the
+    # corrected core speed. "common" puts NRc in P15's place, the set most
+    # C-MAPSS papers use, and joins it in the sensor graph to Nc and to every
+    # sensor Nc is joined to, the rule Table 3 follows for the fan's corrected
+    # speed. The paper's set is left out of the saved settings, so every run
+    # stored before this setting existed keeps its digest. Written up in
+    # docs/assumptions/A-44.md.
+    sensor_set: SensorSet = "paper"
+    # ASSUMPTION A-44: with the common set, "like_nc" joins NRc to Nc and to
+    # Nc's eight neighbours; "like_nc_and_t24" joins it to T24 as well, the
+    # temperature the data's NRc is Nc corrected by (finding F-25), a check
+    # of how much the choice matters. The paper's set has no NRc and takes
+    # only "like_nc". Left out of the saved settings when "like_nc".
+    nrc_connections: NrcConnections = "like_nc"
 
     # --- Preparing the sensor readings --------------------------------------
     # ASSUMPTION A-03: put the sensors on a comparable scale with z-scores. The
@@ -185,6 +220,20 @@ class PreprocessingConfig:
                 "smoothing_alpha must lie in the interval (0, 1], or be None to "
                 f"disable smoothing. Got {self.smoothing_alpha}."
             )
+        if self.sensor_set not in SENSOR_SETS:
+            raise ValueError(
+                f"sensor_set must be one of {list(SENSOR_SETS)}, got {self.sensor_set!r}."
+            )
+        if self.nrc_connections not in NRC_CONNECTIONS:
+            raise ValueError(
+                f"nrc_connections must be one of {list(NRC_CONNECTIONS)}, "
+                f"got {self.nrc_connections!r}."
+            )
+        if self.sensor_set == "paper" and self.nrc_connections != "like_nc":
+            raise ValueError(
+                "nrc_connections applies to the common sensor set only: the "
+                "paper's set has no NRc."
+            )
         if self.graph not in SENSOR_GRAPHS:
             raise ValueError(
                 f"graph must be one of {list(SENSOR_GRAPHS)}, got {self.graph!r}."
@@ -201,8 +250,17 @@ class PreprocessingConfig:
             )
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the configuration as a plain dictionary, ready to be saved."""
-        return dataclasses.asdict(self)
+        """Return the configuration as a plain dictionary, ready to be saved; the paper's sensor set is not written."""
+        values = dataclasses.asdict(self)
+        # ASSUMPTION A-44: the paper's sensor set, the only one there was until
+        # 2026-11-30, is left unwritten, so every settings file and digest made
+        # before then still describes its run exactly; so is NRc's first way
+        # of being joined, so the first runs on the common set keep theirs.
+        if values["sensor_set"] == "paper":
+            del values["sensor_set"]
+        if values["nrc_connections"] == "like_nc":
+            del values["nrc_connections"]
+        return values
 
     def digest(self) -> str:
         """Six hexadecimal characters that change with any setting and never with the notes."""

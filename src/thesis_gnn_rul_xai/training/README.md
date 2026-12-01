@@ -362,7 +362,7 @@ below explains how.
 
 | Name | What it does |
 |---|---|
-| `find_runs(preprocessing=None, seeds=None, with_weights=False, root=None, **summary_fields)` | Every run in `reports/` (or `root`) whose saved settings match, oldest first. `preprocessing` compares every setting except `notes`; `seeds` the number of seeds; any other keyword a field of the run's `summary.json`, such as `temporal_stage="last_cycle"`; `with_weights=True` keeps only runs that saved a network for every seed. A folder that is not a finished run, or whose settings file no longer loads, is skipped. |
+| `find_runs(preprocessing=None, seeds=None, with_weights=False, root=None, **summary_fields)` | Every run in `reports/` (or `root`) whose saved settings match, oldest first. `preprocessing` compares every setting except `notes`, the sensor set and NRc's wiring included although a settings file leaves them out at their defaults (assumption A-44); `seeds` the number of seeds; any other keyword a field of the run's `summary.json`, such as `temporal_stage="last_cycle"`; `with_weights=True` keeps only runs that saved a network for every seed. A folder that is not a finished run, or whose settings file no longer loads, is skipped. |
 | `read_run(path)` | One run, as a `StoredRun`: its folder, its `summary.json`, its preprocessing and model settings, and its per-seed results table. Refuses a folder missing any of those files. |
 | `load_seed(run, seed, data_dir=None)` | The trained network of one seed, switched to evaluation, and the `PreparedData` rebuilt as that network saw it. Refuses a seed the run never trained, a run from before weights were saved, and, since 2026-10-03, a rebuilt sensor graph that is not the one the network was trained on ([below](#the-graph-a-reload-rebuilds-must-be-the-one-the-network-was-trained-on)). |
 | `StoredRun` | What `read_run` returns. `seeds` lists the seeds in training order, `weights(seed)` is where one seed's weights live, and `has_weights()` says whether every seed saved them. |
@@ -461,7 +461,7 @@ its own folder are included, and writes one row per run to
 | `run`, `commit`, `dirty`, `finished_utc`, `seeds` | Where the run is, the code that made it, whether that code had uncommitted changes, when it finished, how many seeds it trained |
 | `validation_rmse_mean`, `validation_rmse_std` | The error on the held-back engines, averaged over seeds |
 | `rmse_mean`, `rmse_std`, and the same for `score`, `r2`, `asue` | The four test measures, averaged over seeds |
-| `pre.*` | Every setting of `preprocessing_config.yaml` |
+| `pre.*` | Every setting of `preprocessing_config.yaml`, with `pre.sensor_set` filled in as `paper` where the file leaves it out, and `pre.nrc_connections` as `like_nc` for a run of the common set (assumption A-44: the two are left out of the file at those values) |
 | `model.*` | Every setting of `model_config.yaml` |
 | `train.*` | Every setting of the first seed's `training_config.yaml`, except the seed and the device |
 | `temporal_stage`, `temporal_hidden`, `temporal_receptive_field`, `lr_schedule`, `early_stopping`, `reported_weights`, `split` | Copied from `summary.json` where the run recorded them, as the table of files above describes |
