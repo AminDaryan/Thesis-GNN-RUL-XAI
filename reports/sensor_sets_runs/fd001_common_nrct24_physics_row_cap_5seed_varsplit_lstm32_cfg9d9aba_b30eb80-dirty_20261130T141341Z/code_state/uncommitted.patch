@@ -1,0 +1,600 @@
+diff --git a/scripts/train.py b/scripts/train.py
+index 513762d..7d575f3 100644
+--- a/scripts/train.py
++++ b/scripts/train.py
+@@ -71,7 +71,9 @@ import pandas as pd
+ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+ 
+ from thesis_gnn_rul_xai.config import (
++    NRC_CONNECTIONS,
+     SENSOR_GRAPHS,
++    SENSOR_SETS,
+     PreprocessingConfig,
+     load_config,
+     settings_without_notes,
+@@ -174,6 +176,17 @@ def main() -> int:
+     parser.add_argument("--adjacency-norm", choices=("symmetric", "row"),
+                         default=None,
+                         help="Overrides the config. See assumption A-21")
++    parser.add_argument("--sensor-set", choices=SENSOR_SETS, default=None,
++                        help="Overrides the config. 'paper' is Table 3's 14 "
++                             "sensors, which keep P15 and drop NRc; 'common' "
++                             "puts NRc in P15's place, the set most C-MAPSS "
++                             "papers use, joined in the graph to Nc and to "
++                             "every sensor Nc is joined to (A-44)")
++    parser.add_argument("--nrc-connections", choices=NRC_CONNECTIONS, default=None,
++                        help="Overrides the config; common set only. "
++                             "'like_nc_and_t24' also joins NRc to T24, the "
++                             "temperature the data's NRc is corrected by "
++                             "(A-44, F-25)")
+     parser.add_argument("--fixed-split", action="store_true",
+                         help="Reuse one train/validation split for every seed. "
+                              "The default varies it, so the reported spread "
+@@ -261,6 +274,10 @@ def main() -> int:
+         preprocessing.graph = arguments.graph
+     if arguments.adjacency_norm is not None:
+         preprocessing.adjacency_normalization = arguments.adjacency_norm
++    if arguments.sensor_set is not None:
++        preprocessing.sensor_set = arguments.sensor_set
++    if arguments.nrc_connections is not None:
++        preprocessing.nrc_connections = arguments.nrc_connections
+     if arguments.subset is not None:
+         preprocessing.subset = arguments.subset
+     preprocessing.__post_init__()          # re-validate after the overrides
+@@ -317,7 +334,9 @@ def main() -> int:
+     commit = current_commit()
+     # Read now, while the code on disk is the code this process imported.
+     code_state = capture_code_state()
+-    print(f"commit {commit}   graph {preprocessing.graph}   "
++    print(f"commit {commit}   sensors {preprocessing.sensor_set}"
++          + ("" if preprocessing.nrc_connections == "like_nc" else ", NRc also joined to T24")
++          + f"   graph {preprocessing.graph}   "
+           f"normalisation {preprocessing.adjacency_normalization}   "
+           f"split {'none, nothing held back' if not preprocessing.validation_fraction else 'fixed' if arguments.fixed_split else 'varies with seed'}")
+ 
+@@ -387,6 +406,7 @@ def main() -> int:
+                                       ("test", prepared.test))
+             },
+             "scaling": prepared.normalizer.statistics_,
++            "sensors": prepared.sensor_symbols,
+             # The graph this seed was given, written out by sensor name: a
+             # random or rewired graph differs from seed to seed (A-41).
+             "graph": graph_record(prepared),
+@@ -541,7 +561,12 @@ def main() -> int:
+     config_digest = preprocessing.digest()
+     name = (
+         f"{preprocessing.subset.lower()}"
+-        f"_{preprocessing.graph}"
++        # ASSUMPTION A-44: the sensor set appears only when it is not the
++        # paper's, and NRc's way of being joined only when it is the check's,
++        # so earlier runs' names still read the same.
++        + ("" if preprocessing.sensor_set == "paper" else f"_{preprocessing.sensor_set}")
++        + ("" if preprocessing.nrc_connections == "like_nc" else "_nrct24")
++        + f"_{preprocessing.graph}"
+         f"_{preprocessing.adjacency_normalization}"
+         # The sensor rescaling appears only when it is not the default z-score,
+         # so earlier runs' names still read the same (assumption A-03).
+@@ -604,6 +629,12 @@ def main() -> int:
+                 "data_files": file_fingerprints(data_files),
+                 "uncommitted_code": changed_code,
+                 "subset": preprocessing.subset,
++                # Which 14 sensors, by set and by name in the graph's order;
++                # added 2026-11-30 with the common set (assumption A-44).
++                "sensor_set": preprocessing.sensor_set,
++                **({"nrc_connections": preprocessing.nrc_connections}
++                   if preprocessing.sensor_set == "common" else {}),
++                "sensors": list(artefacts[0]["sensors"]),
+                 "graph": preprocessing.graph,
+                 "adjacency_normalization": preprocessing.adjacency_normalization,
+                 "seeds": arguments.seeds,
+diff --git a/src/thesis_gnn_rul_xai/config.py b/src/thesis_gnn_rul_xai/config.py
+index fa14618..cae3314 100644
+--- a/src/thesis_gnn_rul_xai/config.py
++++ b/src/thesis_gnn_rul_xai/config.py
+@@ -21,11 +21,15 @@ from typing import Any, Literal
+ import yaml
+ 
+ __all__ = [
++    "NRC_CONNECTIONS",
+     "SENSOR_GRAPHS",
++    "SENSOR_SETS",
+     "AdjacencyNormalization",
+     "NormalizationMethod",
++    "NrcConnections",
+     "PreprocessingConfig",
+     "SensorGraph",
++    "SensorSet",
+     "load_config",
+     "settings_without_notes",
+ ]
+@@ -33,6 +37,19 @@ __all__ = [
+ # The three ways of putting the sensors on a comparable scale. README.md.
+ NormalizationMethod = Literal["minmax_per_condition", "minmax_global", "zscore"]
+ 
++# Which 14 sensors the network is given: the paper's own, which keep P15 and
++# drop NRc, or the set most C-MAPSS papers use, which keeps NRc in P15's place
++# (ASSUMPTION A-44). data/sensors/ holds the names in each.
++SensorSet = Literal["paper", "common"]
++SENSOR_SETS: tuple[str, ...] = ("paper", "common")
++
++# How NRc is joined in the engineering sensor graph of the common set
++# (ASSUMPTION A-44): to Nc and to every sensor Nc is joined to, as Table 3
++# joins the fan's corrected speed; or to those and to T24 as well, the
++# temperature the data's corrected core speed is corrected by (finding F-25).
++NrcConnections = Literal["like_nc", "like_nc_and_t24"]
++NRC_CONNECTIONS: tuple[str, ...] = ("like_nc", "like_nc_and_t24")
++
+ # Which sensor graph to give the network: the paper's own; one where every
+ # sensor is connected to every other, which stands in for an experiment the
+ # paper names but never describes (ASSUMPTION A-19); one built from how
+@@ -86,6 +103,23 @@ class PreprocessingConfig:
+     # in docs/assumptions/A-02.md.
+     clip_test_labels: bool = True
+ 
++    # --- Which sensors -------------------------------------------------------
++    # ASSUMPTION A-44: "paper" gives the network Table 3's 14 sensors, which
++    # keep P15, a pressure that takes two values on FD001, and drop NRc, the
++    # corrected core speed. "common" puts NRc in P15's place, the set most
++    # C-MAPSS papers use, and joins it in the sensor graph to Nc and to every
++    # sensor Nc is joined to, the rule Table 3 follows for the fan's corrected
++    # speed. The paper's set is left out of the saved settings, so every run
++    # stored before this setting existed keeps its digest. Written up in
++    # docs/assumptions/A-44.md.
++    sensor_set: SensorSet = "paper"
++    # ASSUMPTION A-44: with the common set, "like_nc" joins NRc to Nc and to
++    # Nc's eight neighbours; "like_nc_and_t24" joins it to T24 as well, the
++    # temperature the data's NRc is Nc corrected by (finding F-25), a check
++    # of how much the choice matters. The paper's set has no NRc and takes
++    # only "like_nc". Left out of the saved settings when "like_nc".
++    nrc_connections: NrcConnections = "like_nc"
++
+     # --- Preparing the sensor readings --------------------------------------
+     # ASSUMPTION A-03: put the sensors on a comparable scale with z-scores. The
+     # paper never describes this step at all. Worth 3.83 cycles against the
+@@ -185,6 +219,20 @@ class PreprocessingConfig:
+                 "smoothing_alpha must lie in the interval (0, 1], or be None to "
+                 f"disable smoothing. Got {self.smoothing_alpha}."
+             )
++        if self.sensor_set not in SENSOR_SETS:
++            raise ValueError(
++                f"sensor_set must be one of {list(SENSOR_SETS)}, got {self.sensor_set!r}."
++            )
++        if self.nrc_connections not in NRC_CONNECTIONS:
++            raise ValueError(
++                f"nrc_connections must be one of {list(NRC_CONNECTIONS)}, "
++                f"got {self.nrc_connections!r}."
++            )
++        if self.sensor_set == "paper" and self.nrc_connections != "like_nc":
++            raise ValueError(
++                "nrc_connections applies to the common sensor set only: the "
++                "paper's set has no NRc."
++            )
+         if self.graph not in SENSOR_GRAPHS:
+             raise ValueError(
+                 f"graph must be one of {list(SENSOR_GRAPHS)}, got {self.graph!r}."
+@@ -201,8 +249,17 @@ class PreprocessingConfig:
+             )
+ 
+     def to_dict(self) -> dict[str, Any]:
+-        """Return the configuration as a plain dictionary, ready to be saved."""
+-        return dataclasses.asdict(self)
++        """Return the configuration as a plain dictionary, ready to be saved; the paper's sensor set is not written."""
++        values = dataclasses.asdict(self)
++        # ASSUMPTION A-44: the paper's sensor set, the only one there was until
++        # 2026-11-30, is left unwritten, so every settings file and digest made
++        # before then still describes its run exactly; so is NRc's first way
++        # of being joined, so the first runs on the common set keep theirs.
++        if values["sensor_set"] == "paper":
++            del values["sensor_set"]
++        if values["nrc_connections"] == "like_nc":
++            del values["nrc_connections"]
++        return values
+ 
+     def digest(self) -> str:
+         """Six hexadecimal characters that change with any setting and never with the notes."""
+diff --git a/src/thesis_gnn_rul_xai/data/pipeline/__init__.py b/src/thesis_gnn_rul_xai/data/pipeline/__init__.py
+index 8965327..c362e6f 100644
+--- a/src/thesis_gnn_rul_xai/data/pipeline/__init__.py
++++ b/src/thesis_gnn_rul_xai/data/pipeline/__init__.py
+@@ -28,10 +28,10 @@ from ..labeling import apply_piecewise_rul
+ from ..loading import CMAPSSData, load_subset
+ from ..normalization import OperatingConditionEncoder, SensorNormalizer
+ from ..sensors import (
+-    PAPER_SENSOR_COLUMNS,
+-    PAPER_SENSOR_SYMBOLS,
+     UNIT_COL,
+     detect_uninformative_sensors,
++    sensor_columns,
++    sensor_symbols,
+ )
+ from ..smoothing import apply_ewma
+ from ..windowing import (
+@@ -149,18 +149,27 @@ def run_preprocessing(
+     data = load_subset(config.subset, data_dir=data_dir)
+ 
+     # -- 2. diagnose the sensor selection ---------------------------------
++    # ASSUMPTION A-44: which 14 sensors are kept is a setting, the paper's set
++    # or the set most C-MAPSS papers use. Written up in docs/assumptions/A-44.md.
++    kept = sensor_symbols(config.sensor_set)
+     detected = detect_uninformative_sensors(data.train)
+     uninformative = set(detected["constant"]) | set(detected["low_resolution"])
+-    kept_but_uninformative = sorted(uninformative & set(PAPER_SENSOR_SYMBOLS))
++    kept_but_uninformative = sorted(uninformative & set(kept))
++    diagnostics["sensor_set"] = config.sensor_set
+     diagnostics["sensor_diagnostics"] = detected
+     diagnostics["kept_but_uninformative"] = kept_but_uninformative
+     if kept_but_uninformative:
++        # For the paper's set the message is word for word what it was before
++        # the second set existed.
++        paper = config.sensor_set == "paper"
+         logger.warning(
+-            "The paper keeps sensor(s) %s, but in this data they carry no "
+-            "usable variation. They are kept anyway, because the adjacency "
+-            "matrix is defined over the paper's fixed 14-sensor set. Report "
+-            "this observation rather than silently changing the selection.",
++            "%s keeps sensor(s) %s, but in this data they carry no usable "
++            "variation. They are kept anyway, because the adjacency matrix is "
++            "defined over %s. Report this observation rather than silently "
++            "changing the selection.",
++            "The paper" if paper else f"The {config.sensor_set} sensor set",
+             kept_but_uninformative,
++            "the paper's fixed 14-sensor set" if paper else "that set's fixed 14 sensors",
+         )
+ 
+     # -- 3 & 4. pick the sensors and cap the labels ------------------------
+@@ -168,7 +177,7 @@ def run_preprocessing(
+     # before. That cannot change anything: capping touches only the label
+     # column and smoothing touches only the sensor columns, so neither reads
+     # what the other writes. Doing it here keeps the label work together.
+-    columns = list(PAPER_SENSOR_COLUMNS)
++    columns = list(sensor_columns(config.sensor_set))
+     train = apply_piecewise_rul(data.train, rul_max=config.rul_max)
+     test = apply_piecewise_rul(
+         data.test, rul_max=config.rul_max
+@@ -244,24 +253,37 @@ def run_preprocessing(
+     # values, so that the graph saved next to a result is the one the network
+     # was actually given. Before that was true, a run could store one graph
+     # and train on another, and nothing would say so.
++    # Every graph below is built over the sensor set chosen in step 2; the
++    # three controls take their number of connections from that set's
++    # engineering graph, Table 3's 41, or the common set's 46 or 47 by how
++    # NRc is joined (A-44).
++    engineering, engineering_symbols = build_physics_adjacency(
++        config.sensor_set, config.nrc_connections
++    )
+     if config.graph == "physics":
+-        adjacency_raw, symbols = build_physics_adjacency()
++        adjacency_raw, symbols = engineering, engineering_symbols
+     elif config.graph == "complete":
+         adjacency_raw, symbols = build_fully_connected_adjacency(
+-            len(PAPER_SENSOR_SYMBOLS)
++            len(kept), sensor_set=config.sensor_set
+         )
+     elif config.graph == "random":
+-        # ASSUMPTION A-41: join 41 sensor pairs chosen at random, the paper's
+-        # count, drawn from this run's seed and drawn again until every sensor
+-        # can reach every other. The paper never describes such a graph; the
+-        # audit of 2026-09-08 asked for it. Written up in docs/assumptions/A-41.md.
+-        adjacency_raw, symbols = build_random_adjacency(config.seed)
++        # ASSUMPTION A-41: join as many sensor pairs chosen at random as the
++        # engineering graph joins, 41 for the paper's sensors, drawn from this
++        # run's seed and drawn again until every sensor can reach every other.
++        # The paper never describes such a graph; the audit of 2026-09-08 asked
++        # for it. Written up in docs/assumptions/A-41.md.
++        adjacency_raw, symbols = build_random_adjacency(
++            config.seed, n_edges=int(engineering.sum() // 2), sensor_set=config.sensor_set
++        )
+     elif config.graph == "rewired":
+-        # ASSUMPTION A-41: the paper's graph with the ends of its edges swapped
+-        # at random, from this run's seed, so every sensor keeps its number of
++        # ASSUMPTION A-41: the engineering graph, Table 3's for the paper's
++        # sensors, with the ends of its edges swapped at random, from this
++        # run's seed, so every sensor keeps its number of
+         # connections but which sensors are joined is no longer the engineer's
+         # choice. Written up in docs/assumptions/A-41.md.
+-        adjacency_raw, symbols = build_rewired_adjacency(config.seed)
++        adjacency_raw, symbols = build_rewired_adjacency(
++            config.seed, adjacency=engineering, sensor_set=config.sensor_set
++        )
+     elif config.graph == "correlation":
+         # ASSUMPTION A-27: join the sensor pairs whose readings move together
+         # most strongly, as many pairs as the paper's graph has edges. Measured
+@@ -269,11 +291,11 @@ def run_preprocessing(
+         # neither the held-back nor the test engines help decide the graph --
+         # the same rule the rescaling follows. The paper describes no such graph
+         # for its network. Written up in docs/assumptions/A-27.md.
+-        physics_edges = int(build_physics_adjacency()[0].sum() // 2)
+         adjacency_raw, symbols = build_correlation_adjacency(
+             train[train[UNIT_COL].isin(train_units)],
+             columns,
+-            n_edges=physics_edges,
++            n_edges=int(engineering.sum() // 2),
++            symbols=kept,
+         )
+     else:  # pragma: no cover - PreprocessingConfig refuses any other name
+         raise ValueError(f"Unknown sensor graph {config.graph!r}.")
+diff --git a/src/thesis_gnn_rul_xai/data/sensors/__init__.py b/src/thesis_gnn_rul_xai/data/sensors/__init__.py
+index d46c718..5640bcf 100644
+--- a/src/thesis_gnn_rul_xai/data/sensors/__init__.py
++++ b/src/thesis_gnn_rul_xai/data/sensors/__init__.py
+@@ -1,8 +1,8 @@
+-"""Names the 21 sensors, and holds the list of the 14 the paper keeps.
++"""Names the 21 sensors, and holds the list of the 14 the paper keeps and of the 14 most papers keep.
+ 
+-The order of that list must not change. The sensor graph is stored as a plain
++The order of those lists must not change. The sensor graph is stored as a plain
+ grid of numbers, so its rows are matched to sensors by position alone;
+-reordering the list would quietly connect the wrong sensors together.
++reordering a list would quietly connect the wrong sensors together.
+ 
+ Read README.md in this folder. It explains everything this file does, and the
+ two things we found out about the paper's own choice of sensors.
+@@ -15,6 +15,7 @@ from dataclasses import dataclass
+ import pandas as pd
+ 
+ __all__ = [
++    "COMMON_SENSOR_SYMBOLS",
+     "CYCLE_COL",
+     "OP_SETTING_COLS",
+     "PAPER_EXCLUDED_SYMBOLS",
+@@ -23,10 +24,13 @@ __all__ = [
+     "RAW_COLUMNS",
+     "SENSORS",
+     "SENSOR_COLS",
++    "SENSOR_SET_SYMBOLS",
+     "UNIT_COL",
+     "SensorInfo",
+     "column_to_symbol",
+     "detect_uninformative_sensors",
++    "sensor_columns",
++    "sensor_symbols",
+     "symbol_to_column",
+ ]
+ 
+@@ -137,6 +141,39 @@ PAPER_SENSOR_COLUMNS: tuple[str, ...] = tuple(
+     symbol_to_column(s) for s in PAPER_SENSOR_SYMBOLS
+ )
+ 
++# ASSUMPTION A-44: the other set of 14, the one most C-MAPSS papers keep. It
++# drops P15, the bypass-duct pressure that takes two values on FD001, and keeps
++# NRc, the corrected core speed, which the paper drops. NRc sits in the place
++# P15 holds in Table 3's order and every other sensor keeps its place, so a
++# network given either set sees the thirteen shared sensors in the same
++# positions. Written up in docs/assumptions/A-44.md.
++COMMON_SENSOR_SYMBOLS: tuple[str, ...] = (
++    "T24", "T30", "T50", "NRc", "P30", "Nf", "Nc",
++    "Ps30", "phi", "NRf", "BPR", "htBleed", "W31", "W32",
++)
++
++# The sets a run can be given, by the name its settings use for each.
++SENSOR_SET_SYMBOLS: dict[str, tuple[str, ...]] = {
++    "paper": PAPER_SENSOR_SYMBOLS,
++    "common": COMMON_SENSOR_SYMBOLS,
++}
++
++
++def sensor_symbols(sensor_set: str = "paper") -> tuple[str, ...]:
++    """The 14 sensor names of one named set, in the order the sensor graph's rows follow."""
++    try:
++        return SENSOR_SET_SYMBOLS[sensor_set]
++    except KeyError as exc:
++        raise ValueError(
++            f"sensor_set must be one of {list(SENSOR_SET_SYMBOLS)}, got {sensor_set!r}."
++        ) from exc
++
++
++def sensor_columns(sensor_set: str = "paper") -> tuple[str, ...]:
++    """The same 14 sensors of one named set, written as column names such as "sensor_2"."""
++    return tuple(symbol_to_column(s) for s in sensor_symbols(sensor_set))
++
++
+ # Checks that run the moment this file is imported. If one of them fails, the
+ # package contradicts itself and must not be used.
+ assert len(PAPER_SENSOR_SYMBOLS) == 14, "Table 3 defines exactly 14 sensors."
+@@ -147,6 +184,11 @@ assert set(PAPER_SENSOR_SYMBOLS).isdisjoint(PAPER_EXCLUDED_SYMBOLS), (
+ assert len(set(PAPER_SENSOR_SYMBOLS) | set(PAPER_EXCLUDED_SYMBOLS)) == 21, (
+     "The kept and excluded sets together must cover all 21 sensors."
+ )
++assert len(set(COMMON_SENSOR_SYMBOLS)) == 14, "The common set holds 14 different sensors."
++assert [
++    (paper, common) for paper, common in zip(PAPER_SENSOR_SYMBOLS, COMMON_SENSOR_SYMBOLS, strict=True)
++    if paper != common
++] == [("P15", "NRc")], "The common set must differ from Table 3's only by NRc in P15's place."
+ 
+ 
+ def detect_uninformative_sensors(
+diff --git a/src/thesis_gnn_rul_xai/graph/adjacency.py b/src/thesis_gnn_rul_xai/graph/adjacency.py
+index ae04193..f3e4d20 100644
+--- a/src/thesis_gnn_rul_xai/graph/adjacency.py
++++ b/src/thesis_gnn_rul_xai/graph/adjacency.py
+@@ -12,7 +12,8 @@ import networkx as nx
+ import numpy as np
+ import pandas as pd
+ 
+-from ..data.sensors import PAPER_SENSOR_SYMBOLS
++from ..config import NRC_CONNECTIONS
++from ..data.sensors import PAPER_SENSOR_SYMBOLS, sensor_symbols
+ from ..utils.logging_setup import get_logger
+ 
+ __all__ = [
+@@ -54,18 +55,54 @@ PHYSICS_ADJACENCY_ROWS: dict[str, tuple[int, ...]] = {
+ }
+ 
+ 
+-def build_physics_adjacency() -> tuple[np.ndarray, tuple[str, ...]]:
+-    """Return the paper's own sensor graph, and the sensor name of each row."""
+-    symbols = PAPER_SENSOR_SYMBOLS
++def build_physics_adjacency(
++    sensor_set: str = "paper", nrc_connections: str = "like_nc"
++) -> tuple[np.ndarray, tuple[str, ...]]:
++    """Return the engineering sensor graph of one sensor set, and the sensor name of each row; by default Table 3."""
+     matrix = np.array(
+-        [PHYSICS_ADJACENCY_ROWS[symbol] for symbol in symbols],
++        [PHYSICS_ADJACENCY_ROWS[symbol] for symbol in PAPER_SENSOR_SYMBOLS],
+         dtype=np.float32,
+     )
++    symbols = sensor_symbols(sensor_set)
++    if nrc_connections not in NRC_CONNECTIONS:
++        raise ValueError(
++            f"nrc_connections must be one of {list(NRC_CONNECTIONS)}, got {nrc_connections!r}."
++        )
++    if sensor_set == "paper" and nrc_connections != "like_nc":
++        raise ValueError(
++            "nrc_connections applies to the common sensor set only: the paper's "
++            "set has no NRc."
++        )
++    if sensor_set == "common":
++        # ASSUMPTION A-44: NRc takes P15's row and column, and is joined to Nc
++        # and to every sensor Nc is joined to; P15's four connections leave
++        # with it. Table 3 has no row for NRc, because the paper drops that
++        # sensor. The rule is the one Table 3 follows for the fan, whose
++        # corrected speed NRf is joined to the physical speed Nf and to all of
++        # Nf's neighbours. Written up in docs/assumptions/A-44.md.
++        slot, core = symbols.index("NRc"), symbols.index("Nc")
++        matrix[slot, :] = 0.0
++        matrix[:, slot] = 0.0
++        neighbours = matrix[core].copy()
++        matrix[slot, :] = neighbours
++        matrix[:, slot] = neighbours
++        matrix[slot, core] = matrix[core, slot] = 1.0
++        if nrc_connections == "like_nc_and_t24":
++            # ASSUMPTION A-44: the check of that rule joins NRc to T24 as well.
++            # In all four subsets NRc is Nc corrected by T24 against 518.67
++            # degrees Rankine (finding F-25), the "inlet temperature
++            # conditions" of the paper's second rule; Table 3 cannot show
++            # whether the authors would join a corrected speed to its
++            # temperature, because the fan's, T2, is not among its sensors.
++            inlet = symbols.index("T24")
++            matrix[slot, inlet] = matrix[inlet, slot] = 1.0
+     return matrix, symbols
+ 
+ 
+ def build_fully_connected_adjacency(
+     n_nodes: int = 14,
++    *,
++    sensor_set: str = "paper",
+ ) -> tuple[np.ndarray, tuple[str, ...]]:
+     """Return a graph where every sensor is connected to every other one.
+ 
+@@ -76,7 +113,7 @@ def build_fully_connected_adjacency(
+     """
+     matrix = np.ones((n_nodes, n_nodes), dtype=np.float32)
+     np.fill_diagonal(matrix, 0.0)
+-    return matrix, PAPER_SENSOR_SYMBOLS[:n_nodes]
++    return matrix, sensor_symbols(sensor_set)[:n_nodes]
+ 
+ 
+ def build_correlation_adjacency(
+@@ -276,4 +313,25 @@ assert np.all(np.diag(_matrix) == 0), "Table 3 has a zero diagonal."
+ assert adjacency_report(_matrix, _symbols)["is_connected"], (
+     "The physics graph must be connected."
+ )
+-del _matrix, _symbols
++# The common set's graph is built from Table 3 by one rule, so it is checked
++# the same way, and against what that rule must give (assumption A-44).
++_common, _common_symbols = build_physics_adjacency("common")
++assert np.allclose(_common, _common.T) and np.all(np.diag(_common) == 0), (
++    "The common set's graph must be symmetric with a zero diagonal."
++)
++assert adjacency_report(_common, _common_symbols)["is_connected"], (
++    "The common set's graph must be connected."
++)
++_nrc, _nc = _common_symbols.index("NRc"), _common_symbols.index("Nc")
++_closed = _common + np.eye(14, dtype=np.float32)
++assert np.array_equal(_closed[_nrc], _closed[_nc]), (
++    "NRc must be joined to Nc and to exactly the sensors Nc is joined to."
++)
++# The check of that rule differs from it by the one connection NRc-T24.
++_check = build_physics_adjacency("common", "like_nc_and_t24")[0]
++assert np.all(_check >= _common) and sorted(
++    {tuple(sorted(map(int, pair))) for pair in zip(*np.nonzero(_check != _common))}
++) == [(_common_symbols.index("T24"), _nrc)], (
++    "The second way of joining NRc must add NRc-T24 and nothing else."
++)
++del _matrix, _symbols, _common, _common_symbols, _nrc, _nc, _closed, _check
+diff --git a/src/thesis_gnn_rul_xai/graph/controls.py b/src/thesis_gnn_rul_xai/graph/controls.py
+index 8333edb..c1ebe66 100644
+--- a/src/thesis_gnn_rul_xai/graph/controls.py
++++ b/src/thesis_gnn_rul_xai/graph/controls.py
+@@ -1,4 +1,4 @@
+-"""Sensor graphs with the paper's 41 connections but none of its engineering knowledge.
++"""Sensor graphs with the engineering graph's number of connections but none of its knowledge.
+ 
+ Read README.md in this folder. It explains everything this file does.
+ """
+@@ -10,7 +10,7 @@ from collections.abc import Sequence
+ import networkx as nx
+ import numpy as np
+ 
+-from ..data.sensors import PAPER_SENSOR_SYMBOLS
++from ..data.sensors import sensor_symbols
+ from ..utils.logging_setup import get_logger
+ from .adjacency import build_physics_adjacency, connections_of, to_networkx
+ 
+@@ -61,10 +61,15 @@ def build_random_adjacency(
+     n_edges: int | None = None,
+     n_nodes: int = 14,
+     connected: bool = True,
++    sensor_set: str = "paper",
+ ) -> tuple[np.ndarray, tuple[str, ...]]:
+-    """Join a number of sensor pairs chosen at random, by default as many as Table 3 joins."""
++    """Join a number of sensor pairs chosen at random, by default as many as the sensor set's engineering graph joins."""
+     if n_edges is None:
+-        n_edges = int(build_physics_adjacency()[0].sum() // 2)
++        # ASSUMPTION A-44: as many pairs as the engineering graph of the same
++        # sensor set joins: Table 3's 41 for the paper's set, 46 for the common
++        # one, so the control differs from the graph it stands beside only in
++        # which pairs are joined.
++        n_edges = int(build_physics_adjacency(sensor_set)[0].sum() // 2)
+     rows, cols = np.triu_indices(n_nodes, k=1)
+     if not 0 <= n_edges <= len(rows):
+         raise ValueError(
+@@ -89,7 +94,7 @@ def build_random_adjacency(
+             break
+     logger.info("Drew a random graph of %d connection(s) from seed %d in %d draw(s).",
+                 n_edges, seed, draws)
+-    return matrix, PAPER_SENSOR_SYMBOLS[:n_nodes]
++    return matrix, sensor_symbols(sensor_set)[:n_nodes]
+ 
+ 
+ def swap_ends(
+@@ -106,10 +111,11 @@ def build_rewired_adjacency(
+     adjacency: np.ndarray | None = None,
+     proposals: int = REWIRING_PROPOSALS,
+     connected: bool = True,
++    sensor_set: str = "paper",
+ ) -> tuple[np.ndarray, tuple[str, ...]]:
+-    """Rewire a graph at random, keeping every sensor's number of connections. Default: Table 3."""
++    """Rewire a graph at random, keeping every sensor's number of connections. Default: the set's engineering graph."""
+     if adjacency is None:
+-        adjacency = build_physics_adjacency()[0]
++        adjacency = build_physics_adjacency(sensor_set)[0]
+     matrix = np.asarray(adjacency)
+     if not np.allclose(matrix, matrix.T) or np.any(np.diag(matrix) != 0):
+         raise ValueError("Rewiring needs a symmetric graph with no sensor joined to itself.")
+@@ -158,4 +164,4 @@ def build_rewired_adjacency(
+             raise RuntimeError("1,000 rounds of proposals never gave a rewiring in one piece.")
+     logger.info("Rewired the graph from seed %d in %d round(s) of %d proposal(s); %d swap(s) accepted.",
+                 seed, rounds, proposals, accepted)
+-    return result, PAPER_SENSOR_SYMBOLS[:n_nodes]
++    return result, sensor_symbols(sensor_set)[:n_nodes]
+diff --git a/src/thesis_gnn_rul_xai/training/stored.py b/src/thesis_gnn_rul_xai/training/stored.py
+index c96725d..cb2d044 100644
+--- a/src/thesis_gnn_rul_xai/training/stored.py
++++ b/src/thesis_gnn_rul_xai/training/stored.py
+@@ -106,6 +106,15 @@ def find_runs(
+         stored = run.preprocessing.to_dict()
+         if any(stored.get(key) != value for key, value in wanted.items()):
+             continue
++        # ASSUMPTION A-44: the paper's sensor set and NRc's first way of being
++        # joined are the two settings a saved file leaves out, so a run that
++        # differs in either would match a search on every written key. They
++        # are compared on the objects, where they are always present.
++        if preprocessing is not None and any(
++            getattr(run.preprocessing, name) != getattr(preprocessing, name)
++            for name in ("sensor_set", "nrc_connections")
++        ):
++            continue
+         if seeds is not None and run.summary.get("seeds") != seeds:
+             continue
+         if any(run.summary.get(key) != value for key, value in summary_fields.items()):

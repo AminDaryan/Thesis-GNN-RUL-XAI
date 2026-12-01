@@ -1,0 +1,130 @@
+{
+  "commit": "b30eb80-dirty",
+  "finished_utc": "20261130T013834Z",
+  "run": "fd001_common_physics_row_cap_5seed_varsplit_lstm32_cfg29b2bf_b30eb80-dirty_20261130T013623Z",
+  "seed": 44,
+  "method": "walks",
+  "scope": "test",
+  "source": "test",
+  "unit": null,
+  "every": 1,
+  "windows": 100,
+  "value_unit": "score before the sigmoid",
+  "rul_max": 125.0,
+  "steps": 3,
+  "gamma_setting": "authors",
+  "gamma": [
+    0.0,
+    1.5,
+    0.0
+  ],
+  "score_at_zero": 0.6466243952644548,
+  "conservation_error_max": 1.3322676295501878e-15,
+  "groups": [
+    [
+      "NRc",
+      "Nc",
+      "W31"
+    ],
+    [
+      "P30",
+      "Ps30"
+    ],
+    [
+      "Nf",
+      "NRf",
+      "BPR"
+    ]
+  ],
+  "walks_start_after_learned_stage": true,
+  "cancellation_median": 2.0092026938273735,
+  "seconds": 9.5,
+  "sensors": [
+    "T24",
+    "T30",
+    "T50",
+    "NRc",
+    "P30",
+    "Nf",
+    "Nc",
+    "Ps30",
+    "phi",
+    "NRf",
+    "BPR",
+    "htBleed",
+    "W31",
+    "W32"
+  ],
+  "flipping_aufc": [
+    {
+      "task": "activation",
+      "ranking": "GNN-LRP, walks",
+      "mean": 1.1442589435311767,
+      "std": 0.7626672833250583,
+      "windows": 100
+    },
+    {
+      "task": "activation",
+      "ranking": "GNN-LRP, starting sensors",
+      "mean": 1.0604290628497757,
+      "std": 0.7302543812685696,
+      "windows": 100
+    },
+    {
+      "task": "activation",
+      "ranking": "GNN-GI, walks",
+      "mean": 1.1314902593893903,
+      "std": 0.756474281868188,
+      "windows": 100
+    },
+    {
+      "task": "activation",
+      "ranking": "GNN-GI, starting sensors",
+      "mean": 1.0592439642923965,
+      "std": 0.7314763299066491,
+      "windows": 100
+    },
+    {
+      "task": "activation",
+      "ranking": "random",
+      "mean": 0.6600816895949849,
+      "std": 0.550071043102858,
+      "windows": 100
+    },
+    {
+      "task": "pruning",
+      "ranking": "GNN-LRP, walks",
+      "mean": 0.8486590906473821,
+      "std": 0.6118397320732666,
+      "windows": 100
+    },
+    {
+      "task": "pruning",
+      "ranking": "GNN-LRP, starting sensors",
+      "mean": 1.1294278282254333,
+      "std": 0.7598880921255402,
+      "windows": 100
+    },
+    {
+      "task": "pruning",
+      "ranking": "GNN-GI, walks",
+      "mean": 0.8459414276256787,
+      "std": 0.6133296869484732,
+      "windows": 100
+    },
+    {
+      "task": "pruning",
+      "ranking": "GNN-GI, starting sensors",
+      "mean": 1.1478710301441426,
+      "std": 0.7704740294487556,
+      "windows": 100
+    },
+    {
+      "task": "pruning",
+      "ranking": "random",
+      "mean": 1.3847491514060208,
+      "std": 0.8799202081343571,
+      "windows": 100
+    }
+  ]
+}

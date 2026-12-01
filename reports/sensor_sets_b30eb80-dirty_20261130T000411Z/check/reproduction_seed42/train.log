@@ -1,0 +1,32 @@
+commit b30eb80-dirty   sensors common   graph physics   normalisation row   split varies with seed
+
+========================================================================
+seed 42  (1 of 1)
+========================================================================
+  test: RMSE 15.950  score 556.5  R2 0.842  ASUE 11.152 over 45 engines predicted early
+
+========================================================================
+FD001, physics graph, row normalisation, 1 seed(s), commit b30eb80-dirty
+========================================================================
+ seed  best_epoch  validation_rmse   rmse   score    r2   asue  n_early
+   42          23           19.643 15.950 556.538 0.842 11.152       45
+
+One seed is not evidence. Re-run with --seeds 5 before quoting any of these numbers.
+
+Published figures for FD001, for orientation only:
+  ESTGNN (Full) (Tables 7, 8, 9 and 10)                rmse 11.78  score 278.6  r2 0.921  asue 8.312
+  ESTGNN w/o LSTM (Table 11)                           rmse 14.93
+  ESTGNN w/o GCN (Table 11)                            rmse 16.42
+  ESTGNN w/o Physics prior (Table 11)                  rmse 12.34
+
+Which row above this run may be set beside depends on its temporal
+stage. Without one -- the default -- it is 'ESTGNN w/o LSTM'; with
+--temporal lstm it is the full ESTGNN, under the size A-26 chose.
+With --spatial none and --temporal lstm it is 'ESTGNN w/o GCN', under
+the same size and A-42's reading of what was removed; --spatial none
+without the recurrent stage removes two parts, and no row applies.
+Any other stage is not in the paper, and no row above applies to it.
+See docs/assumptions/ for every way this pipeline differs from the
+paper.
+
+Saved to D:\claude-scratch\repro\default_common_seed42_from_check_clone

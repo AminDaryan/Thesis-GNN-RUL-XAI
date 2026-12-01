@@ -1,0 +1,141 @@
+{
+  "commit": "b30eb80-dirty",
+  "config_digest": "4f4a8a",
+  "finished_utc": "20261130T163226Z",
+  "command": [
+    "train.py",
+    "--temporal",
+    "lstm",
+    "--config",
+    "D:\\claude-scratch\\sensor-set-study\\reports\\sensor_sets_b30eb80-dirty_20261130T000411Z\\configs\\fd001_all_engines.yaml",
+    "--sensor-set",
+    "common",
+    "--seeds",
+    "5",
+    "--device",
+    "cpu",
+    "--quiet",
+    "--progress",
+    "D:\\claude-scratch\\sensor-set-study\\reports\\sensor_sets_b30eb80-dirty_20261130T000411Z\\progress\\lstm_paper_procedure__common.jsonl"
+  ],
+  "environment": {
+    "python": "3.11.9",
+    "platform": "Windows-10-10.0.26200-SP0",
+    "machine": "AMD64",
+    "processor": "AMD64 Family 25 Model 117 Stepping 2, AuthenticAMD",
+    "packages": {
+      "numpy": "2.4.6",
+      "pandas": "3.0.3",
+      "scikit-learn": "1.9.0",
+      "scipy": "1.17.1",
+      "torch": "2.5.1+cu121",
+      "pyyaml": "6.0.3"
+    },
+    "torch_threads": 2,
+    "cuda_available": true
+  },
+  "data_files": {
+    "train_FD001.txt": "963b5e22825b34d8b21c69e1aeb4af3e647050eb672ee8834ba4b5d91d2de0f8",
+    "test_FD001.txt": "3cda7109ce17bafb5443f2ac926cfcf88154b941b8c4cf95eb55d1ddd6f52851",
+    "RUL_FD001.txt": "a19c8ec94931949d0485bdc35118206e9c81c4547b422efb9cf86f4ceddbceca"
+  },
+  "uncommitted_code": [
+    " M scripts/train.py",
+    " M src/thesis_gnn_rul_xai/config.py",
+    " M src/thesis_gnn_rul_xai/data/pipeline/__init__.py",
+    " M src/thesis_gnn_rul_xai/data/sensors/__init__.py",
+    " M src/thesis_gnn_rul_xai/graph/adjacency.py",
+    " M src/thesis_gnn_rul_xai/graph/controls.py",
+    " M src/thesis_gnn_rul_xai/training/stored.py"
+  ],
+  "subset": "FD001",
+  "sensor_set": "common",
+  "sensors": [
+    "T24",
+    "T30",
+    "T50",
+    "NRc",
+    "P30",
+    "Nf",
+    "Nc",
+    "Ps30",
+    "phi",
+    "NRf",
+    "BPR",
+    "htBleed",
+    "W31",
+    "W32"
+  ],
+  "graph": "physics",
+  "adjacency_normalization": "row",
+  "seeds": 5,
+  "split": "none",
+  "clip_test_labels": true,
+  "early_stopping": false,
+  "validation_fraction": 0.0,
+  "reported_weights": "final_epoch",
+  "lr_schedule": "step",
+  "temporal_stage": "lstm",
+  "temporal_hidden": 32,
+  "preprocessing": {
+    "subset": "FD001",
+    "window_size": 30,
+    "window_stride": 1,
+    "rul_max": 125,
+    "clip_test_labels": true,
+    "sensor_set": "common",
+    "normalization": "zscore",
+    "smoothing_alpha": 0.5,
+    "graph": "physics",
+    "adjacency_normalization": "row",
+    "validation_fraction": 0.0,
+    "seed": 42
+  },
+  "model": {
+    "temporal": "lstm",
+    "temporal_hidden": 32,
+    "temporal_out_features": 1,
+    "shared_across_sensors": false,
+    "gcn_hidden": [
+      32,
+      64,
+      32
+    ],
+    "fc_hidden": 128,
+    "gcn_bias": false
+  },
+  "training": {
+    "epochs": 200,
+    "batch_size": 32,
+    "learning_rate": 0.001,
+    "final_learning_rate": 0.0001,
+    "early_stopping_patience": 20,
+    "lr_schedule": "step"
+  },
+  "learned_parameters": {
+    "total": 124482,
+    "temporal": 62753
+  },
+  "seed_folders": [
+    "seed_42",
+    "seed_43",
+    "seed_44",
+    "seed_45",
+    "seed_46"
+  ],
+  "graph_seeds": null,
+  "mean": {
+    "rmse": 15.179232049771409,
+    "score": 566.9360468743171,
+    "r2": 0.8555244765355756,
+    "asue": 9.626921955982311,
+    "n_early": 47.6
+  },
+  "std": {
+    "rmse": 1.4139758025684315,
+    "score": 266.1298147900623,
+    "r2": 0.026468590964922507,
+    "asue": 0.7569165784035298,
+    "n_early": 2.302172886644268
+  }
+}

@@ -1,0 +1,68 @@
+
+# started 2026-11-30T00:30:47.282344+00:00
+commit b30eb80-dirty   sensors paper   graph physics   normalisation row   split varies with seed
+
+========================================================================
+seed 42  (1 of 5)
+========================================================================
+01:31:03 | WARNING | thesis_gnn_rul_xai.data.pipeline | The paper sensor set keeps sensor(s) ['P15'], but in this data they carry no usable variation. They are kept anyway, because the adjacency matrix is defined over that set's fixed 14 sensors. Report this observation rather than silently changing the selection.
+  test: RMSE 12.835  score 237.7  R2 0.897  ASUE 11.959 over 43 engines predicted early
+
+========================================================================
+seed 43  (2 of 5)
+========================================================================
+01:43:22 | WARNING | thesis_gnn_rul_xai.data.pipeline | The paper sensor set keeps sensor(s) ['P15'], but in this data they carry no usable variation. They are kept anyway, because the adjacency matrix is defined over that set's fixed 14 sensors. Report this observation rather than silently changing the selection.
+  test: RMSE 14.010  score 397.3  R2 0.878  ASUE 7.889 over 48 engines predicted early
+
+========================================================================
+seed 44  (3 of 5)
+========================================================================
+01:55:37 | WARNING | thesis_gnn_rul_xai.data.pipeline | The paper sensor set keeps sensor(s) ['P15'], but in this data they carry no usable variation. They are kept anyway, because the adjacency matrix is defined over that set's fixed 14 sensors. Report this observation rather than silently changing the selection.
+  test: RMSE 13.329  score 388.7  R2 0.889  ASUE 8.451 over 40 engines predicted early
+
+========================================================================
+seed 45  (4 of 5)
+========================================================================
+02:10:13 | WARNING | thesis_gnn_rul_xai.data.pipeline | The paper sensor set keeps sensor(s) ['P15'], but in this data they carry no usable variation. They are kept anyway, because the adjacency matrix is defined over that set's fixed 14 sensors. Report this observation rather than silently changing the selection.
+  test: RMSE 14.212  score 400.9  R2 0.874  ASUE 7.164 over 45 engines predicted early
+
+========================================================================
+seed 46  (5 of 5)
+========================================================================
+02:23:34 | WARNING | thesis_gnn_rul_xai.data.pipeline | The paper sensor set keeps sensor(s) ['P15'], but in this data they carry no usable variation. They are kept anyway, because the adjacency matrix is defined over that set's fixed 14 sensors. Report this observation rather than silently changing the selection.
+  test: RMSE 12.568  score 281.7  R2 0.902  ASUE 7.652 over 60 engines predicted early
+
+========================================================================
+FD001, physics graph, row normalisation, 5 seed(s), commit b30eb80-dirty
+========================================================================
+ seed  best_epoch  validation_rmse   rmse   score    r2   asue  n_early
+   42          13           13.536 12.835 237.683 0.897 11.959       43
+   43          14           13.370 14.010 397.293 0.878  7.889       48
+   44          17           15.001 13.329 388.660 0.889  8.451       40
+   45          15           14.141 14.212 400.897 0.874  7.164       45
+   46          21           14.377 12.568 281.735 0.902  7.652       60
+
+mean +/- standard deviation across seeds:
+     rmse:    13.391 +/- 0.715
+    score:   341.253 +/- 76.181
+       r2:     0.888 +/- 0.012
+     asue:     8.623 +/- 1.921
+  n_early:    47.200 +/- 7.727
+
+Published figures for FD001, for orientation only:
+  ESTGNN (Full) (Tables 7, 8, 9 and 10)                rmse 11.78  score 278.6  r2 0.921  asue 8.312
+  ESTGNN w/o LSTM (Table 11)                           rmse 14.93
+  ESTGNN w/o GCN (Table 11)                            rmse 16.42
+  ESTGNN w/o Physics prior (Table 11)                  rmse 12.34
+
+Which row above this run may be set beside depends on its temporal
+stage. Without one -- the default -- it is 'ESTGNN w/o LSTM'; with
+--temporal lstm it is the full ESTGNN, under the size A-26 chose.
+With --spatial none and --temporal lstm it is 'ESTGNN w/o GCN', under
+the same size and A-42's reading of what was removed; --spatial none
+without the recurrent stage removes two parts, and no row applies.
+Any other stage is not in the paper, and no row above applies to it.
+See docs/assumptions/ for every way this pipeline differs from the
+paper.
+
+Saved to D:\claude-scratch\sensor-set-study\reports\fd001_physics_row_cap_5seed_varsplit_lstm32_cfg818b40_b30eb80-dirty_20261130T013917Z

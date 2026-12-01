@@ -1,0 +1,33 @@
+{
+  "commit": "b30eb80-dirty",
+  "finished_utc": "20261130T103128Z",
+  "run": "fd001_physics_row_cap_5seed_varsplit_tcn16k2l4_cfg818b40_b30eb80-dirty_20261130T102633Z",
+  "seed": 45,
+  "method": "shap",
+  "scope": "test",
+  "source": "test",
+  "unit": null,
+  "every": 1,
+  "windows": 100,
+  "baseline": "average training window of each sensor (A-20)",
+  "baseline_prediction": 78.8311996459961,
+  "sum_gap_max": 7.62939453125e-06,
+  "sum_gap_mean": 1.3351440781406154e-07,
+  "seconds": 15.1,
+  "mean_abs": {
+    "Nc": 10.431795443894211,
+    "NRf": 8.917554789548285,
+    "Ps30": 6.738865717833678,
+    "phi": 5.938067973004127,
+    "htBleed": 5.520384882524469,
+    "Nf": 5.233232249575273,
+    "T24": 4.971256791216483,
+    "T50": 4.54421503990135,
+    "BPR": 4.248656150696532,
+    "W31": 3.3658321468910297,
+    "T30": 3.251131410615666,
+    "P30": 2.6518056756280104,
+    "W32": 1.5364857028329104,
+    "P15": 0.3372473861391
+  }
+}

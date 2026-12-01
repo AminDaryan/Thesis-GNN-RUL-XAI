@@ -1,0 +1,67 @@
+
+# started 2026-11-30T13:02:45.512317+00:00
+commit b30eb80-dirty   sensors common   graph rewired   normalisation row   split varies with seed
+
+========================================================================
+seed 42  (1 of 5)
+========================================================================
+  test: RMSE 14.719  score 367.8  R2 0.865  ASUE 12.399 over 40 engines predicted early
+
+========================================================================
+seed 43  (2 of 5)
+========================================================================
+  test: RMSE 14.270  score 369.2  R2 0.873  ASUE 9.898 over 40 engines predicted early
+
+========================================================================
+seed 44  (3 of 5)
+========================================================================
+  test: RMSE 12.557  score 254.1  R2 0.902  ASUE 9.063 over 41 engines predicted early
+
+========================================================================
+seed 45  (4 of 5)
+========================================================================
+  test: RMSE 14.087  score 381.2  R2 0.876  ASUE 7.876 over 44 engines predicted early
+
+========================================================================
+seed 46  (5 of 5)
+========================================================================
+  test: RMSE 14.161  score 345.3  R2 0.875  ASUE 9.421 over 50 engines predicted early
+
+========================================================================
+FD001, rewired graph, row normalisation, 5 seed(s), commit b30eb80-dirty
+========================================================================
+ seed  best_epoch  validation_rmse   rmse   score    r2   asue  n_early
+   42          12           14.296 14.719 367.832 0.865 12.399       40
+   43          10           12.951 14.270 369.169 0.873  9.898       40
+   44           9           15.301 12.557 254.055 0.902  9.063       41
+   45          20           14.306 14.087 381.243 0.876  7.876       44
+   46          21           14.348 14.161 345.324 0.875  9.421       50
+
+mean +/- standard deviation across seeds:
+     rmse:    13.959 +/- 0.821
+    score:   343.525 +/- 51.670
+       r2:     0.878 +/- 0.014
+     asue:     9.731 +/- 1.668
+  n_early:    43.000 +/- 4.243
+
+Published figures for FD001, for orientation only:
+  ESTGNN (Full) (Tables 7, 8, 9 and 10)                rmse 11.78  score 278.6  r2 0.921  asue 8.312
+  ESTGNN w/o LSTM (Table 11)                           rmse 14.93
+  ESTGNN w/o GCN (Table 11)                            rmse 16.42
+  ESTGNN w/o Physics prior (Table 11)                  rmse 12.34
+
+Which row above this run may be set beside depends on its temporal
+stage. Without one -- the default -- it is 'ESTGNN w/o LSTM'; with
+--temporal lstm it is the full ESTGNN, under the size A-26 chose.
+With --spatial none and --temporal lstm it is 'ESTGNN w/o GCN', under
+the same size and A-42's reading of what was removed; --spatial none
+without the recurrent stage removes two parts, and no row applies.
+Any other stage is not in the paper, and no row above applies to it.
+See docs/assumptions/ for every way this pipeline differs from the
+paper.
+For its network the paper describes no rewiring of its graph, and its
+'w/o Physics prior' row never says what replaced its graph. Only the
+every-sensor graph is set beside that row (A-19), so no row above applies
+to this run.
+
+Saved to D:\claude-scratch\sensor-set-study\reports\fd001_common_rewired_row_cap_5seed_varsplit_lstm32_cfg8dcc45_b30eb80-dirty_20261130T140237Z

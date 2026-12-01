@@ -1,0 +1,3 @@
+2 jobs, 0 already done, 2 to run on 2 workers
+13:23:20 default__check: exit 0 after 8.5 min -> fd001_common_nrct24_physics_row_cap_5seed_varsplit_cfg9d9aba_b30eb80-dirty_20261130T132319Z
+14:13:43 lstm__check: exit 0 after 58.9 min -> fd001_common_nrct24_physics_row_cap_5seed_varsplit_lstm32_cfg9d9aba_b30eb80-dirty_20261130T141341Z

@@ -1,0 +1,72 @@
+
+# started 2026-11-30T00:30:13.562457+00:00
+commit b30eb80-dirty   sensors common   graph physics   normalisation row   split none, nothing held back
+
+========================================================================
+seed 42  (1 of 5)
+========================================================================
+01:30:27 | WARNING | thesis_gnn_rul_xai.training.run | No validation set. Training will run for all 200 epoch(s) with no early stopping, which is what the paper describes, but there is then no honest way to choose between settings.
+  test: RMSE 16.837  score 812.5  R2 0.823  ASUE 12.803 over 41 engines predicted early
+
+========================================================================
+seed 43  (2 of 5)
+========================================================================
+01:38:16 | WARNING | thesis_gnn_rul_xai.training.run | No validation set. Training will run for all 200 epoch(s) with no early stopping, which is what the paper describes, but there is then no honest way to choose between settings.
+  test: RMSE 16.515  score 752.8  R2 0.830  ASUE 11.988 over 39 engines predicted early
+
+========================================================================
+seed 44  (3 of 5)
+========================================================================
+01:46:02 | WARNING | thesis_gnn_rul_xai.training.run | No validation set. Training will run for all 200 epoch(s) with no early stopping, which is what the paper describes, but there is then no honest way to choose between settings.
+  test: RMSE 16.857  score 867.6  R2 0.823  ASUE 12.822 over 36 engines predicted early
+
+========================================================================
+seed 45  (4 of 5)
+========================================================================
+01:53:56 | WARNING | thesis_gnn_rul_xai.training.run | No validation set. Training will run for all 200 epoch(s) with no early stopping, which is what the paper describes, but there is then no honest way to choose between settings.
+  test: RMSE 17.136  score 883.3  R2 0.817  ASUE 13.045 over 37 engines predicted early
+
+========================================================================
+seed 46  (5 of 5)
+========================================================================
+02:02:18 | WARNING | thesis_gnn_rul_xai.training.run | No validation set. Training will run for all 200 epoch(s) with no early stopping, which is what the paper describes, but there is then no honest way to choose between settings.
+  test: RMSE 16.935  score 805.8  R2 0.821  ASUE 13.101 over 37 engines predicted early
+
+========================================================================
+FD001, physics graph, row normalisation, 5 seed(s), commit b30eb80-dirty
+========================================================================
+ seed   rmse   score    r2   asue  n_early
+   42 16.837 812.469 0.823 12.803       41
+   43 16.515 752.778 0.830 11.988       39
+   44 16.857 867.627 0.823 12.822       36
+   45 17.136 883.272 0.817 13.045       37
+   46 16.935 805.843 0.821 13.101       37
+
+No engines were held back, so no epoch was chosen over any other and
+there is no validation error to report. Every run above is the state of
+the model at the epoch limit.
+
+mean +/- standard deviation across seeds:
+     rmse:    16.856 +/- 0.224
+    score:   824.398 +/- 52.323
+       r2:     0.823 +/- 0.005
+     asue:    12.752 +/- 0.447
+  n_early:    38.000 +/- 2.000
+
+Published figures for FD001, for orientation only:
+  ESTGNN (Full) (Tables 7, 8, 9 and 10)                rmse 11.78  score 278.6  r2 0.921  asue 8.312
+  ESTGNN w/o LSTM (Table 11)                           rmse 14.93
+  ESTGNN w/o GCN (Table 11)                            rmse 16.42
+  ESTGNN w/o Physics prior (Table 11)                  rmse 12.34
+
+Which row above this run may be set beside depends on its temporal
+stage. Without one -- the default -- it is 'ESTGNN w/o LSTM'; with
+--temporal lstm it is the full ESTGNN, under the size A-26 chose.
+With --spatial none and --temporal lstm it is 'ESTGNN w/o GCN', under
+the same size and A-42's reading of what was removed; --spatial none
+without the recurrent stage removes two parts, and no row applies.
+Any other stage is not in the paper, and no row above applies to it.
+See docs/assumptions/ for every way this pipeline differs from the
+paper.
+
+Saved to D:\claude-scratch\sensor-set-study\reports\fd001_common_physics_row_cap_5seed_nosplit_cfg4f4a8a_b30eb80-dirty_20261130T011019Z

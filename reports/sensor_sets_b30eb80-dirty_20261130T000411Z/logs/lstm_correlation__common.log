@@ -1,0 +1,67 @@
+
+# started 2026-11-30T10:34:41.683990+00:00
+commit b30eb80-dirty   sensors common   graph correlation   normalisation row   split varies with seed
+
+========================================================================
+seed 42  (1 of 5)
+========================================================================
+  test: RMSE 14.516  score 446.7  R2 0.869  ASUE 11.115 over 33 engines predicted early
+
+========================================================================
+seed 43  (2 of 5)
+========================================================================
+  test: RMSE 13.448  score 284.1  R2 0.887  ASUE 7.888 over 47 engines predicted early
+
+========================================================================
+seed 44  (3 of 5)
+========================================================================
+  test: RMSE 12.789  score 265.1  R2 0.898  ASUE 9.160 over 33 engines predicted early
+
+========================================================================
+seed 45  (4 of 5)
+========================================================================
+  test: RMSE 14.558  score 434.0  R2 0.868  ASUE 7.967 over 40 engines predicted early
+
+========================================================================
+seed 46  (5 of 5)
+========================================================================
+  test: RMSE 14.182  score 352.6  R2 0.875  ASUE 10.216 over 43 engines predicted early
+
+========================================================================
+FD001, correlation graph, row normalisation, 5 seed(s), commit b30eb80-dirty
+========================================================================
+ seed  best_epoch  validation_rmse   rmse   score    r2   asue  n_early
+   42          12           14.085 14.516 446.709 0.869 11.115       33
+   43          17           12.542 13.448 284.091 0.887  7.888       47
+   44           9           13.178 12.789 265.147 0.898  9.160       33
+   45          12           14.066 14.558 433.964 0.868  7.967       40
+   46          18           14.782 14.182 352.566 0.875 10.216       43
+
+mean +/- standard deviation across seeds:
+     rmse:    13.899 +/- 0.763
+    score:   356.495 +/- 83.280
+       r2:     0.879 +/- 0.013
+     asue:     9.269 +/- 1.407
+  n_early:    39.200 +/- 6.181
+
+Published figures for FD001, for orientation only:
+  ESTGNN (Full) (Tables 7, 8, 9 and 10)                rmse 11.78  score 278.6  r2 0.921  asue 8.312
+  ESTGNN w/o LSTM (Table 11)                           rmse 14.93
+  ESTGNN w/o GCN (Table 11)                            rmse 16.42
+  ESTGNN w/o Physics prior (Table 11)                  rmse 12.34
+
+Which row above this run may be set beside depends on its temporal
+stage. Without one -- the default -- it is 'ESTGNN w/o LSTM'; with
+--temporal lstm it is the full ESTGNN, under the size A-26 chose.
+With --spatial none and --temporal lstm it is 'ESTGNN w/o GCN', under
+the same size and A-42's reading of what was removed; --spatial none
+without the recurrent stage removes two parts, and no row applies.
+Any other stage is not in the paper, and no row above applies to it.
+See docs/assumptions/ for every way this pipeline differs from the
+paper.
+For its network the paper describes no graph built from correlations, and its
+'w/o Physics prior' row never says what replaced its graph. Only the
+every-sensor graph is set beside that row (A-19), so no row above applies
+to this run.
+
+Saved to D:\claude-scratch\sensor-set-study\reports\fd001_common_correlation_row_cap_5seed_varsplit_lstm32_cfgef624b_b30eb80-dirty_20261130T130242Z

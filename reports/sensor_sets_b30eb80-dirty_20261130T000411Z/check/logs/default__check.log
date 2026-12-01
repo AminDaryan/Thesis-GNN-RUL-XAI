@@ -1,0 +1,63 @@
+
+# started 2026-11-30T13:14:49.325315+00:00
+commit b30eb80-dirty   sensors common, NRc also joined to T24   graph physics   normalisation row   split varies with seed
+
+========================================================================
+seed 42  (1 of 5)
+========================================================================
+  test: RMSE 15.878  score 558.8  R2 0.843  ASUE 11.838 over 41 engines predicted early
+
+========================================================================
+seed 43  (2 of 5)
+========================================================================
+  test: RMSE 16.962  score 942.3  R2 0.821  ASUE 10.073 over 40 engines predicted early
+
+========================================================================
+seed 44  (3 of 5)
+========================================================================
+  test: RMSE 17.450  score 869.6  R2 0.810  ASUE 11.782 over 31 engines predicted early
+
+========================================================================
+seed 45  (4 of 5)
+========================================================================
+  test: RMSE 16.035  score 558.2  R2 0.840  ASUE 11.513 over 43 engines predicted early
+
+========================================================================
+seed 46  (5 of 5)
+========================================================================
+  test: RMSE 16.720  score 603.5  R2 0.826  ASUE 12.405 over 51 engines predicted early
+
+========================================================================
+FD001, physics graph, row normalisation, 5 seed(s), commit b30eb80-dirty
+========================================================================
+ seed  best_epoch  validation_rmse   rmse   score    r2   asue  n_early
+   42          23           19.499 15.878 558.841 0.843 11.838       41
+   43          73           18.350 16.962 942.331 0.821 10.073       40
+   44           2           19.552 17.450 869.641 0.810 11.782       31
+   45          26           21.112 16.035 558.246 0.840 11.513       43
+   46          35           20.866 16.720 603.530 0.826 12.405       51
+
+mean +/- standard deviation across seeds:
+     rmse:    16.609 +/- 0.653
+    score:   706.518 +/- 184.808
+       r2:     0.828 +/- 0.014
+     asue:    11.522 +/- 0.873
+  n_early:    41.200 +/- 7.155
+
+Published figures for FD001, for orientation only:
+  ESTGNN (Full) (Tables 7, 8, 9 and 10)                rmse 11.78  score 278.6  r2 0.921  asue 8.312
+  ESTGNN w/o LSTM (Table 11)                           rmse 14.93
+  ESTGNN w/o GCN (Table 11)                            rmse 16.42
+  ESTGNN w/o Physics prior (Table 11)                  rmse 12.34
+
+Which row above this run may be set beside depends on its temporal
+stage. Without one -- the default -- it is 'ESTGNN w/o LSTM'; with
+--temporal lstm it is the full ESTGNN, under the size A-26 chose.
+With --spatial none and --temporal lstm it is 'ESTGNN w/o GCN', under
+the same size and A-42's reading of what was removed; --spatial none
+without the recurrent stage removes two parts, and no row applies.
+Any other stage is not in the paper, and no row above applies to it.
+See docs/assumptions/ for every way this pipeline differs from the
+paper.
+
+Saved to D:\claude-scratch\sensor-set-check\reports\fd001_common_nrct24_physics_row_cap_5seed_varsplit_cfg9d9aba_b30eb80-dirty_20261130T132319Z

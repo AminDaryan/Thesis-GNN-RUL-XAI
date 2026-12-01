@@ -1,0 +1,9 @@
+8 jobs, 8 to run
+01:03:49 lstm_paper_procedure_seeds52to56__common: exit 0 after 502.7 min -> fd001_common_physics_row_cap_5seed_nosplit_lstm32_cfgce388e_b30eb80-dirty_20261201T010344Z
+01:04:49 lstm_paper_procedure_seeds62to66__common: exit 0 after 503.7 min -> fd001_common_physics_row_cap_5seed_nosplit_lstm32_cfg30b71d_b30eb80-dirty_20261201T010446Z
+01:04:59 lstm_paper_procedure_seeds62to66__paper: exit 0 after 503.9 min -> fd001_physics_row_cap_5seed_nosplit_lstm32_cfgfe89f0_b30eb80-dirty_20261201T010456Z
+01:06:31 lstm_paper_procedure_seeds57to61__paper: exit 0 after 505.4 min -> fd001_physics_row_cap_5seed_nosplit_lstm32_cfg6bdae7_b30eb80-dirty_20261201T010628Z
+01:07:10 lstm_paper_procedure_seeds52to56__paper: exit 0 after 506.0 min -> fd001_physics_row_cap_5seed_nosplit_lstm32_cfg419bdc_b30eb80-dirty_20261201T010707Z
+01:07:24 lstm_paper_procedure_seeds47to51__common: exit 0 after 506.3 min -> fd001_common_physics_row_cap_5seed_nosplit_lstm32_cfgf5e753_b30eb80-dirty_20261201T010721Z
+01:07:42 lstm_paper_procedure_seeds47to51__paper: exit 0 after 506.6 min -> fd001_physics_row_cap_5seed_nosplit_lstm32_cfg7c0ba5_b30eb80-dirty_20261201T010739Z
+01:09:02 lstm_paper_procedure_seeds57to61__common: exit 0 after 507.9 min -> fd001_common_physics_row_cap_5seed_nosplit_lstm32_cfge59d36_b30eb80-dirty_20261201T010900Z

@@ -1,0 +1,77 @@
+
+# started 2026-11-30T00:28:11.716419+00:00
+commit b30eb80-dirty   sensors paper   graph physics   normalisation row   split none, nothing held back
+
+========================================================================
+seed 42  (1 of 5)
+========================================================================
+01:28:26 | WARNING | thesis_gnn_rul_xai.data.pipeline | The paper sensor set keeps sensor(s) ['P15'], but in this data they carry no usable variation. They are kept anyway, because the adjacency matrix is defined over that set's fixed 14 sensors. Report this observation rather than silently changing the selection.
+01:28:27 | WARNING | thesis_gnn_rul_xai.training.run | No validation set. Training will run for all 200 epoch(s) with no early stopping, which is what the paper describes, but there is then no honest way to choose between settings.
+  test: RMSE 16.599  score 583.3  R2 0.828  ASUE 11.376 over 46 engines predicted early
+
+========================================================================
+seed 43  (2 of 5)
+========================================================================
+01:36:07 | WARNING | thesis_gnn_rul_xai.data.pipeline | The paper sensor set keeps sensor(s) ['P15'], but in this data they carry no usable variation. They are kept anyway, because the adjacency matrix is defined over that set's fixed 14 sensors. Report this observation rather than silently changing the selection.
+01:36:08 | WARNING | thesis_gnn_rul_xai.training.run | No validation set. Training will run for all 200 epoch(s) with no early stopping, which is what the paper describes, but there is then no honest way to choose between settings.
+  test: RMSE 16.833  score 625.4  R2 0.824  ASUE 11.912 over 41 engines predicted early
+
+========================================================================
+seed 44  (3 of 5)
+========================================================================
+01:43:56 | WARNING | thesis_gnn_rul_xai.data.pipeline | The paper sensor set keeps sensor(s) ['P15'], but in this data they carry no usable variation. They are kept anyway, because the adjacency matrix is defined over that set's fixed 14 sensors. Report this observation rather than silently changing the selection.
+01:43:57 | WARNING | thesis_gnn_rul_xai.training.run | No validation set. Training will run for all 200 epoch(s) with no early stopping, which is what the paper describes, but there is then no honest way to choose between settings.
+  test: RMSE 16.876  score 633.0  R2 0.823  ASUE 11.996 over 43 engines predicted early
+
+========================================================================
+seed 45  (4 of 5)
+========================================================================
+01:51:43 | WARNING | thesis_gnn_rul_xai.data.pipeline | The paper sensor set keeps sensor(s) ['P15'], but in this data they carry no usable variation. They are kept anyway, because the adjacency matrix is defined over that set's fixed 14 sensors. Report this observation rather than silently changing the selection.
+01:51:44 | WARNING | thesis_gnn_rul_xai.training.run | No validation set. Training will run for all 200 epoch(s) with no early stopping, which is what the paper describes, but there is then no honest way to choose between settings.
+  test: RMSE 16.894  score 639.2  R2 0.822  ASUE 11.745 over 42 engines predicted early
+
+========================================================================
+seed 46  (5 of 5)
+========================================================================
+01:59:46 | WARNING | thesis_gnn_rul_xai.data.pipeline | The paper sensor set keeps sensor(s) ['P15'], but in this data they carry no usable variation. They are kept anyway, because the adjacency matrix is defined over that set's fixed 14 sensors. Report this observation rather than silently changing the selection.
+01:59:47 | WARNING | thesis_gnn_rul_xai.training.run | No validation set. Training will run for all 200 epoch(s) with no early stopping, which is what the paper describes, but there is then no honest way to choose between settings.
+  test: RMSE 16.795  score 601.6  R2 0.824  ASUE 12.034 over 42 engines predicted early
+
+========================================================================
+FD001, physics graph, row normalisation, 5 seed(s), commit b30eb80-dirty
+========================================================================
+ seed   rmse   score    r2   asue  n_early
+   42 16.599 583.275 0.828 11.376       46
+   43 16.833 625.446 0.824 11.912       41
+   44 16.876 633.034 0.823 11.996       43
+   45 16.894 639.221 0.822 11.745       42
+   46 16.795 601.556 0.824 12.034       42
+
+No engines were held back, so no epoch was chosen over any other and
+there is no validation error to report. Every run above is the state of
+the model at the epoch limit.
+
+mean +/- standard deviation across seeds:
+     rmse:    16.799 +/- 0.118
+    score:   616.506 +/- 23.436
+       r2:     0.824 +/- 0.002
+     asue:    11.813 +/- 0.268
+  n_early:    42.800 +/- 1.924
+
+Published figures for FD001, for orientation only:
+  ESTGNN (Full) (Tables 7, 8, 9 and 10)                rmse 11.78  score 278.6  r2 0.921  asue 8.312
+  ESTGNN w/o LSTM (Table 11)                           rmse 14.93
+  ESTGNN w/o GCN (Table 11)                            rmse 16.42
+  ESTGNN w/o Physics prior (Table 11)                  rmse 12.34
+
+Which row above this run may be set beside depends on its temporal
+stage. Without one -- the default -- it is 'ESTGNN w/o LSTM'; with
+--temporal lstm it is the full ESTGNN, under the size A-26 chose.
+With --spatial none and --temporal lstm it is 'ESTGNN w/o GCN', under
+the same size and A-42's reading of what was removed; --spatial none
+without the recurrent stage removes two parts, and no row applies.
+Any other stage is not in the paper, and no row above applies to it.
+See docs/assumptions/ for every way this pipeline differs from the
+paper.
+
+Saved to D:\claude-scratch\sensor-set-study\reports\fd001_physics_row_cap_5seed_nosplit_cfg2c9b5b_b30eb80-dirty_20261130T010801Z

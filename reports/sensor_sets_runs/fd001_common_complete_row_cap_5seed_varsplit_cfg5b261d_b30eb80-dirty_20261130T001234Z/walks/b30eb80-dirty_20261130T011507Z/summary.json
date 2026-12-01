@@ -1,0 +1,341 @@
+{
+  "commit": "b30eb80-dirty",
+  "finished_utc": "20261130T011507Z",
+  "run": "fd001_common_complete_row_cap_5seed_varsplit_cfg5b261d_b30eb80-dirty_20261130T001234Z",
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46
+  ],
+  "windows": "the last window of every test engine",
+  "gammas": {
+    "authors": null,
+    "0": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "0_0.5_0.25": [
+      0.0,
+      0.5,
+      0.25
+    ],
+    "0_1_1": [
+      0.0,
+      1.0,
+      1.0
+    ]
+  },
+  "uncommitted_files": [
+    " M scripts/train.py",
+    " M src/thesis_gnn_rul_xai/config.py",
+    " M src/thesis_gnn_rul_xai/data/pipeline/__init__.py",
+    " M src/thesis_gnn_rul_xai/data/sensors/__init__.py",
+    " M src/thesis_gnn_rul_xai/graph/adjacency.py",
+    " M src/thesis_gnn_rul_xai/graph/controls.py",
+    " M src/thesis_gnn_rul_xai/training/stored.py"
+  ],
+  "measures": {
+    "trained": {
+      "stays_share_median": {
+        "mean": 1.0000000000000022,
+        "std": 3.645185300134469e-15,
+        "min": 0.9999999999999993,
+        "max": 1.0000000000000067
+      },
+      "stays_share_mean": {
+        "mean": 1.000000000000003,
+        "std": 3.1086244689504383e-15,
+        "min": 1.0,
+        "max": 1.000000000000008
+      },
+      "constant_share_median": {
+        "mean": 0.4844228501200819,
+        "std": 0.026202979771268883,
+        "min": 0.45620027100436134,
+        "max": 0.5143816968284829
+      },
+      "constant_share_mean": {
+        "mean": 0.4964057890942645,
+        "std": 0.017656178351148247,
+        "min": 0.47145583951859876,
+        "max": 0.5189344866033473
+      },
+      "cancellation_median": {
+        "mean": 3.4213419402597816,
+        "std": 0.06192458177399502,
+        "min": 3.33806667955425,
+        "max": 3.4980796372757137
+      },
+      "cancellation_mean": {
+        "mean": 12.119998167613025,
+        "std": 9.334236218923708,
+        "min": 5.874727361139761,
+        "max": 28.298121714005447
+      },
+      "removal_agreement": {
+        "mean": 0.42410574932314066,
+        "std": 0.028449422161267966,
+        "min": 0.3917025003981526,
+        "max": 0.4562509953814302
+      },
+      "gamma_agreement_0": {
+        "mean": 1.0,
+        "std": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "gamma_agreement_0_0.5_0.25": {
+        "mean": 1.0,
+        "std": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "gamma_agreement_0_1_1": {
+        "mean": 1.0,
+        "std": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "score_at_zero": {
+        "mean": 0.9933002341311215,
+        "std": 0.04608707019045994,
+        "min": 0.960544611181852,
+        "max": 1.0718269438853267
+      },
+      "first_layer_gamma_change_median": {
+        "mean": 0.0,
+        "std": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "first_layer_gamma_change_mean": {
+        "mean": 0.0,
+        "std": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "aufc_activation_GNN-LRP, walks": {
+        "mean": 1.1349626460248046,
+        "std": 0.05017547357301581,
+        "min": 1.100061542817831,
+        "max": 1.223035481103335
+      },
+      "aufc_activation_GNN-LRP, starting sensors": {
+        "mean": 1.1349407172126438,
+        "std": 0.05014480649722651,
+        "min": 1.100073175416317,
+        "max": 1.2229613577327412
+      },
+      "aufc_activation_GNN-GI, walks": {
+        "mean": 1.1349626460248046,
+        "std": 0.05017547357301581,
+        "min": 1.100061542817831,
+        "max": 1.223035481103335
+      },
+      "aufc_activation_GNN-GI, starting sensors": {
+        "mean": 1.1349407172126438,
+        "std": 0.05014480649722651,
+        "min": 1.100073175416317,
+        "max": 1.2229613577327412
+      },
+      "aufc_activation_random": {
+        "mean": 0.9050277871329435,
+        "std": 0.04958927993594612,
+        "min": 0.869443828287615,
+        "max": 0.9911346507863459
+      },
+      "aufc_pruning_GNN-LRP, walks": {
+        "mean": 0.737514216825132,
+        "std": 0.008471805794119082,
+        "min": 0.7250395359028049,
+        "max": 0.7458087497536019
+      },
+      "aufc_pruning_GNN-LRP, starting sensors": {
+        "mean": 0.8836851056952192,
+        "std": 0.010609692812562506,
+        "min": 0.866629991868858,
+        "max": 0.8921955717622909
+      },
+      "aufc_pruning_GNN-GI, walks": {
+        "mean": 0.737514216825132,
+        "std": 0.008471805794119082,
+        "min": 0.7250395359028049,
+        "max": 0.7458087497536019
+      },
+      "aufc_pruning_GNN-GI, starting sensors": {
+        "mean": 0.8836851056952192,
+        "std": 0.010609692812562506,
+        "min": 0.866629991868858,
+        "max": 0.8921955717622909
+      },
+      "aufc_pruning_random": {
+        "mean": 0.9515777572282911,
+        "std": 0.010299580759924794,
+        "min": 0.9354999835262646,
+        "max": 0.9620900754155385
+      },
+      "same_rows_drift": {
+        "mean": 1.268833875656128e-06,
+        "std": 9.565099070863397e-07,
+        "min": 5.476176738739014e-07,
+        "max": 2.51084566116333e-06
+      },
+      "same_rows_block_moved": {
+        "mean": 0.23210709616541864,
+        "std": 0.2532051858629163,
+        "min": 0.06482111290097237,
+        "max": 0.6684551537036896
+      }
+    },
+    "untrained": {
+      "stays_share_median": {
+        "mean": 1.0000000000000018,
+        "std": 6.710193838915391e-15,
+        "min": 0.9999999999999944,
+        "max": 1.0000000000000115
+      },
+      "stays_share_mean": {
+        "mean": 1.000000000000004,
+        "std": 3.760035443417764e-15,
+        "min": 0.9999999999999996,
+        "max": 1.0000000000000082
+      },
+      "constant_share_median": {
+        "mean": 0.8856001348282051,
+        "std": 0.07818119177119172,
+        "min": 0.7872540711194123,
+        "max": 0.9742603534440916
+      },
+      "constant_share_mean": {
+        "mean": 0.8680187331581294,
+        "std": 0.09202600273516601,
+        "min": 0.7413246831619168,
+        "max": 0.9738208648840825
+      },
+      "cancellation_median": {
+        "mean": 16.502670980467094,
+        "std": 15.05364245979582,
+        "min": 5.770284624467607,
+        "max": 41.68420079207209
+      },
+      "cancellation_mean": {
+        "mean": 111.004289535374,
+        "std": 178.7814586798513,
+        "min": 11.231241903729668,
+        "max": 428.85459215294077
+      },
+      "removal_agreement": {
+        "mean": 0.3605639862076145,
+        "std": 0.10076563803128519,
+        "min": 0.25387901687976705,
+        "max": 0.5120560598821469
+      },
+      "gamma_agreement_0": {
+        "mean": 1.0,
+        "std": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "gamma_agreement_0_0.5_0.25": {
+        "mean": 1.0,
+        "std": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "gamma_agreement_0_1_1": {
+        "mean": 1.0,
+        "std": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "score_at_zero": {
+        "mean": -0.025986582522506862,
+        "std": 0.05912987510436342,
+        "min": -0.08269244001310595,
+        "max": 0.062461988037836466
+      },
+      "first_layer_gamma_change_median": {
+        "mean": 0.0,
+        "std": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "first_layer_gamma_change_mean": {
+        "mean": 0.0,
+        "std": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "aufc_activation_GNN-LRP, walks": {
+        "mean": -0.02502169282694905,
+        "std": 0.05758282230059468,
+        "min": -0.08054136044725677,
+        "max": 0.060481217086007774
+      },
+      "aufc_activation_GNN-LRP, starting sensors": {
+        "mean": -0.025120410157885336,
+        "std": 0.057714639032958044,
+        "min": -0.08093631679347571,
+        "max": 0.06050530225012016
+      },
+      "aufc_activation_GNN-GI, walks": {
+        "mean": -0.02502169282694905,
+        "std": 0.05758282230059468,
+        "min": -0.08054136044725677,
+        "max": 0.060481217086007774
+      },
+      "aufc_activation_GNN-GI, starting sensors": {
+        "mean": -0.025120410157885336,
+        "std": 0.057714639032958044,
+        "min": -0.08093631679347571,
+        "max": 0.06050530225012016
+      },
+      "aufc_activation_random": {
+        "mean": -0.02601066461194294,
+        "std": 0.05791763413330884,
+        "min": -0.08182987321882441,
+        "max": 0.05994315671619202
+      },
+      "aufc_pruning_GNN-LRP, walks": {
+        "mean": 0.003051423617075403,
+        "std": 0.002152178718032188,
+        "min": 0.00061981274913094,
+        "max": 0.006080016399122279
+      },
+      "aufc_pruning_GNN-LRP, starting sensors": {
+        "mean": 0.004099181824912053,
+        "std": 0.00269754261739498,
+        "min": 0.001064003828312729,
+        "max": 0.007955204552089947
+      },
+      "aufc_pruning_GNN-GI, walks": {
+        "mean": 0.003051423617075403,
+        "std": 0.002152178718032188,
+        "min": 0.00061981274913094,
+        "max": 0.006080016399122279
+      },
+      "aufc_pruning_GNN-GI, starting sensors": {
+        "mean": 0.004099181824912053,
+        "std": 0.00269754261739498,
+        "min": 0.001064003828312729,
+        "max": 0.007955204552089947
+      },
+      "aufc_pruning_random": {
+        "mean": 0.004369756462486796,
+        "std": 0.0029138195904250637,
+        "min": 0.001049600367990145,
+        "max": 0.008501481756689163
+      }
+    }
+  },
+  "connection_ranking_agreement_between_seeds": {
+    "pairs": 10,
+    "connections_shared_min": 91,
+    "min": 0.9928651059085841,
+    "median": 0.995843287147635,
+    "max": 0.9982640547857939
+  }
+}
