@@ -22,6 +22,7 @@ from ...graph.adjacency import (
     normalize_adjacency,
 )
 from ...graph.controls import build_random_adjacency, build_rewired_adjacency
+from ...graph.published import build_ren_prior_adjacency, build_zhou_adjacency
 from ...utils.logging_setup import get_logger
 from ...utils.paths import processed_data_dir, raw_data_dir
 from ..labeling import apply_piecewise_rul
@@ -298,6 +299,19 @@ def run_preprocessing(
             n_edges=int(engineering.sum() // 2),
             symbols=kept,
         )
+    elif config.graph == "zhou":
+        # ASSUMPTION A-45: Zhou et al. (2027)'s rules of Table 2 applied to
+        # this run's sensors: every shaft speed joined to every other sensor,
+        # and each sensor to the members of its coupling set (Eqs. 6 to 16)
+        # that are among them; 50 connections for the paper's sensors. Written
+        # up in docs/assumptions/A-45.md.
+        adjacency_raw, symbols = build_zhou_adjacency(config.sensor_set)
+    elif config.graph == "ren":
+        # ASSUMPTION A-45: the pairs Ren et al. (2026, Fig. 2) weight up as
+        # physically coupled, used here as connections, which they never are
+        # there; 55 connections for the paper's sensors. Written up in
+        # docs/assumptions/A-45.md.
+        adjacency_raw, symbols = build_ren_prior_adjacency(config.sensor_set)
     else:  # pragma: no cover - PreprocessingConfig refuses any other name
         raise ValueError(f"Unknown sensor graph {config.graph!r}.")
     adjacency_normalized = normalize_adjacency(

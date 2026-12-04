@@ -561,6 +561,34 @@
       "sha256": "a1df391e7a6dc713fd1ab921b31a203dff4784165cad4ddf6aa8e073b50100be",
       "bytes": 6945826,
       "pages": 16
+    },
+    {
+      "id": "ren2026knowledge",
+      "file": "ren_2026_knowledge_enhanced_spatiotemporal.pdf",
+      "citation": "Ren, S., Han, D., Li, Z., Zheng, C., Zhang, L., & Tang, Q. (2026). A knowledge-enhanced spatiotemporal framework for remaining useful life prediction of aero-engines. Applied Sciences, 16(15), 7419. https://doi.org/10.3390/app16157419",
+      "version": "MDPI publisher version of record: Applied Sciences 2026, 16, 7419. Received 3 June 2026, accepted 22 July 2026, published 24 July 2026. 28 pages.",
+      "licence": "CC BY. Page 1: 'Copyright: © 2026 by the authors. Licensee MDPI, Basel, Switzerland. This article is an open access article distributed under the terms and conditions of the Creative Commons Attribution (CC BY) license.'",
+      "origin": "provided-by-author",
+      "free": false,
+      "source": null,
+      "obtain": "Open access from MDPI, DOI 10.3390/app16157419; this copy was provided by the author and not downloaded twice to confirm its checksum.",
+      "sha256": "5af22c3631abb40db714a595c2a8158669236f5946325e5b3ad764a78dc5aecf",
+      "bytes": 12636547,
+      "pages": 28
+    },
+    {
+      "id": "zhou2027uncertainty",
+      "file": "zhou_2027_uncertainty_coupled_degradation.pdf",
+      "citation": "Zhou, M., Li, Y., Liu, W., Ma, X., & Xu, Z. (2027). Uncertainty-coupled degradation with operating condition matching network for aero-engine remaining useful life prediction. Reliability Engineering & System Safety, 277, 113138. https://doi.org/10.1016/j.ress.2026.113138",
+      "version": "Elsevier publisher version of record: Reliability Engineering and System Safety 277 (2027) 113138, available online 13 July 2026. 19 pages.",
+      "licence": "Publisher copyright (page 1: '© 2026 Elsevier Ltd. All rights are reserved, including those for text and data mining, AI training, and similar technologies.')",
+      "origin": "provided-by-author",
+      "free": false,
+      "source": null,
+      "obtain": "Publisher copy only: through a university library, DOI 10.1016/j.ress.2026.113138.",
+      "sha256": "7f5cd741b688c239778408293a6ceb37cd06fcbec82be691a2f466c976f9f45d",
+      "bytes": 6990496,
+      "pages": 19
     }
   ]
 }

@@ -22,6 +22,9 @@ sensors the model may exchange information between directly.
   that keeps only that count, and one that also keeps every sensor's number of
   connections. See
   [Two graphs drawn at random](#two-graphs-drawn-at-random-with-the-papers-41-connections).
+- `published.py` — two graphs other turbofan studies draw from engine
+  physics, rebuilt on this project's sensors. See
+  [Two other studies' physical graphs](#two-other-studies-physical-graphs).
 
 ## The vocabulary, in one place
 
@@ -472,6 +475,51 @@ connections — so taking the knowledge out takes them out too. A difference
 between Table 3 and either control therefore cannot say which of the three
 made it: the particular pairs, the groups, or the reach.
 
+## Two other studies' physical graphs
+
+Table 3 is one engineer's reading of which sensors belong together. Two other
+studies of the same NASA engines write down their own, and both can be rebuilt
+on this project's fourteen sensors. Training the network on each, with
+nothing else changed, asks whether the paper's choice of connections matters
+for the error, or whether another physical reading does as well or better.
+How each paper was read is this project's choice, recorded with the
+measurements (assumption A-45).
+
+**Zhou et al. (2027)** give rules, not a matrix (their Table 2 and Equations
+2 to 16). Each variable has a "coupling set", the variables that act on it
+directly, and two variables are joined when either is in the other's set.
+On the paper's sensors the rules come down to:
+
+- the three shaft speeds the paper keeps, `Nc`, `Nf` and `NRf`, joined to
+  every other sensor and to each other: 3 × 11 + 3 = 36 connections;
+- `T30` to `T24` and `P30` (the compressor raises both);
+- `Ps30` to `P30`, `phi` to `Ps30` (phi is fuel flow divided by `Ps30`),
+  `P15` to `BPR`;
+- each bleed sensor, `htBleed`, `W31` and `W32`, to `T30`, `P30` and `Ps30`.
+
+That is 50 connections, 26 of them also in Table 3. `T50` ends up joined to
+the three speeds only, because its coupling set names `T48` and `P50`, which
+C-MAPSS does not record. Built by `build_zhou_adjacency`.
+
+**Ren et al. (2026)** never use physics to decide connections: in their
+network two sensors are joined when their readings in the current window are
+correlated strongly enough. Physics enters as a table, their Fig. 2, that
+multiplies each joined pair by 1.4 if they consider the two physically coupled
+and by 0.9 if not. Taking the 1.4 pairs as the connections is this project's
+reading, not their method. Read cell by cell from the figure, it joins 55
+pairs of the paper's sensors, 27 of them also in Table 3, and 61 of the usual
+fourteen, the same 61 their Fig. 3(b) shows for FD001. `phi` is joined to
+every sensor, as are the speeds except among themselves: `Nf`–`Nc`,
+`Nf`–`NRc` and `Nc`–`NRf` are among the light cells. Built by
+`build_ren_prior_adjacency`.
+
+A worked example, in `tests/test_published_graphs.py`: after rescaling by row
+(each sensor keeps an equal share of itself and of every neighbour), `T30`
+has 8 neighbours under Table 3 and under Zhou's rules, so it keeps 1/9 =
+0.1111 of itself. Only 5 of those neighbours are the same: `Nc`, `P30`,
+`T24`, `W31` and `htBleed`. Table 3 alone adds `T50`, `phi` and `Ps30`;
+Zhou's rules alone add `Nf`, `NRf` and `W32`. Under Ren's pairs it has 7 and keeps 1/8 = 0.125.
+
 ## Traps
 - **The transcription is checked when the module is imported.** The bottom of
   `adjacency.py` asserts that the matrix is 14-by-14, symmetric, zero on the
@@ -494,7 +542,12 @@ made it: the particular pairs, the groups, or the reach.
 
 ## Judgement calls made in this folder
 
-All five are recorded in full in `docs/assumptions/`.
+All six are recorded in full in `docs/assumptions/`.
+
+- **How two other studies' physical graphs are read.** Zhou et al.'s rules
+  are applied to the sensors C-MAPSS records, with the shaft speeds joined to
+  each other; Ren et al.'s pairs weighted up are used as connections, which
+  in their network they never are. Argued above (assumption A-45).
 
 - **How `NRc` is joined in the graph for the usual fourteen sensors.** Table 3
   has no row for it. It is joined to `Nc` and to every sensor `Nc` is joined
@@ -542,14 +595,22 @@ All five are recorded in full in `docs/assumptions/`.
 - Kipf, T. N., & Welling, M. (2017). Semi-supervised classification with graph
   convolutional networks. *International Conference on Learning Representations
   (ICLR)*. https://arxiv.org/abs/1609.02907
+- Ren, S., Han, D., Li, Z., Zheng, C., Zhang, L., & Tang, Q. (2026). A
+  knowledge-enhanced spatiotemporal framework for remaining useful life
+  prediction of aero-engines. *Applied Sciences*, 16(15), 7419.
+  https://doi.org/10.3390/app16157419
 - Wen, J.-R., Liang, C.-J., Choy, Y.-S., Fei, C.-W., Li, J., & Keshtegar, B.
   (2026). Explainable spatiotemporal graph neutral network with dynamic SHAP
   enhancement for aeroengine RUL prediction. *Aerospace Science and Technology*,
   168, 110875. https://doi.org/10.1016/j.ast.2025.110875
+- Zhou, M., Li, Y., Liu, W., Ma, X., & Xu, Z. (2027). Uncertainty-coupled
+  degradation with operating condition matching network for aero-engine
+  remaining useful life prediction. *Reliability Engineering & System Safety*,
+  277, 113138. https://doi.org/10.1016/j.ress.2026.113138
 
 ## What each name means
 
-Everything `adjacency.py` and `controls.py` offer.
+Everything `adjacency.py`, `controls.py` and `published.py` offer.
 
 | Name | What it is |
 |---|---|
@@ -569,6 +630,10 @@ Everything `adjacency.py` and `controls.py` offer.
 | `swap_ends(first, second)` | In `controls.py`. One swap: connections `(a, b)` and `(c, d)` become `(a, d)` and `(c, b)`, each with its lower position first. It does not check whether the result is allowed; the rewiring does. |
 | `graph_generator(seed)` | In `controls.py`. The NumPy random number generator both graphs are drawn from, started from the pair (seed, `GRAPH_DRAW_TAG`), which is (seed, 1). |
 | `REWIRING_PROPOSALS` | In `controls.py`. 4,000, the number of swaps a rewiring proposes, measured above. |
+| `build_zhou_adjacency(sensor_set="paper")` | In `published.py`. Zhou et al.'s rules applied to one set's sensors, described above: 50 connections for the paper's set, 59 for the usual one. Same pair of return values. |
+| `build_ren_prior_adjacency(sensor_set="paper")` | In `published.py`. The pairs Ren et al.'s Fig. 2 weights up, as connections: 55 for the paper's set, 61 for the usual one. Same pair of return values. |
+| `ZHOU_SHAFT_SPEEDS`, `ZHOU_COUPLINGS` | In `published.py`. The four shaft speeds of Zhou et al.'s Eq. 5, and the rest of their coupling sets cut down to the sensors C-MAPSS records. |
+| `REN_PRIOR_ROWS` | In `published.py`. Ren et al.'s Fig. 2 for the fifteen sensors either set can hold, one row per sensor, 1 for a dark cell. |
 
 The graph builders all return the same pair — the grid of numbers, then the
 sensor names in row order — so they can be swapped for one another anywhere.

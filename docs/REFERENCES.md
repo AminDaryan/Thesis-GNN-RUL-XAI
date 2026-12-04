@@ -761,6 +761,18 @@ https://doi.org/10.1109/JSEN.2025.3546498
 > ADFG. Copy: [cao_2025_turbofan_rul_gnn.pdf](references/cao_2025_turbofan_rul_gnn.pdf),
 > publisher's version (licensed download).
 
+**Ren, S., Han, D., Li, Z., Zheng, C., Zhang, L., & Tang, Q. (2026).** A
+knowledge-enhanced spatiotemporal framework for remaining useful life
+prediction of aero-engines. *Applied Sciences*, *16*(15), 7419.
+https://doi.org/10.3390/app16157419
+
+> Its table of physically coupled sensor pairs (Fig. 2, page 7), which in its
+> own network only reweights connections found from correlations, is used as
+> a graph of connections in assumption A-45.
+>
+> Copy: [ren_2026_knowledge_enhanced_spatiotemporal.pdf](references/ren_2026_knowledge_enhanced_spatiotemporal.pdf),
+> publisher's version (open access, CC BY), provided by the author.
+
 **Ren, Y., Meng, Z., & Li, J. (2026).** Spatial-temporal graph hybrid neural
 network for remaining useful life prediction of aero-engines. *Reliability
 Engineering & System Safety*, *274*, Article 112433.
@@ -778,6 +790,18 @@ remaining useful life prediction. *Reliability Engineering & System Safety*,
 > choices, found only in other papers' reference lists and not treated as
 > evidence. Not held: a publisher's article with no free copy, through a
 > university library.
+
+**Zhou, M., Li, Y., Liu, W., Ma, X., & Xu, Z. (2027).** Uncertainty-coupled
+degradation with operating condition matching network for aero-engine
+remaining useful life prediction. *Reliability Engineering & System Safety*,
+*277*, 113138. https://doi.org/10.1016/j.ress.2026.113138
+
+> Its rules for joining engine variables (Section 3.1.1, Table 2 and
+> Equations 2 to 16, pages 5 to 7) are rebuilt as a sensor graph in
+> assumption A-45.
+>
+> Copy: [zhou_2027_uncertainty_coupled_degradation.pdf](references/zhou_2027_uncertainty_coupled_degradation.pdf),
+> publisher's version, provided by the author.
 
 ---
 

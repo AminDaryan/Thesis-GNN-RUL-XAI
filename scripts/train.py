@@ -172,7 +172,10 @@ def main() -> int:
                              "joins 41 pairs chosen at random and 'rewired' "
                              "rewires the paper's graph keeping every sensor's "
                              "number of connections, each drawn from the seed "
-                             "the data is prepared under (A-41)")
+                             "the data is prepared under (A-41); 'zhou' "
+                             "and 'ren' are the physical graphs of Zhou et "
+                             "al. (2027) and Ren et al. (2026) rebuilt on "
+                             "the run's sensors (A-45)")
     parser.add_argument("--adjacency-norm", choices=("symmetric", "row"),
                         default=None,
                         help="Overrides the config. See assumption A-21")
@@ -496,7 +499,9 @@ def main() -> int:
     # its graph, so it cannot be said that it never trained on one of these;
     # what keeps them from that row is this project's choice (A-19, A-41).
     undescribed = {"correlation": "graph built from correlations",
-                   "random": "graph drawn at random", "rewired": "rewiring of its graph"}
+                   "random": "graph drawn at random", "rewired": "rewiring of its graph",
+                   "zhou": "graph from Zhou et al.'s rules",
+                   "ren": "graph from Ren et al.'s coupled pairs"}
     if preprocessing.graph in undescribed:
         print(f"For its network the paper describes no {undescribed[preprocessing.graph]}, "
               "and its\n'w/o Physics prior' row never says what replaced its graph. Only the\n"

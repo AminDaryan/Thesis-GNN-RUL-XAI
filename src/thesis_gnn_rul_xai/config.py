@@ -61,9 +61,13 @@ NRC_CONNECTIONS: tuple[str, ...] = ("like_nc", "like_nc_and_t24")
 # "rewired" swaps the ends of the paper's own edges until which pairs are
 # joined is random but every sensor keeps its number of connections
 # (ASSUMPTION A-41: one graph per seed, redrawn until every sensor can reach
-# every other).
-SensorGraph = Literal["physics", "complete", "correlation", "random", "rewired"]
-SENSOR_GRAPHS: tuple[str, ...] = ("physics", "complete", "correlation", "random", "rewired")
+# every other). "zhou" and "ren" are two other studies' graphs drawn from engine
+# physics, rebuilt on the run's sensors: the coupling rules of Zhou et al.
+# (2027), and the pairs Ren et al. (2026) mark as physically coupled
+# (ASSUMPTION A-45).
+SensorGraph = Literal["physics", "complete", "correlation", "random", "rewired", "zhou", "ren"]
+SENSOR_GRAPHS: tuple[str, ...] = (
+    "physics", "complete", "correlation", "random", "rewired", "zhou", "ren")
 
 # The two ways of rescaling that graph before the network uses it.
 # ASSUMPTION A-21 covers the choice. Applied by normalize_adjacency() in
