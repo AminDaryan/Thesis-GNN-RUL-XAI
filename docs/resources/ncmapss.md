@@ -169,7 +169,7 @@ in the assumptions log.
   the very answer the explanations are to be checked against. Two graphs are
   offered: every input joined to every other, and the 41 most strongly
   correlated pairs of the training engines, as many pairs as the paper's graph
-  for C-MAPSS has. The labelled graph layers of assumption A-46 are refused,
+  for C-MAPSS has. The labelled graph layers (assumption A-46) are refused,
   since their labels belong to C-MAPSS's Table 3.
 - **Splits.** The file's development engines are the training engines, and the
   test engines stay the test engines. Engines held back for checking progress

@@ -35,10 +35,11 @@ The first entry of each tuple is the dataset's default.
 **Why the N-CMAPSS fields are what they are.** Each one is a choice, written
 up with its sources:
 
-- [A-47](../../../../docs/assumptions/A-47.md): the 18 inputs and the two graphs.
-- [A-48](../../../../docs/assumptions/A-48.md): one row per flight.
-- [A-49](../../../../docs/assumptions/A-49.md): every test window scored, one
-  operating condition.
+- The 18 inputs and the two graphs
+  ([assumption A-47](../../../../docs/assumptions/A-47.md)).
+- One row per flight ([assumption A-48](../../../../docs/assumptions/A-48.md)).
+- Every test window scored, and one operating condition
+  ([assumption A-49](../../../../docs/assumptions/A-49.md)).
 
 **Adding a dataset.** Add a `DatasetSpec` here, its sensor set in
 [`sensors`](../sensors/README.md), its reader beside

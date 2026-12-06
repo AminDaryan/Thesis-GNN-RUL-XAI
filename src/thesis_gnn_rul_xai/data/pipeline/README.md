@@ -509,9 +509,10 @@ places ask the dataset's spec:
 `diagnostics` gains three keys for N-CMAPSS only: `dataset`, `ncmapss_file`
 (what the reader recorded: file, engines, samples, the label's spread within a
 flight) and `share_of_training_labels_capped`, the share of training rows
-whose label the ceiling of A-01 cut. N-CMAPSS engines live up to about 100
-flights (Arias Chao et al., 2021, Section 3.2), so the ceiling of 125 may cut
-few or none; the number says how many. A C-MAPSS run's record is unchanged.
+whose label was cut by the ceiling (assumption A-01). N-CMAPSS engines live up
+to about 100 flights (Arias Chao et al., 2021, Section 3.2), so the ceiling of
+125 may cut few or none; the number says how many. A C-MAPSS run's record is
+unchanged.
 
 The health parameters never enter this function: `NCMAPSSData.health` is
 read by nothing here ([`ncmapss`](../ncmapss/README.md)).

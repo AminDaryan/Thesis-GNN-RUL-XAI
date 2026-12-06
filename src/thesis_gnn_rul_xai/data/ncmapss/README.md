@@ -23,7 +23,8 @@ below comes as `*_dev` (development engines), `*_test` (test engines) and
 | `Y` | remaining life in flights | Table 3 | label |
 | `A` | unit, cycle, Fc, hs | Table 8 | engine and flight number; `Fc` and `hs` go to the answer key |
 
-Why each signal is or is not an input: [A-47](../../../../docs/assumptions/A-47.md).
+Why each signal is or is not an input is written up with its sources
+([assumption A-47](../../../../docs/assumptions/A-47.md)).
 
 ## What `load_ncmapss_subset(subset, data_dir=..., cache_dir=...)` does
 
