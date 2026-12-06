@@ -158,9 +158,9 @@ def test_where_a_default_comes_from_is_said_once_per_setting():
             untagged_rows.add(field["key"])
         else:
             assert all(c["source"] is None for c in field.get("choices", [])), field["key"]
-    # Three settings whose options come from different places, and two nothing sets.
-    assert untagged_rows == {"graph", "temporal", "spatial", "seed", "device"}
-    for key in ("graph", "temporal", "spatial"):
+    # Four settings whose options come from different places, and two nothing sets.
+    assert untagged_rows == {"dataset", "graph", "temporal", "spatial", "seed", "device"}
+    for key in ("dataset", "graph", "temporal", "spatial"):
         spec = next(f for f in playground.FIELDS if f["key"] == key)
         assert all(c["source"] is not None for c in spec["choices"]), key
 
@@ -440,7 +440,8 @@ def test_the_sub_dataset_is_chosen_from_a_table_of_all_four():
     assert list(options["dataset"]) == ["FD001", "FD002", "FD003", "FD004"]
     payload = {"options": options, "settings": playground.validate_settings({"subset": "FD003"})}
     _form_script(r"""
-const box = form(payload.settings)[0];
+// The Dataset box comes first (C-MAPSS or N-CMAPSS); the sub-dataset box follows it.
+const box = form(payload.settings).find(b => b.includes('data-field="subset"'));
 assert.equal(box.split('<table class="pg-pick">').length - 1, 1);
 assert.ok(box.includes('<div class="pg-pick-wrap" role="radiogroup" aria-labelledby="'));
 // The four figures, named once, above their columns.
@@ -2493,8 +2494,8 @@ def test_an_explanation_opens_on_its_charts_with_one_control_for_each_thing():
     assert form.index('class="pg-form-actions"') < form.index('data-action="explain">Explain</button>')
     assert ".pg-form-actions {" in css
 
-    # The graph layers, like the sub-dataset, have no way back to the default of their own.
-    assert 'if (f.key === "subset" || f.key === "spatial") { return ""; }' in script
+    # The graph layers, like the dataset and the sub-dataset, have no way back to the default of their own.
+    assert 'if (f.key === "dataset" || f.key === "subset" || f.key === "spatial") { return ""; }' in script
 
 
 def test_the_values_over_time_are_drawn_per_sensor_and_in_three_dimensions():
@@ -3103,7 +3104,8 @@ const scaling = value => escapeHtml(fields.normalization.choices.find(c => c.val
 assert.equal(count(menu('run_normalization'), '<option '), 3);
 assert.ok(menu('run_normalization').includes('<option value="minmax_global">' + scaling('minmax_global') + '</option>'));
 assert.ok(menu('run_temporal').includes('<option value="last_cycle">w/o LSTM</option>'));
-assert.equal(count(menu('run_subset'), '<option '), 5);
+// "All" and every sub-dataset of the form, C-MAPSS's and N-CMAPSS's.
+assert.equal(count(menu('run_subset'), '<option '), fields.subset.choices.length + 1);
 for (const choice of fields.spatial.choices) {
   assert.ok(menu('run_spatial').includes('<option value="' + choice.value + '">' + escapeHtml(choice.label) + '</option>'));
 }

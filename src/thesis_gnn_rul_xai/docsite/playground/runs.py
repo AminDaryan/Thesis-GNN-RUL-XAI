@@ -12,7 +12,7 @@ from typing import Any
 import yaml
 
 from ...config import settings_without_notes
-from ...evaluation.published import SUBSETS
+from ...data.datasets import DATASETS, dataset_of_subset
 from .design import caveats
 from .settings import (
     _METHOD_NAMES,
@@ -236,8 +236,9 @@ def _describe(path: Path, name: str | None = None) -> dict[str, Any] | None:
     spatial = _spatial(summary, model if isinstance(model, Mapping) else None)
     subset = str(summary.get("subset", config.get("subset", "")))
     validation_fraction = config.get("validation_fraction", summary.get("validation_fraction"))
+    known = {s for spec in DATASETS.values() for s in spec.subsets}
     row, reason = (paper_row_for(subset, temporal, summary.get("graph"), spatial)
-                   if subset in SUBSETS else (None, "Unknown sub-dataset."))
+                   if subset in known else (None, "Unknown sub-dataset."))
     seeds = int(summary.get("seeds", 0))
     commit = str(summary.get("commit", "unknown"))
     settings_for_caveats = {
@@ -257,6 +258,9 @@ def _describe(path: Path, name: str | None = None) -> dict[str, Any] | None:
         "dirty": commit.endswith("-dirty"),
         "finished": str(summary.get("finished_utc", "")),
         "subset": subset,
+        # Which dataset the sub-dataset belongs to, so the page can word what
+        # a test window is (assumption A-49); every run before 2026-12-05 is C-MAPSS.
+        "dataset": dataset_of_subset(subset) if subset in known else None,
         "seeds": seeds,
         "exploratory": seeds < RESULT_SEEDS,
         "temporal": temporal,

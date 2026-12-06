@@ -39,7 +39,7 @@ Each subfolder does one job. Each has its own README with the detail.
 
 | Folder | What it is for |
 |--------|----------------|
-| `data/` | Turns the raw C-MAPSS text files into model-ready arrays: loading, sensor selection, labels, smoothing, rescaling, sliding windows, and the pipeline that runs those in order. |
+| `data/` | Turns the raw C-MAPSS text files, or an N-CMAPSS `.h5` file, into model-ready arrays: what each dataset offers, loading, sensor selection, labels, smoothing, rescaling, sliding windows, and the pipeline that runs those in order. |
 | `graph/` | Builds the sensor graph — the adjacency matrix that tells the network which sensors are considered connected — and normalises it. |
 | `models/` | The network itself: the graph convolution layer and the full model. |
 | `models/temporal/` | What each sensor node carries: the last cycle, the window's average, or what a per-sensor recurrent network read out of it. |
@@ -211,6 +211,13 @@ independent of the figure they are compared with.
   place and joins it in the graph to `Nc` and to everything `Nc` is joined to,
   the pattern both drawn engineering graphs show for a corrected speed
   (assumption A-44).
+
+- **N-CMAPSS can be read instead of C-MAPSS, never by default.** A subset
+  DS01 to DS08e selects it. The network then takes 14 measured sensors and 4
+  flight conditions, never the health parameters, which are kept aside as the
+  answer key; each flight is averaged into one row; every test window is
+  scored; and only the every-node and the correlation graph are offered
+  (assumptions A-47, A-48 and A-49, `data/datasets/README.md`).
 
 - **The data-driven graph keeps the 41 most strongly correlated sensor pairs.**
   The paper describes no such graph for its network — it computes correlations

@@ -1,7 +1,7 @@
-# `data` — from raw NASA text files to model input
+# `data` — from raw NASA files to model input
 
-This folder does all of the preprocessing. It reads the C-MAPSS text files,
-picks the sensors, builds the labels, smooths and rescales the signals, cuts
+This folder does all of the preprocessing. It reads the C-MAPSS text files or an
+N-CMAPSS file, picks the sensors, builds the labels, smooths and rescales the signals, cuts
 each engine history into fixed-length windows, and hands back plain NumPy
 arrays.
 
@@ -13,15 +13,17 @@ function does.
 > page.** This page carries only what they share: what the dataset is, what the
 > chain looks like end to end, and the two rules that span more than one file.
 > The step-by-step detail — every function, its real input, what happens to that
-> input line by line, and its real output — lives on the seven pages linked
+> input line by line, and its real output — lives on the nine pages linked
 > below.
 
 ---
 
-## The seven files, and where to read about each
+## The nine folders, and where to read about each
 
 | Folder | What it does | Page |
 |---|---|---|
+| `datasets/` | Says, for each dataset (C-MAPSS, N-CMAPSS), which sub-datasets, sensor sets, graphs and rescalings it offers and how its test engines are scored. Every later step asks it instead of testing the dataset's name. | [read](datasets/README.md) |
+| `ncmapss/` | Reads one N-CMAPSS `.h5` file, averages each flight into one row, and keeps the health parameters aside as the answer key. | [read](ncmapss/README.md) |
 | `loading/` | Reads the three text files, checks their shape, and works out a label for every row. | [read](loading/README.md) |
 | `sensors/` | Names all 21 sensors, fixes the 14 the paper keeps and their order, and offers a diagnostic that finds sensors carrying no information. | [read](sensors/README.md) |
 | `labeling/` | Stops the label counting above a ceiling. A healthy engine is labelled "125" rather than "191 flights left", because nothing in the sensors can tell those apart. | [read](labeling/README.md) |
@@ -185,6 +187,9 @@ and each is explained in plain terms on the page of the file it lives in.
 | **A-10** | The seventh dropped sensor is NRc. Section 3.2.2 says seven and names six. | [sensors](sensors/README.md) |
 | **A-23** | An engine shorter than the window is left out, not padded. | [windowing](windowing/README.md) |
 | **A-25** | The split is decided before the scaling is fitted. | [pipeline](pipeline/README.md) |
+| **A-47** | N-CMAPSS: the network takes 14 measured sensors and 4 flight conditions; the health parameters are kept aside as the answer key. | [datasets](datasets/README.md), [ncmapss](ncmapss/README.md) |
+| **A-48** | N-CMAPSS: each flight's samples are averaged into one row. | [ncmapss](ncmapss/README.md) |
+| **A-49** | N-CMAPSS: every test window is scored; all rows are rescaled as one operating condition. | [datasets](datasets/README.md), [pipeline](pipeline/README.md) |
 
 Two observations about the paper, established from data rather than chosen, are
 findings rather than assumptions: that the shortest FD001 test history is 31
@@ -199,7 +204,8 @@ whole FD001 training set — reported on every run rather than quietly corrected
 
 The NASA files are not in this repository, because they are redistributed under
 NASA's own terms. Put `train_FD00X.txt`, `test_FD00X.txt` and `RUL_FD00X.txt`
-into `data/raw/`. When a file is missing, the error quotes the download link, so
+into `data/raw/`; N-CMAPSS `.h5` files go into `data/raw/ncmapss/`
+([`ncmapss`](ncmapss/README.md)). When a file is missing, the error quotes the download link, so
 the fix arrives with the problem — see
 [`loading`](loading/README.md).
 

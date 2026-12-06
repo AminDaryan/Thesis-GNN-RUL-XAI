@@ -65,8 +65,9 @@ names: sliders for Design a run, a magnifying glass for Explain predictions,
 and a clock with a backward arrow for Run history. They are sections that can
 be revisited independently, so they carry no step numbers:
 
-1. **Design a run.** Choose the sub-dataset (one of the four parts of NASA's
-   simulated turbofan engine data, FD001 to FD004), the preprocessing, the
+1. **Design a run.** Choose the dataset (C-MAPSS or N-CMAPSS) and its
+   sub-dataset (FD001 to FD004 of C-MAPSS, DS01 to DS08e of N-CMAPSS), the
+   preprocessing, the
    temporal stage (the part that turns each sensor's window of recent cycles
    into the few numbers per sensor the graph layers receive; the paper's is an
    LSTM, a kind of recurrent network, one for each sensor), the sensor graph
@@ -99,6 +100,20 @@ picture and words, "FD001", above the first arrow, rather than a numbered box.
 They still open their own flowchart, and their tab carries their picture where
 the others carry a number. The steps are then numbered from 1, Preprocessing.
 The author asked for this on 2026-09-26.
+
+**The dataset comes first (since 2026-12-05, at the author's request).** Two
+choices, C-MAPSS (2008) and N-CMAPSS (2021). The sub-dataset table below it
+then lists only that dataset's sub-datasets, with the columns its own paper
+gives (for N-CMAPSS: engines, flight classes, failure modes, degraded modules
+and size, from Table 2 of Arias Chao et al., 2021), and the sensor graph and
+sensor scaling lists offer only what the dataset can take
+(`data/datasets/README.md`). Switching the dataset moves any setting the new
+dataset does not offer to its first choice. The pipeline on the
+right then names the data box after the dataset ("N-CMAPSS DS01"), and every
+flowchart follows: the data box shows the file averaged per flight and the
+answer key set aside (assumptions A-47 and A-48), preprocessing rescales as one
+condition (A-49), and the temporal stage and graph layers draw 18 sensors.
+The dataset is not saved with a run: its sub-dataset names it.
 
 The sub-dataset is chosen from a table (since 2026-11-16, at the author's
 request). Its four rows are FD001 to FD004, and its four columns are the
@@ -340,9 +355,9 @@ with the word Reset did this, and stood beside a small setting's control,
 beside a list's name or under a list, a different place for each kind of
 setting; the author asked for one symbol next to each name in its place.
 Choosing it leaves the keyboard's focus on the setting's control, and Reset
-all leaves it on Reset all. Two
-settings have no symbol of their own, the sub-dataset and the graph layers in
-the network: each is a short list whose first option is the default, so the
+all leaves it on Reset all. Three
+settings have no symbol of their own, the dataset, the sub-dataset and the graph
+layers in the network: each is a short list whose first option is the default, so the
 default is one click away, and Reset all still returns both (the graph layers'
 own Reset was removed on 2026-11-14 at the author's request). The
 inputs only the chosen procedure shows stand directly under its options, on

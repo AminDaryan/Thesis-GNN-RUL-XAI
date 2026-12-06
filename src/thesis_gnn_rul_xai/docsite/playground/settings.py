@@ -6,7 +6,8 @@ import math
 from collections.abc import Mapping
 from typing import Any
 
-from ...evaluation.published import SUBSETS, TRAINING_SETTINGS, published_row
+from ...data.datasets import CMAPSS, DATASETS, NCMAPSS, dataset_of_subset, dataset_spec
+from ...evaluation.published import TRAINING_SETTINGS, published_row
 from ...graph.relations import rgcn_refusal
 
 # Fewer seeds than this is marked as exploratory everywhere it appears.
@@ -52,9 +53,31 @@ def _extension(text: str) -> dict[str, str]:
 # An empty text leaves the tag alone, where the value in the control says it.
 FIELDS: tuple[dict[str, Any], ...] = (
     # -- data: the form's first tab --------------------------------------
+    # The dataset decides which sub-datasets, sensor graphs and sensor
+    # scalings the form offers; data/datasets/ holds those lists, and the page
+    # receives them as "datasets" (commands.options).
+    {"key": "dataset", "group": "data", "label": "Dataset", "kind": "choice",
+     "default": CMAPSS.key,
+     "choices": [
+         {"value": CMAPSS.key, "label": "C-MAPSS (2008)",
+          "about": ("NASA's first simulated turbofan fleet: one reading per flight cycle, 21 sensors, three "
+                    "operating settings. The network takes the paper's 14 sensors and its physics graph."),
+          "source": _paper("Table 5", "")},
+         {"value": NCMAPSS.key, "label": "N-CMAPSS (2021)",
+          "about": ("NASA's second simulated fleet: whole flights recorded under real flight conditions, with the "
+                    "simulated wear of each engine module saved beside the readings. The network takes its 14 "
+                    "measured sensors and 4 flight conditions, averaged to one row per flight; the wear values "
+                    "are kept aside to check explanations against."),
+          "source": _project("assumptions A-47 to A-49 say how this project reads it")},
+     ],
+     "about": ("Chooses which of NASA's two simulated engine datasets the pipeline reads. Every later step "
+               "adapts to it: the sub-datasets, the sensors that become graph nodes, the sensor graphs and "
+               "scalings that can be used, and how test engines are scored."),
+     "source": None},
     {"key": "subset", "group": "data", "label": "Sub-dataset", "kind": "choice",
      "default": "FD001",
-     "choices": [{"value": s, "label": s, "source": None} for s in SUBSETS],
+     "choices": [{"value": s, "label": s, "source": None, "dataset": spec.key}
+                 for spec in DATASETS.values() for s in spec.subsets],
      "about": ("Selects one of NASA's four datasets of simulated engine wear. Each contains separate engines "
                "for training, where the model learns from examples, and testing, where its predictions are "
                "scored. The datasets differ in operating conditions, such as altitude and speed, and in the "
@@ -523,6 +546,9 @@ _PIPELINE, _MODEL, _GRAPHS = "docs/learn/04_the_pipeline.md", "docs/learn/05_the
 _TEMPORAL, _TRAINING = "src/thesis_gnn_rul_xai/models/temporal/README.md", "src/thesis_gnn_rul_xai/training/README.md"
 _READ_MORE: dict[str, tuple[str, str]] = {
     "subset": ("docs/learn/01_the_problem.md", "The data: NASA's C-MAPSS engines"),
+    "dataset": ("docs/resources/ncmapss.md", "N-CMAPSS and C-MAPSS side by side"),
+    "dataset=cmapss": ("docs/resources/cmapss.md", "C-MAPSS dataset (2008)"),
+    "dataset=ncmapss": ("docs/resources/ncmapss.md", "N-CMAPSS dataset (2021)"),
     "procedure": (_TRAINING, "Validation is optional, and what changes without it"),
     "validation_fraction": (_TRAINING, "Validation is optional, and what changes without it"),
     "early_stopping": (_TRAINING, "Validation is optional, and what changes without it"),
@@ -590,6 +616,10 @@ _STEP_DOCUMENTS = {
     **dict.fromkeys(("Sensor graph", "Rescale the graph"), _GRAPHS),
     **dict.fromkeys(("Graph layer 1", "Graph layer 2", "Graph layer 3", "Flatten", "Fully connected",
                      "Predicted life fraction", "Scale to cycles"), _MODEL),
+    # The steps only N-CMAPSS has (assumptions A-47 to A-49), explained on its page.
+    **dict.fromkeys(("Average each flight", "Development engines", "Test engines to failure", "Read the labels", "Read the test labels",
+                     "Keep the answer key aside", "Select 18 inputs for the model", "One condition for rescaling"),
+                    "docs/resources/ncmapss.md"),
     # ASSUMPTION A-46: the steps of the graph layers with labelled connections.
     "Label the connections": "src/thesis_gnn_rul_xai/graph/README.md",
     **dict.fromkeys(("Labelled graph layer 1", "Labelled graph layer 2", "Labelled graph layer 3"),
@@ -619,6 +649,9 @@ _STEP_HEADINGS = {
     "Predicted life fraction": "6 — Predicted life fraction",
     "Scale to cycles": "7 — Scale to cycles",
     "Label the connections": "Labels for the connections",
+    **dict.fromkeys(("Average each flight", "Development engines", "Test engines to failure", "Read the labels", "Read the test labels",
+                     "Keep the answer key aside", "Select 18 inputs for the model", "One condition for rescaling"),
+                    "How this project reads N-CMAPSS"),
     **dict.fromkeys(("Labelled graph layer 1", "Labelled graph layer 2", "Labelled graph layer 3"),
                     "Graph layers with labelled connections"),
 }
@@ -695,6 +728,11 @@ def validate_settings(payload: Mapping[str, Any]) -> dict[str, Any]:
                 )
             value = [_number(spec, width, integer=True) for width in value]
         settings[spec["key"]] = value
+    # The dataset is named twice, by its own setting and by the sub-dataset;
+    # the two must agree, and the dataset decides the graphs and scalings.
+    refusal = dataset_refusal(settings)
+    if refusal:
+        raise SettingsError(refusal)
     # The form offers neither graph drawn at random, so the check above refuses
     # them first; this keeps the training script's own refusal in force should
     # it ever offer one.
@@ -704,10 +742,27 @@ def validate_settings(payload: Mapping[str, Any]) -> dict[str, Any]:
     # ASSUMPTION A-46: the labels belong to the physics graph's 41 connections,
     # so the training script refuses labelled graph layers on any other graph.
     if settings["spatial"] == "rgcn":
-        refusal = rgcn_refusal(settings["graph"])
+        refusal = rgcn_refusal(settings["graph"], sensor_set_of(settings))
         if refusal:
             raise SettingsError(refusal)
     return settings
+
+
+def dataset_refusal(settings: Mapping[str, Any]) -> str:
+    """Why the chosen dataset cannot take these settings, or an empty string when it can."""
+    spec = dataset_spec(settings["dataset"])
+    if dataset_of_subset(settings["subset"]) != spec.key:
+        return f"{settings['subset']} is not a sub-dataset of {spec.label}; choose one of {list(spec.subsets)}."
+    for key, offered in (("graph", spec.graphs), ("normalization", spec.normalizations)):
+        if settings[key] not in offered:
+            return (f"{spec.label} cannot take {_BY_KEY[key]['label']} {settings[key]!r}; it offers "
+                    f"{list(offered)} (data/datasets/README.md says why).")
+    return ""
+
+
+def sensor_set_of(settings: Mapping[str, Any]) -> str:
+    """The sensor set a run of these settings uses: the dataset's first (the paper's 14 for C-MAPSS)."""
+    return dataset_spec(settings.get("dataset") or CMAPSS.key).sensor_sets[0]
 
 
 def fixed_graph_refusal(settings: Mapping[str, Any]) -> str:
@@ -728,6 +783,10 @@ def paper_row_for(
     subset: str, temporal: str | None, graph: str | None, spatial: str | None = None
 ) -> tuple[dict[str, Any] | None, str]:
     """The row of the paper a configuration may be set beside, or why there is none."""
+    if subset not in CMAPSS.subsets:
+        # Wen et al. (2026) report C-MAPSS only (their Table 5).
+        return None, (f"The paper reports C-MAPSS only, so no row describes a run on {subset} "
+                      "(N-CMAPSS).")
     # A run stored before the graph layers could be left out recorded no
     # choice, and every such run has them.
     spatial = spatial or "gcn"

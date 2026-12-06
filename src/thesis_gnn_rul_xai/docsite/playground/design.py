@@ -7,7 +7,8 @@ from collections.abc import Mapping
 from functools import lru_cache
 from typing import Any
 
-from ...evaluation.published import DATASET_DESCRIPTION, SUBSETS
+from ...data.datasets import CMAPSS, DatasetSpec, dataset_of_subset, dataset_spec
+from ...evaluation.published import DATASET_DESCRIPTION
 from .commands import preprocessing_settings
 from .settings import (
     _BY_KEY,
@@ -16,6 +17,42 @@ from .settings import (
     fixed_graph_refusal,
     read_more,
 )
+
+# -- what differs between the two datasets ------------------------------------
+# Every function below that words or counts something by dataset asks these
+# four, so C-MAPSS and N-CMAPSS never diverge silently. data/datasets/ holds
+# the facts; these only read them for a sub-dataset.
+
+
+def _dataset_of(subset: str) -> DatasetSpec:
+    """The dataset a sub-dataset belongs to."""
+    return dataset_spec(dataset_of_subset(subset))
+
+
+def _symbols_of(subset: str) -> tuple[str, ...]:
+    """The graph nodes a playground run of this sub-dataset uses: the paper's 14, or N-CMAPSS's 18 (A-47)."""
+    from ...data.sensors import sensor_symbols
+
+    return sensor_symbols(_dataset_of(subset).sensor_sets[0])
+
+
+def _table_columns(subset: str) -> tuple[int, int, int]:
+    """Columns of the working table: as read, with the label, and with the operating condition added."""
+    from ...data.sensors import RAW_COLUMNS, sensor_symbols
+
+    if _dataset_of(subset).key == "ncmapss":
+        # Engine, flight, 4 flight conditions and 14 measured sensors per flight.
+        read = 2 + len(sensor_symbols("ncmapss"))
+    else:
+        read = len(RAW_COLUMNS)
+    return read, read + 1, read + 2
+
+
+def _example_column(subset: str) -> str:
+    """The column the worked examples follow: T24, which both datasets measure."""
+    from ...data.sensors import symbol_to_column
+
+    return "T24" if _dataset_of(subset).key == "ncmapss" else symbol_to_column("T24")
 
 
 def caveats(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -98,7 +135,11 @@ def caveats(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
                 + ("one seed and serves every seed." if settings.get("fixed_split")
                    else "each seed, so every seed is given a different graph."))
     subset, window = settings.get("subset"), settings.get("window_size")
-    if subset in SUBSETS and isinstance(window, int) and not isinstance(window, bool):
+    if subset in _NCMAPSS_SUBSETS:
+        add("info", "A-49", "Every window of each N-CMAPSS test engine is scored, not only its last, because "
+            "these engines are recorded until they fail. Scores are therefore not comparable with C-MAPSS "
+            "scores, and the paper reports no N-CMAPSS figures to set beside them.")
+    if subset in CMAPSS.subsets and isinstance(window, int) and not isinstance(window, bool):
         counted = dataset_facts(str(subset), window)["counted"]
         if counted and counted["left_out"] > 0:
             one = counted["left_out"] == 1
@@ -110,6 +151,9 @@ def caveats(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         add("info", "", "Keeping the same held-back engines across seeds leaves out variation "
             "due to choosing a different group of engines.")
     return notes
+
+
+_NCMAPSS_SUBSETS = dataset_spec("ncmapss").subsets
 
 
 def _test_lengths(subset: str) -> tuple[int, ...]:
@@ -131,13 +175,20 @@ def _read_test_lengths(subset: str) -> tuple[int, ...]:
 
 
 def dataset_facts(subset: str, window_size: int) -> dict[str, Any]:
-    """What Table 5 says about a sub-dataset, and how many test engines this window leaves out."""
-    facts: dict[str, Any] = {
-        "table5": DATASET_DESCRIPTION[subset],
-        "counted": None,
-        "files": _file_facts(subset),
-    }
-    lengths = _test_lengths(subset)
+    """What the dataset paper says about a sub-dataset, and how many test engines this window leaves out."""
+    if _dataset_of(subset).key == "ncmapss":
+        from ...data.ncmapss import SUBSET_DESCRIPTION
+
+        files = _file_facts(subset)
+        lengths = tuple(files["test_lengths"]) if files else ()
+        facts: dict[str, Any] = {"table2": SUBSET_DESCRIPTION[subset], "counted": None, "files": files}
+    else:
+        facts = {
+            "table5": DATASET_DESCRIPTION[subset],
+            "counted": None,
+            "files": _file_facts(subset),
+        }
+        lengths = _test_lengths(subset)
     if lengths:
         # An engine shorter than the window yields no window at all (A-23).
         facts["counted"] = {
@@ -174,7 +225,6 @@ class _NoTorch(Exception):
 def _network(settings: Mapping[str, Any], matrix: Any = None) -> Any:
     """The network these settings build, for real, on the given sensor graph or one that stands in for it."""
     try:
-        from ...data.sensors import PAPER_SENSOR_SYMBOLS
         from ...graph.adjacency import (
             build_fully_connected_adjacency,
             build_physics_adjacency,
@@ -190,18 +240,21 @@ def _network(settings: Mapping[str, Any], matrix: Any = None) -> Any:
     # The correlation graph needs the training engines, which a preview does not
     # load. The layers and their parameter counts do not depend on which edges
     # the graph has, so the paper's graph stands in for it when none is given.
+    symbols = _symbols_of(settings["subset"])
     if matrix is None:
-        matrix, symbols = build_physics_adjacency()
-        if settings["graph"] == "complete":
+        # N-CMAPSS has no physics graph (A-47); every sensor joined stands in.
+        if settings["graph"] == "complete" or _dataset_of(settings["subset"]).key == "ncmapss":
             matrix, _ = build_fully_connected_adjacency(len(symbols))
+        else:
+            matrix, _ = build_physics_adjacency()
     return build_model(
         normalize_adjacency(matrix, method=settings["adjacency_normalization"]),
         _model_config(settings, ModelConfig),
         window_size=int(settings["window_size"]),
         rul_max=int(settings["rul_max"]),
-        # The playground offers the paper's 14 sensors only; the labelled graph
-        # layers look up each connection's label by these names (A-46).
-        sensor_symbols=PAPER_SENSOR_SYMBOLS,
+        # The paper's 14 sensors for C-MAPSS, the labelled graph layers looking
+        # up each connection's label by these names (A-46); N-CMAPSS's 18 (A-47).
+        sensor_symbols=symbols,
     )
 
 
@@ -261,13 +314,18 @@ def stage_detail(stage: str, settings: Mapping[str, Any]) -> dict[str, Any]:
     if stage not in builders:
         raise SettingsError(f"stage must be one of {list(STAGES)}, got {stage!r}.")
     from ...data.loading import DOWNLOAD_URL
+    from ...data.ncmapss import DOWNLOAD_URL as NCMAPSS_DOWNLOAD_URL
 
     answer: dict[str, Any] = {"stage": stage, "steps": []}
     needs_files = stage in ("data", "preprocessing") or (
         stage == "graph" and settings["graph"] == "correlation" and _graph_layers(settings))
     if needs_files and not _files_present(settings["subset"]):
-        answer["note"] = (f"The NASA files for {settings['subset']} are not in data/raw/, so nothing here is "
-                          f"counted. They can be downloaded from {DOWNLOAD_URL}")
+        answer["note"] = (
+            f"The N-CMAPSS file for {settings['subset']} is not under data/raw/, so nothing here is counted. "
+            f"It comes in the zip at {NCMAPSS_DOWNLOAD_URL}"
+            if _dataset_of(settings["subset"]).key == "ncmapss" else
+            f"The NASA files for {settings['subset']} are not in data/raw/, so nothing here is "
+            f"counted. They can be downloaded from {DOWNLOAD_URL}")
     try:
         answer["steps"] = builders[stage](settings)
     except _Undescribable as reason:
@@ -357,14 +415,12 @@ def _branch(*steps: dict[str, Any]) -> dict[str, Any]:
     return {"kind": "branch", "steps": list(steps)}
 
 
-def _networks(stage: Any, kind: str, window: int, shared: bool) -> dict[str, Any]:
+def _networks(stage: Any, kind: str, window: int, shared: bool, sensors: tuple[str, ...]) -> dict[str, Any]:
     """The recurrent networks of a temporal stage, for drawing them one by one and one from inside."""
-    from ...data.sensors import PAPER_SENSOR_SYMBOLS
-
     cell = stage.cells[0]
     gates = 4 if kind == "lstm" else 3
     learned = sum(p.numel() for p in cell.parameters())
-    return {"kind": kind, "shared": shared, "sensors": list(PAPER_SENSOR_SYMBOLS), "window": window,
+    return {"kind": kind, "shared": shared, "sensors": list(sensors), "window": window,
             "hidden": int(cell.hidden_size), "inputs": int(cell.input_size), "learned_each": int(learned),
             "per_gate": int(learned // gates), "gates": gates}
 
@@ -429,9 +485,17 @@ def _label_of(key: str, value: Any) -> str:
 
 
 def _files_present(subset: str) -> bool:
-    """Whether all three NASA files of a sub-dataset are in data/raw/."""
+    """Whether the NASA files of a sub-dataset are in data/raw/: three text files, or one N-CMAPSS file."""
     from ...utils.paths import raw_data_dir
 
+    if _dataset_of(subset).key == "ncmapss":
+        from ...data.ncmapss import find_subset_file
+
+        try:
+            find_subset_file(subset, raw_data_dir())
+        except FileNotFoundError:
+            return False
+        return True
     return all((raw_data_dir() / f"{kind}_{subset}.txt").is_file() for kind in ("train", "test", "RUL"))
 
 
@@ -449,6 +513,8 @@ def _file_counts(subset: str) -> dict[str, Any]:
     )
     from ...utils.paths import raw_data_dir
 
+    if _dataset_of(subset).key == "ncmapss":
+        return _ncmapss_file_counts(subset)
     folder = raw_data_dir()
     train, test = read_cmapss_frame(folder / f"train_{subset}.txt"), read_cmapss_frame(folder / f"test_{subset}.txt")
     check = detect_uninformative_sensors(train)
@@ -484,6 +550,51 @@ def _file_counts(subset: str) -> dict[str, Any]:
             "flat": [s for s in PAPER_SENSOR_SYMBOLS if s in check["constant"] + check["low_resolution"]]}
 
 
+def _ncmapss_file_counts(subset: str) -> dict[str, Any]:
+    """Flights and engines of one N-CMAPSS file after averaging each flight (A-48), counted from it."""
+    from ...data.ncmapss import load_ncmapss_subset
+    from ...data.sensors import (
+        CYCLE_COL,
+        NCMAPSS_FLIGHT_CONDITIONS,
+        NCMAPSS_MEASUREMENTS,
+        UNIT_COL,
+        detect_uninformative_sensors,
+        sensor_symbols,
+    )
+    from ...utils.paths import processed_data_dir, raw_data_dir
+
+    data = load_ncmapss_subset(subset, data_dir=raw_data_dir(), cache_dir=processed_data_dir() / "ncmapss")
+    train, test = data.train, data.test
+    kept = sensor_symbols("ncmapss")
+    check = detect_uninformative_sensors(train, signals=[(s, s) for s in kept])
+    train_lengths, test_lengths = train.groupby(UNIT_COL).size(), test.groupby(UNIT_COL).size()
+    sample_columns = [
+        {"key": UNIT_COL, "label": "Engine", "detail": UNIT_COL},
+        {"key": CYCLE_COL, "label": "Flight", "detail": CYCLE_COL},
+        *[{"key": s.symbol, "label": s.symbol, "detail": "flight condition"} for s in NCMAPSS_FLIGHT_CONDITIONS],
+        *[{"key": s.symbol, "label": s.symbol, "detail": "measured"} for s in NCMAPSS_MEASUREMENTS],
+    ]
+    sample_keys = [column["key"] for column in sample_columns]
+    first_unit = int(train[UNIT_COL].iloc[0])
+    sample = train.loc[train[UNIT_COL] == first_unit, sample_keys].head(10)
+    first_test = int(test[UNIT_COL].iloc[0])
+    source = str(data.diagnostics.get("file", f"N-CMAPSS_{subset}.h5"))
+    return {"file": source, "train_rows": len(train), "train_engines": int(train[UNIT_COL].nunique()),
+            "test_rows": len(test), "test_engines": int(test[UNIT_COL].nunique()),
+            "labels": len(test), "samples": data.diagnostics.get("samples"),
+            "label_example": {"train_unit": first_unit,
+                              "train_first_rul": int(train.loc[train[UNIT_COL] == first_unit, "rul"].iloc[0]),
+                              "test_unit": first_test},
+            "train_history": {"shortest": int(train_lengths.min()), "longest": int(train_lengths.max())},
+            "test_history": {"shortest": int(test_lengths.min()), "longest": int(test_lengths.max())},
+            "test_lengths": [int(n) for n in test_lengths.tolist()],
+            "sample": {"source": f"{source}, development engines, averaged per flight", "columns": sample_columns,
+                       "rows": [{key: (int(row[key]) if key in (UNIT_COL, CYCLE_COL)
+                                       else round(float(row[key]), 4)) for key in sample_keys}
+                                for _, row in sample.iterrows()]},
+            "flat": [s for s in kept if s in check["constant"] + check["low_resolution"]]}
+
+
 def _file_facts(subset: str) -> dict[str, Any] | None:
     """The counts above, or None while the files are missing; a missing file is never remembered."""
     return _file_counts(subset) if _files_present(subset) else None
@@ -505,9 +616,10 @@ def _prepared(key: tuple[tuple[str, Any], ...]) -> dict[str, Any]:
     train_units, held_units = split_units_by_id(raw.unit.unique(), validation_fraction=config.validation_fraction,
                                                seed=config.seed)
     sample = raw.head(3)
-    smooth = apply_ewma(sample, ["sensor_2"], alpha=config.smoothing_alpha)
-    examples = [{"engine": int(row.unit), "cycle": int(row.cycle), "reading": float(row.sensor_2),
-                 "life": int(row.rul)} for row in sample.itertuples()]
+    column = _example_column(config.subset)
+    smooth = apply_ewma(sample, [column], alpha=config.smoothing_alpha)
+    examples = [{"engine": int(row["unit"]), "cycle": int(row["cycle"]), "reading": float(row[column]),
+                 "life": int(row["rul"])} for _, row in sample.iterrows()]
     available = [data for data in (run.train, run.validation) if len(data)]
     first = min(available, key=lambda data: int(data.units.min()))
     engine = int(first.units.min())
@@ -518,8 +630,8 @@ def _prepared(key: tuple[tuple[str, Any], ...]) -> dict[str, Any]:
             "kept": len(train_units), "held": len(held_units),
             "train_rows": int(raw.unit.isin(train_units).sum()), "held_rows": int(raw.unit.isin(held_units).sum()),
             "conditions": int(run.condition_encoder.n_detected), "adjacency": run.adjacency_raw.copy(),
-            "example_rows": examples, "smoothed": smooth.sensor_2.tolist(),
-            "rescaled": run.frames["train"].loc[sample.index, "sensor_2"].tolist(),
+            "example_rows": examples, "smoothed": smooth[column].tolist(),
+            "rescaled": run.frames["train"].loc[sample.index, column].tolist(),
             "window_example": {"engine": engine, "windows": windows}}
 
 
@@ -533,33 +645,125 @@ def _prepared_for(settings: Mapping[str, Any]) -> dict[str, Any] | None:
     del key["adjacency_normalization"]
     if key["graph"] != "correlation":
         del key["graph"]
+        if _dataset_of(settings["subset"]).key != "cmapss":
+            # The default graph, Table 3's, is C-MAPSS's only (A-47).
+            key["graph"] = _dataset_of(settings["subset"]).graphs[0]
     with _PREPARE_LOCK:
         return _prepared(tuple(sorted(key.items())))
 
 
-def _table_outputs(facts: dict[str, Any] | None, columns: int) -> list[dict[str, str]]:
+def _table_outputs(facts: dict[str, Any] | None, columns: int,
+                   names: tuple[str, str] = ("Training file", "Test file")) -> list[dict[str, str]]:
     """Name both working tables and the meaning of their dimensions."""
     return [{"label": label, "shape": f"({_count(facts[key]) if facts else 'rows'}, {columns})",
              "axes": "rows, columns"}
-            for label, key in (("Training file", "train_rows"), ("Test file", "test_rows"))]
+            for label, key in ((names[0], "train_rows"), (names[1], "test_rows"))]
 
 
-def _window_outputs(run: dict[str, Any] | None, window: int, with_validation: bool) -> list[dict[str, str]]:
+# N-CMAPSS keeps both groups of engines in one file (Arias Chao et al., 2021, Table 3).
+_NCMAPSS_TABLES = ("Development engines", "Test engines")
+
+
+def _tables_of(subset: str) -> tuple[str, str]:
+    """What the two working tables are called for this sub-dataset."""
+    return _NCMAPSS_TABLES if _dataset_of(subset).key == "ncmapss" else ("Training file", "Test file")
+
+
+def _ncmapss_data_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Box 1 for N-CMAPSS: one file, averaged per flight, its answer key set aside, 18 inputs chosen."""
+    from ...data.ncmapss import HEALTH_PARAMETERS
+
+    subset = settings["subset"]
+    facts = _file_facts(subset)
+    read, labelled, _ = _table_columns(subset)
+    raw, with_label = _table_outputs(facts, read, _NCMAPSS_TABLES), _table_outputs(facts, labelled, _NCMAPSS_TABLES)
+    name = facts["file"] if facts else f"N-CMAPSS_{subset}-<number>.h5"
+    flights = _step(
+        "Average each flight",
+        "The file holds many samples per flight (Arias Chao et al., 2021, Table 2 counts millions of rows). "
+        "Each engine's samples of one flight are averaged into one row, so a row is one engine at one flight "
+        "and every later step keeps its meaning of a cycle (assumption A-48). The label and the health state "
+        "keep the flight's first sample's value.",
+        parts=[(name, None)], picture="file", source={"kind": "assumption", "ref": "A-48", "text": ""},
+        outputs=raw)
+    development = _step(
+        "Development engines",
+        "The engines the file marks for development, its arrays ending in _dev (Arias Chao et al., 2021, Table 3). They are recorded until "
+        "they fail, and whole engines may be held back to check training progress.",
+        parts=[("_dev arrays", None)], shape=raw[0]["shape"], picture="file",
+        outputs=[raw[0]])
+    test = _step(
+        "Test engines to failure",
+        "Different engines, kept in the same file in the arrays ending in _test (Table 3). Unlike C-MAPSS they are recorded until they "
+        "fail, and every row carries its remaining life, so the model is scored on every window of each "
+        "test engine (assumption A-49).",
+        parts=[("_test arrays", None)], shape=raw[1]["shape"], picture="file",
+        outputs=[raw[1]])
+    labels = _step(
+        "Read the labels",
+        "The file stores each sample's remaining life in cycles, Y (Arias Chao et al., 2021, Table 3). It is read, not calculated, and never "
+        "becomes a sensor input.",
+        picture="life", outputs=with_label)
+    test_labels = _step(
+        "Read the test labels",
+        "The test engines' remaining life is in the same file, Y_test (Arias Chao et al., 2021, Table 3). "
+        "It is used only to score the predictions.",
+        picture="life", outputs=with_label)
+    answer_key = _step(
+        "Keep the answer key aside",
+        f"The {len(HEALTH_PARAMETERS)} health parameters (Table 7), the health state hs and the flight "
+        "class Fc go into a separate table that never reaches the network. They record which module the "
+        "simulation wore and when, so explanations can be checked against them afterwards (assumption A-47).",
+        picture="select", source={"kind": "assumption", "ref": "A-47", "text": ""}, outputs=with_label)
+    selection = _step(
+        "Select 18 inputs for the model",
+        "The 14 measured sensors (Table 5) and the 4 flight conditions (Table 4) become the graph's nodes. "
+        "Eq. 1 of the dataset paper writes the sensor readings as a function of the flight conditions and the "
+        "health parameters, so the flight conditions are given to tell wear from how the aircraft was flown.",
+        picture="select", source={"kind": "assumption", "ref": "A-47", "text": ""}, outputs=with_label)
+    if facts:
+        ex = facts["label_example"]
+        flights["example"] = {"kind": "change", "before": f"{name}: samples of engine {ex['train_unit']}, flight 1",
+                              "note": "Average every column over the flight's samples.",
+                              "after": f"One row: engine + flight + 4 flight conditions + 14 sensors ({read} columns)."}
+        labels["example"] = {"kind": "change", "before": f"Engine {ex['train_unit']}, flight 1",
+                             "note": "Y of the flight's first sample", "after": f"{ex['train_first_rul']} cycles left"}
+        selection["example"] = {"kind": "change", "before": "4 flight conditions and 14 measured sensors",
+                                "note": "Choose the model's input list without changing the readings.",
+                                "after": ", ".join(_symbols_of(subset))}
+    return [
+        _edge("Read the file", icon="data"),
+        flights,
+        {"kind": "group", "steps": [development, labels, test, test_labels],
+         "lanes": [
+             {"name": "Development data", "steps": [development, labels]},
+             {"name": "Test data", "steps": [test, test_labels]}]},
+        answer_key,
+        selection,
+        _edge("To preprocessing", icon="preprocessing"),
+    ]
+
+
+def _window_outputs(run: dict[str, Any] | None, window: int, with_validation: bool,
+                    nodes: int = 14) -> list[dict[str, str]]:
     """Name each collection's sensor-input shape and its separate remaining-life-answer shape."""
     groups = [("Training", run["train"] if run else None),
               *([("Validation", run["validation"] if run else None)] if with_validation else []),
               ("Test", run["test"] if run else None)]
     purposes = {"Training": "Used to update the model during training", "Validation": "Used to check progress during training",
                 "Test": "Used for final evaluation after training"}
-    return [{"label": label, "shape": f"({_count(n) if n is not None else 'windows'}, 14, {window})",
+    return [{"label": label, "shape": f"({_count(n) if n is not None else 'windows'}, {nodes}, {window})",
              "axes": "windows, sensors, cycles", "targets": f"({_count(n) if n is not None else 'windows'},)"}
             | {"use": purposes[label]}
             for label, n in groups]
 
 
+
 def _data_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Separate the training-file path from the test histories and their answer file."""
     subset = settings["subset"]
+    if _dataset_of(subset).key == "ncmapss":
+        return _ncmapss_data_steps(settings)
     facts = _file_facts(subset)
     raw, labelled = _table_outputs(facts, 26), _table_outputs(facts, 27)
     tag, _ = _decided("subset", subset)
@@ -612,19 +816,38 @@ def _data_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _find_conditions_step(method: str, conditions: int | None, table_more: str) -> dict[str, Any]:
+    """C-MAPSS's grouping of rows by their three operating settings."""
+    return _step(
+        "Find operating conditions",
+        "The three operating settings describe how an engine is run. Their rounded combinations determine "
+        "how many groups to use, up to six. When there is more than one, k-means (a method that groups nearby "
+        "rows) finds representative centres from training engines and assigns each row to its nearest centre. "
+        + ("Rescaling below uses these groups." if method == "minmax_per_condition" else
+           "The chosen rescaling does not use these groups."),
+        parts=[(f"{_plural(conditions, 'condition')} found" if conditions else "", None)], shape=table_more,
+        picture="conditions")
+
+
 def _preprocessing_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Box 2: from labelled rows to windows, in the order the pipeline runs its steps."""
     run = _prepared_for(settings)
     subset, seed = settings["subset"], settings["seed"]
     ceiling, window, stride = int(settings["rul_max"]), int(settings["window_size"]), int(settings["window_stride"])
     fraction = float(settings["validation_fraction"])
-    several = DATASET_DESCRIPTION[subset]["conditions"] > 1
+    spec = _dataset_of(subset)
+    ncmapss = spec.key == "ncmapss"
+    nodes = len(_symbols_of(subset))
+    # N-CMAPSS's flight conditions vary continuously and are inputs (A-49).
+    several = not ncmapss and DATASET_DESCRIPTION[subset]["conditions"] > 1
     # Until the windows are cut, what passes from step to step is the training
-    # file's table: its rows, and 27 columns, one more once the operating
-    # condition is added. The test file's table goes the same way beside it.
+    # file's table: its rows, and its columns with the label (27 for C-MAPSS),
+    # one more once the operating condition is added. The test file's table
+    # goes the same way beside it.
     facts = _file_facts(subset)
     rows = _count(facts["train_rows"]) if facts else "rows"
-    table, table_more = f"({rows}, 27)", f"({rows}, 28)"
+    _, labelled, with_condition = _table_columns(subset)
+    table, table_more = f"({rows}, {labelled})", f"({rows}, {with_condition})"
     steps = [_edge(f"{subset}: recorded engine histories", table, icon="data")]
 
     _, ceiling_note = _decided("rul_max", ceiling)
@@ -683,15 +906,16 @@ def _preprocessing_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
 
     method = settings["normalization"]
     conditions = run["conditions"] if run else None
-    steps.append(_step(
-        "Find operating conditions",
-        "The three operating settings describe how an engine is run. Their rounded combinations determine "
-        "how many groups to use, up to six. When there is more than one, k-means (a method that groups nearby "
-        "rows) finds representative centres from training engines and assigns each row to its nearest centre. "
-        + ("Rescaling below uses these groups." if method == "minmax_per_condition" else
-           "The chosen rescaling does not use these groups."),
-        parts=[(f"{_plural(conditions, 'condition')} found" if conditions else "", None)], shape=table_more,
-        picture="conditions"))
+    if ncmapss:
+        steps.append(_step(
+            "One condition for rescaling",
+            "Every row is put in one group. The flight conditions vary continuously and are inputs of the "
+            "network, so they are not used to group the rows; the rescaling below fits one scale per input "
+            "over all training rows (assumption A-49).",
+            parts=[("1 condition", None)], shape=table_more, picture="conditions",
+            source={"kind": "assumption", "ref": "A-49", "text": ""}))
+    else:
+        steps.append(_find_conditions_step(method, conditions, table_more))
 
     tag, note = _decided("normalization", method)
     formula = ("Subtract each sensor's training mean and divide by its standard deviation, a measure of spread"
@@ -719,17 +943,20 @@ def _preprocessing_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
     left_out = (dataset_facts(subset, window)["counted"] or {}).get("left_out", 0)
     steps.append(_step(
         "Cut into windows",
-        f"A window is {_plural(window, 'consecutive cycle')} from one engine, arranged as 14 sensor histories. "
+        f"A window is {_plural(window, 'consecutive cycle')} from one engine, arranged as {nodes} sensor histories. "
         f"Training-file windows start {every}; each is paired with the remaining life at its final cycle. "
-        "A test engine supplies only its last complete window. Every window keeps its engine's group "
+        + ("A test engine supplies every window, one cycle apart, because it is recorded until it fails "
+           "(assumption A-49). " if ncmapss else "A test engine supplies only its last complete window. ")
+        + "Every window keeps its engine's group "
         "from Hold engines back; there is no new split here. " + note + " " + stride_note
         + (f" {_plural(left_out, 'test engine')} shorter than {_plural(window, 'cycle')} "
                     f"{'is' if left_out == 1 else 'are'} left out (assumption A-23)." if left_out else ""),
         parts=[(_plural(window, "cycle"), "window_size"), (f"a new one {every}", "window_stride")],
-        shape=f"({_count(run['train'] + run['validation'])}, 14, {window})" if run else f"(windows, 14, {window})",
+        shape=(f"({_count(run['train'] + run['validation'])}, {nodes}, {window})" if run
+               else f"(windows, {nodes}, {window})"),
         source=tag, picture="window"))
 
-    steps.append(_edge("To the temporal stage, B windows at a time", f"(B, 14, {window})", icon="temporal"))
+    steps.append(_edge("To the temporal stage, B windows at a time", f"(B, {nodes}, {window})", icon="temporal"))
     _preprocessing_story(steps, settings, run, facts)
     return steps
 
@@ -738,30 +965,43 @@ def _preprocessing_story(steps: list[dict[str, Any]], settings: Mapping[str, Any
                          run: dict[str, Any] | None, facts: dict[str, Any] | None) -> None:
     """Restore both tables' labelled shapes and keep the single-row walkthrough separate from the flow."""
     window = int(settings["window_size"])
+    subset = settings["subset"]
+    ncmapss = _dataset_of(subset).key == "ncmapss"
+    nodes = len(_symbols_of(subset))
+    _, labelled, with_condition = _table_columns(subset)
+    tables = _tables_of(subset)
     opening = steps[0]
     opening["name"] = "Engine histories and remaining-life answers"
-    opening["outputs"] = _table_outputs(facts, 27)
+    opening["outputs"] = _table_outputs(facts, labelled, tables)
     opening["handoff_outputs"] = opening["outputs"]
-    opening["columns"] = "1 engine number + 1 cycle + 3 operating settings + 21 sensor readings + 1 uncapped remaining-life label."
+    opening["columns"] = (
+        "1 engine number + 1 flight + 4 flight conditions + 14 measured sensors, each averaged over the "
+        "flight, + 1 uncapped remaining-life label." if ncmapss else
+        "1 engine number + 1 cycle + 3 operating settings + 21 sensor readings + 1 uncapped remaining-life label.")
     opening["handoff"] = (
-        f"{facts['train_rows']:,} rows · 27 columns" if facts else "Rows · 27 columns"
+        f"{facts['train_rows']:,} rows · {labelled} columns" if facts else f"Rows · {labelled} columns"
     )
     for step in steps[1:-1]:
         picture = step["picture"]
-        step["outputs"] = _table_outputs(facts, 28 if picture in ("conditions", "rescale") else 27)
+        step["outputs"] = _table_outputs(
+            facts, with_condition if picture in ("conditions", "rescale") else labelled, tables)
         if picture in ("hold", "conditions", "rescale"):
             groups = [("Training", run["train_rows"] if run else None),
                       *([("Validation", run["held_rows"] if run else None)]
                         if settings["validation_fraction"] else []),
                       ("Test", facts["test_rows"] if facts else None)]
-            columns = 27 if picture == "hold" else 28
+            columns = labelled if picture == "hold" else with_condition
             step["outputs"] = [{"label": label, "shape": f"({_count(n) if n is not None else 'rows'}, {columns})",
                                 "axes": "rows, columns"} for label, n in groups]
         if picture == "window":
-            step["outputs"] = _window_outputs(run, window, with_validation=bool(settings["validation_fraction"]))
+            step["outputs"] = _window_outputs(run, window, with_validation=bool(settings["validation_fraction"]),
+                                              nodes=nodes)
         step["handoff_outputs"] = step["outputs"]
     steps[-1]["name"] = "To the temporal stage"
-    steps[-1]["outputs"] = [{"label": "Model inputs", "shape": f"(B, 14, {window})", "axes": "windows, sensors, cycles"}]
+    steps[-1]["outputs"] = [{"label": "Model inputs", "shape": f"(B, {nodes}, {window})",
+                             "axes": "windows, sensors, cycles"}]
+    source = (f"{facts['file']}, development engines" if ncmapss and facts
+              else f"train_{subset}.txt")
     if run:
         row = run["example_rows"][1]
         capped = min(row["life"], int(settings["rul_max"]))
@@ -770,12 +1010,12 @@ def _preprocessing_story(steps: list[dict[str, Any]], settings: Mapping[str, Any
         if settings["smoothing"]:
             records.append({"step": "Smooth the sensor", "reading": run["smoothed"][1], "life": capped})
         records.append({"step": "Rescale the sensor", "reading": run["rescaled"][1], "life": capped})
-        opening["walkthrough"] = {"file": f"train_{settings['subset']}.txt", "engine": row["engine"],
+        opening["walkthrough"] = {"file": source, "engine": row["engine"],
                                   "cycle": row["cycle"], "records": records,
                                   "windows": run["window_example"]}
 
         # Keep the real examples available separately from the compact diagram.
-        opening["example"] = {"kind": "rows", "source": f"train_{settings['subset']}.txt",
+        opening["example"] = {"kind": "rows", "source": source,
                               "label_state": "uncapped", "rows": [
             {"engine": item["engine"], "cycle": item["cycle"],
              "reading": item["reading"], "life": item["life"]}
@@ -811,9 +1051,9 @@ def _preprocessing_story(steps: list[dict[str, Any]], settings: Mapping[str, Any
                                    "windows": run["window_example"]["windows"]}
         for step in steps:
             if step.get("example", {}).get("kind") == "change":
-                step["example"]["context"] = f"train_{settings['subset']}.txt · engine {row['engine']} · cycle {row['cycle']}"
+                step["example"]["context"] = f"{source} · engine {row['engine']} · cycle {row['cycle']}"
     else:
-        opening["handoff"] = "Rows · 27 columns"
+        opening["handoff"] = f"Rows · {labelled} columns"
 
 
 def _built(settings: Mapping[str, Any], matrix: Any = None) -> Any:
@@ -876,7 +1116,7 @@ def _temporal_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
                    ("shared" if shared else f"{len(stage.cells)} networks", "shared_across_sensors")],
             shape=f"({rows}, {window}, {hidden})" if shared else f"{nodes} x (B, {window}, {hidden})", learned=cells,
             source=_decided("shared_across_sensors", True)[0] if shared else chosen, picture="recurrent"))
-        steps[-1]["networks"] = _networks(stage, kind, window, shared)
+        steps[-1]["networks"] = _networks(stage, kind, window, shared, _symbols_of(settings["subset"]))
         steps.append(_step(
             "Keep the last hidden state",
             f"Each sensor's network produces {_plural(hidden, 'number')} after each reading. "
@@ -1020,7 +1260,6 @@ def _graph_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Box 4: the sensor graph, the three graph layers and the layers that turn them into remaining life."""
     import numpy as np
 
-    from ...data.sensors import PAPER_SENSOR_SYMBOLS
     from ...graph.adjacency import (
         build_fully_connected_adjacency,
         build_physics_adjacency,
@@ -1031,7 +1270,7 @@ def _graph_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
     if not _graph_layers(settings):
         return _no_graph_steps(settings)
     graph, rescaling, seed = settings["graph"], settings["adjacency_normalization"], settings["seed"]
-    symbols = list(PAPER_SENSOR_SYMBOLS)
+    symbols = list(_symbols_of(settings["subset"]))
     if graph == "correlation":
         run = _prepared_for(settings)
         matrix = run["adjacency"] if run else None
@@ -1090,7 +1329,8 @@ def _graph_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         sums = (" Every row sums to 1." if np.allclose(totals, 1, atol=1e-5) else
                 f" Its rows sum to between {totals.min():.4f} and {totals.max():.4f}, not to 1.")
         if graph == "complete":
-            sums = " On this graph both rescalings give the same table, 1/14 everywhere, so this setting changes nothing."
+            sums = (f" On this graph both rescalings give the same table, 1/{len(symbols)} everywhere, so this "
+                    "setting changes nothing.")
         beyond = sorted((min(a, b, key=symbols.index), max(a, b, key=symbols.index))
                         for a, b, _ in pairs_beyond_reach(np.asarray(matrix), symbols, 3))
         # Pairs no path joins at all: pairs_beyond_reach counts only pairs a path joins.

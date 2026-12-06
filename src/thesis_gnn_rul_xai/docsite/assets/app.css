@@ -1960,6 +1960,9 @@ button.pg-vstep-value:hover { text-decoration: underline; }
 .ev-anchor { fill: var(--fig-axis); }
 .ev-node { cursor: pointer; }
 .ev-node-base { fill: var(--fig-bg); stroke: var(--fig-axis); stroke-width: 1.5; }
+/* N-CMAPSS's flight conditions are inputs but not places on the engine (A-47). */
+.ev-node.is-condition .ev-node-base { stroke-dasharray: 5 4; }
+.ev-group-label { fill: var(--ink-soft); font: 15px var(--sans); }
 .ev-node-value { stroke: none; }
 .ev-node.is-selected .ev-node-base, .ev-node:focus-visible .ev-node-base { stroke: var(--ink); stroke-width: 3.5; }
 .ev-node:hover .ev-node-base { stroke: var(--ink); }

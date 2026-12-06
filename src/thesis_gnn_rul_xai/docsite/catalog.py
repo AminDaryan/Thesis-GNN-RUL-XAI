@@ -84,9 +84,12 @@ _NOTEBOOKS: tuple[_Entry, ...] = (
 _PACKAGE = "src/thesis_gnn_rul_xai"
 _CODE: tuple[_Entry, ...] = (
     (f"{_PACKAGE}/README.md", "Package overview", "reference", 0),
+    ("docs/CODEMAP.md", "Code map: which file does what", "reference", 0),
     ("data/raw/README.md", "Getting the NASA data", "reference", 0),
     (f"{_PACKAGE}/data/README.md", "Preparing the data", "reference", 0),
+    (f"{_PACKAGE}/data/datasets/README.md", "What each dataset offers", "reference", 1),
     (f"{_PACKAGE}/data/loading/README.md", "Reading the files", "reference", 1),
+    (f"{_PACKAGE}/data/ncmapss/README.md", "Reading an N-CMAPSS file", "reference", 1),
     (f"{_PACKAGE}/data/sensors/README.md", "Choosing the sensors", "reference", 1),
     (f"{_PACKAGE}/data/labeling/README.md", "Capping the label", "reference", 1),
     (f"{_PACKAGE}/data/smoothing/README.md", "Smoothing", "reference", 1),
@@ -127,6 +130,7 @@ _CHECKS_AFTER: tuple[_Entry, ...] = (
 # year names the paper, and keeps "GNN-LRP" apart from the taught page of that name.
 _RESOURCES: tuple[_Entry, ...] = (
     ("docs/resources/cmapss.md", "C-MAPSS dataset (2008)", "reference", 0),
+    ("docs/resources/ncmapss.md", "N-CMAPSS dataset (2021)", "reference", 0),
     ("docs/resources/lstm.md", "LSTM (1997)", "reference", 0),
     ("docs/resources/gcn.md", "GCN (2017)", "reference", 0),
     ("docs/resources/shap.md", "SHAP (2017)", "reference", 0),

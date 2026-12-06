@@ -25,8 +25,31 @@
   var otherLocations = {
     NRc: { at: [566, 634], anchor: [634, 347], part: "core", kind: "derived", name: "Corrected core speed", note: "Core speed adjusted for inlet conditions. This is a calculated quantity associated with the same core shaft as Nc, not another probe." }
   };
-  function locationOf(s) { return locations[s] || otherLocations[s]; }
-  var kinds = { station: "Measurement region", shaft: "Shaft quantity", derived: "Calculated quantity", system: "System quantity" };
+  // ASSUMPTION A-31: N-CMAPSS's 18 inputs (A-47) on the same drawing. A sensor both datasets name, with the same
+  // description in both tables (T24, T30, T50, Ps30, P15, Nf, Nc), keeps the C-MAPSS marker above; the rest are placed
+  // by the station their description in Tables 4 and 5 of Arias Chao et al. (2021) names. Alt, Mach and TRA describe
+  // the flight, not a place on the engine, so they stand apart, without a leader.
+  var ncmapssOnly = {
+    Wf: { at: [780, 110], anchor: [726, 216], part: "burner", kind: "system", name: "Fuel flow", note: "The fuel delivered to the combustor. Its fuel-system callout is an illustration, not a probe location." },
+    P2: { at: [176, 160], anchor: [276, 242], part: "fan", kind: "station", name: "Total pressure at the fan inlet", note: "The marker points to the air entering the fan." },
+    P21: { at: [318, 104], anchor: [336, 222], part: "bypass", kind: "station", name: "Total pressure at the fan outlet", note: "The marker points to the air just behind the fan blades." },
+    P24: { at: [566, 634], anchor: [480, 380], part: "lpc", kind: "station", name: "Total pressure at the low-pressure compressor outlet", note: "It shares an outlet region with T24." },
+    P40: { at: [850, 50], anchor: [792, 284], part: "burner", kind: "station", name: "Total pressure at the burner outlet", note: "The marker points to the gas leaving the combustor, before the high-pressure turbine." },
+    T48: { at: [900, 110], anchor: [847, 290], part: "hpt", kind: "station", name: "Total temperature at the high-pressure turbine outlet", note: "The marker points between the two turbines, where gas leaves the high-pressure turbine." },
+    P50: { at: [1090, 140], anchor: [964, 296], part: "lpt", kind: "station", name: "Total pressure at the low-pressure turbine outlet", note: "It shares an outlet region with T50." },
+    T2: { at: [176, 634], anchor: [276, 420], part: "fan", kind: "condition", name: "Total temperature at the fan inlet", note: "A flight condition in N-CMAPSS (Table 4), measured where air enters the fan." },
+    alt: { at: [56, 50], anchor: null, part: "", kind: "condition", name: "Altitude", note: "A flight condition (Table 4): it describes the flight, not a place on the engine." },
+    Mach: { at: [140, 50], anchor: null, part: "", kind: "condition", name: "Flight Mach number", note: "A flight condition (Table 4): it describes the flight, not a place on the engine." },
+    TRA: { at: [224, 50], anchor: null, part: "", kind: "condition", name: "Throttle-resolver angle", note: "A flight condition (Table 4): the throttle setting, not a place on the engine." }
+  };
+  // The 18 in the order the network takes them (data/sensors/, NCMAPSS_SENSOR_SYMBOLS).
+  var ncmapssOrder = ["Wf", "Nf", "Nc", "T24", "T30", "T48", "T50", "P15", "P2", "P21", "P24", "Ps30", "P40", "P50",
+    "alt", "Mach", "TRA", "T2"];
+  var ncmapssLocations = {};
+  ncmapssOrder.forEach(function (s) { ncmapssLocations[s] = ncmapssOnly[s] || locations[s]; });
+  function locationOf(s) { return locations[s] || otherLocations[s] || ncmapssOnly[s]; }
+  var kinds = { station: "Measurement region", shaft: "Shaft quantity", derived: "Calculated quantity", system: "System quantity",
+    condition: "Flight condition" };
   // NASA's copy of the dataset paper as cited; its Technical Reports Server file is an earlier draft.
   var source = "https://c3.ndc.nasa.gov/dashlink/static/media/publication/2008_IEEEPHM_CMAPPSDamagePropagation.pdf";
 
@@ -246,13 +269,14 @@
       var active = lit(s);
       // On the engine a marker's number stands on its outer side, clear of the lines that cross to the other row.
       var outer = state.layout === "engine" && p[1] < AXIS;
-      if (state.layout === "engine" && !solid) {
+      // A flight condition (N-CMAPSS, A-47) is no place on the engine, so it has no leader.
+      if (state.layout === "engine" && !solid && loc.anchor) {
         out += '<path class="ev-leader" opacity="' + (active ? 0.8 : 0.2) + '" d="M' + p[0] + " " + p[1] + " L" + loc.anchor[0] + " " + loc.anchor[1] + '"/>' +
           '<circle class="ev-anchor" cx="' + loc.anchor[0] + '" cy="' + loc.anchor[1] + '" r="3"/>';
       }
       var title = s + ": " + loc.name + "; " + signed(v) + (walks ? " of the score" : " cycles");
       // A marker that is not selected, or not on the chosen walk, turns quiet: rim, tint and words fade, the base stays solid.
-      out += '<g role="button" tabindex="0" data-ev-sensor="' + s + '" data-sensor-tip="' + s + '" data-tip-note="' + esc(signed(v) + (walks ? " of the score" : " cycles")) + '" aria-label="' + esc(title) + '" aria-pressed="' + String(selected === s) + '" class="ev-node' + (selected === s ? " is-selected" : "") + (active ? "" : " is-quiet") + '">';
+      out += '<g role="button" tabindex="0" data-ev-sensor="' + s + '" data-sensor-tip="' + s + '" data-tip-note="' + esc(signed(v) + (walks ? " of the score" : " cycles")) + '" aria-label="' + esc(title) + '" aria-pressed="' + String(selected === s) + '" class="ev-node' + (loc.kind === "condition" ? " is-condition" : "") + (selected === s ? " is-selected" : "") + (active ? "" : " is-quiet") + '">';
       var shape = loc.kind === "station" ? '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="25"' :
         '<rect x="' + (p[0] - 38) + '" y="' + (p[1] - 21) + '" width="76" height="42" rx="9"';
       out += shape + ' class="ev-node-base"/>' + shape + ' fill="' + (v >= 0 ? "var(--fig-accent)" : "var(--fig-warn)") +
@@ -296,7 +320,7 @@
       out += '<g aria-hidden="true" opacity="' + named.toFixed(2) + '">' + shape(rail, "ev-rail") + '<g class="ev-component-label">' + words + "</g></g>";
     }
     if (shares > 0) {
-      out += '<g opacity="' + shares.toFixed(2) + '">' + sensors.map(function (s) {
+      out += '<g opacity="' + shares.toFixed(2) + '">' + sensors.filter(function (s) { return pins[s]; }).map(function (s) {
         var p = locationOf(s).at, a = spot(pins[s]);
         return '<path class="ev-leader" opacity="' + (lit(s) ? 0.8 : 0.2) + '" d="M' + p[0] + " " + p[1] + " L" + a[0] + " " + a[1] + '"/>' +
           '<circle class="ev-anchor" cx="' + a[0] + '" cy="' + a[1] + '" r="3"/>';
@@ -365,7 +389,11 @@
     function stage(entering) {
       var box = container.querySelector(".ev-stage"), first = { az: three.FIRST.az, tilt: three.FIRST.tilt };
       var still = !!host.matchMedia && host.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      pins = pins || sensors.reduce(function (all, s) { all[s] = three.anchor(machine, locationOf(s).anchor); return all; }, {});
+      pins = pins || sensors.reduce(function (all, s) {
+        var spot = locationOf(s).anchor;
+        all[s] = spot ? three.anchor(machine, spot) : null;
+        return all;
+      }, {});
       if (entering || !state.view) { state.view = entering && !still ? { az: 0, tilt: 0 } : first; }
       refresh = function () {
         // How squarely the plane the engine is cut along faces the reader: 1 from the side, 0 edge-on, below 0 from behind.
@@ -444,20 +472,23 @@
     } };
   }
 
-  function mountGuide(container) {
-    var selected = null;
+  // dataset: "ncmapss" for N-CMAPSS's 18 inputs (A-47); anything else gives the paper's fourteen, as before.
+  function mountGuide(container, dataset) {
+    var selected = null, ncmapss = dataset === "ncmapss", table = ncmapss ? ncmapssLocations : locations;
     function render() {
-      var out = '<figcaption>Select a variable to see what it measures. This is the same schematic used in Explain predictions, without explanation scores.</figcaption><div class="ev-scroll" tabindex="0" aria-label="Engine and sensor locations; scroll horizontally"><svg viewBox="' + BOX + '" class="ev-drawing" role="group" aria-label="Engine sensor guide">' + cutaway(selected && locations[selected].part) + names(true);
-      Object.keys(locations).forEach(function (sensor) {
-        var loc = locations[sensor], p = loc.at;
-        out += '<path class="ev-leader" d="M' + p[0] + ' ' + p[1] + ' L' + loc.anchor[0] + ' ' + loc.anchor[1] + '"/>' +
-          '<circle class="ev-anchor" cx="' + loc.anchor[0] + '" cy="' + loc.anchor[1] + '" r="3"/>' +
-          '<g role="button" tabindex="0" data-ev-sensor="' + sensor + '" data-sensor-tip="' + sensor + '" aria-pressed="' + (selected === sensor) + '" aria-label="' + esc(sensor + ': ' + loc.name) + '" class="ev-node' + (selected === sensor ? ' is-selected' : '') + '">' +
+      var out = '<figcaption>Select a variable to see what it measures. ' + (ncmapss ? 'The 14 measured sensors and 4 flight conditions N-CMAPSS gives the network; the drawing is the one used for C-MAPSS.' : 'This is the same schematic used in Explain predictions, without explanation scores.') + '</figcaption><div class="ev-scroll" tabindex="0" aria-label="Engine and sensor locations; scroll horizontally"><svg viewBox="' + BOX + '" class="ev-drawing" role="group" aria-label="Engine sensor guide">' + cutaway(selected && table[selected].part) + (ncmapss ? names(false) : names(true)) +
+        (ncmapss ? label(24, 92, "Flight conditions (w),", ' class="ev-group-label"') +
+          label(24, 110, "not places on the engine", ' class="ev-group-label"') : "");
+      Object.keys(table).forEach(function (sensor) {
+        var loc = table[sensor], p = loc.at;
+        out += (loc.anchor ? '<path class="ev-leader" d="M' + p[0] + ' ' + p[1] + ' L' + loc.anchor[0] + ' ' + loc.anchor[1] + '"/>' +
+          '<circle class="ev-anchor" cx="' + loc.anchor[0] + '" cy="' + loc.anchor[1] + '" r="3"/>' : '') +
+          '<g role="button" tabindex="0" data-ev-sensor="' + sensor + '" data-sensor-tip="' + sensor + '" aria-pressed="' + (selected === sensor) + '" aria-label="' + esc(sensor + ': ' + loc.name) + '" class="ev-node' + (loc.kind === 'condition' ? ' is-condition' : '') + (selected === sensor ? ' is-selected' : '') + '">' +
           (loc.kind === 'station' ? '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="25"' : '<rect x="' + (p[0]-38) + '" y="' + (p[1]-21) + '" width="76" height="42" rx="9"') +
           ' class="ev-node-base"/><text x="' + p[0] + '" y="' + (p[1]+5) + '" class="ev-symbol">' + sensor + '</text></g>';
       });
-      var item = selected && locations[selected];
-      container.innerHTML = out + '</svg></div><div class="ev-details" aria-live="polite"><p>' + (item ? '<strong>' + esc(selected + ': ' + item.name) + '</strong><br>' + esc(item.note) + ' ' + kinds[item.kind] + '.' : 'Circles show measurement regions. Rounded boxes identify shaft, calculated or system quantities. The fourteen model inputs are shown, not all raw-file columns.') + '</p></div><p class="pg-faint">Schematic locations, not exact probe coordinates or fault locations. Parts of one colour turn on one shaft, which is this project’s reading of the colours in Saxena et al. (2008, Fig. 1): <a href="#/doc/docs/resources/cmapss.md#the-engine-and-its-flow-path">how that figure is read</a>. <a href="#/entry/A-31">Placement choices and sources</a></p>';
+      var item = selected && table[selected];
+      container.innerHTML = out + '</svg></div><div class="ev-details" aria-live="polite"><p>' + (item ? '<strong>' + esc(selected + ': ' + item.name) + '</strong><br>' + esc(item.note) + ' ' + kinds[item.kind] + '.' : ncmapss ? 'Circles show measurement regions. Rounded boxes identify shaft or system quantities; dashed boxes are flight conditions. All 18 model inputs are shown; the 14 virtual sensors and the health parameters are not inputs.' : 'Circles show measurement regions. Rounded boxes identify shaft, calculated or system quantities. The fourteen model inputs are shown, not all raw-file columns.') + '</p></div><p class="pg-faint">Schematic locations, not exact probe coordinates or fault locations. ' + (ncmapss ? 'Stations follow the descriptions in Arias Chao et al. (2021, Tables 4 and 5). ' : 'Parts of one colour turn on one shaft, which is this project’s reading of the colours in Saxena et al. (2008, Fig. 1): <a href="#/doc/docs/resources/cmapss.md#the-engine-and-its-flow-path">how that figure is read</a>. ') + '<a href="#/entry/A-31">Placement choices and sources</a></p>';
     }
     container.onclick = function (event) {
       var marker = event.target.closest('[data-ev-sensor]');
@@ -529,5 +560,5 @@
   }
   if (host.document && host.document.addEventListener) { sensorTips(host.document); }
 
-  host.ThesisEngineView = { mount: mount, mountGuide: mountGuide, locations: locations, edgesFor: edgesFor, walkSteps: walkSteps, walkPairs: walkPairs, peaks: peaks, graphPicture: graphPicture, turning: turning, fades: FADES, namesShow: namesShow, machine: machine };
+  host.ThesisEngineView = { mount: mount, mountGuide: mountGuide, locations: locations, ncmapssLocations: ncmapssLocations, edgesFor: edgesFor, walkSteps: walkSteps, walkPairs: walkPairs, peaks: peaks, graphPicture: graphPicture, turning: turning, fades: FADES, namesShow: namesShow, machine: machine };
 })(typeof window === "undefined" ? module.exports : window);

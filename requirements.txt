@@ -30,6 +30,11 @@ seaborn>=0.13
 #     pip install torch --index-url https://download.pytorch.org/whl/cu121
 torch>=2.0
 
+# N-CMAPSS
+#
+# Its files are HDF5; only src/thesis_gnn_rul_xai/data/ncmapss/ reads them.
+h5py>=3.8
+
 # Testing
 pytest>=7.4
 nbformat>=5.9

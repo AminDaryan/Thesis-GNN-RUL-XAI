@@ -25,6 +25,7 @@ from .settings import (
     RESULT_SEEDS,
     _with_more,
     read_more,
+    sensor_set_of,
 )
 
 
@@ -43,6 +44,9 @@ def preprocessing_settings(settings: Mapping[str, Any]) -> dict[str, Any]:
         "validation_fraction": float(settings["validation_fraction"]),
         "seed": int(settings["seed"]),
         "notes": "Written by the playground of the documentation website.",
+        # Named only off its default, so a C-MAPSS run's settings, and their
+        # digest, read as they did before N-CMAPSS was offered (A-47).
+        **({} if sensor_set_of(settings) == "paper" else {"sensor_set": sensor_set_of(settings)}),
     }
 
 
@@ -150,6 +154,48 @@ def _dataset_schema() -> dict[str, Any]:
     }
 
 
+def _ncmapss_schema() -> dict[str, Any]:
+    """What one N-CMAPSS row holds after each flight is averaged (A-48), and every input's meaning."""
+    from ...data.ncmapss import HEALTH_PARAMETERS
+    from ...data.sensors import NCMAPSS_FLIGHT_CONDITIONS, NCMAPSS_MEASUREMENTS
+
+    signals = (*NCMAPSS_MEASUREMENTS, *NCMAPSS_FLIGHT_CONDITIONS)
+    return {
+        "raw_column_count": 2 + len(signals),
+        "column_groups": [
+            {"name": "Engine number", "count": 1, "columns": "unit"},
+            {"name": "Flight number", "count": 1, "columns": "cycle"},
+            {"name": "Flight conditions (w)", "count": len(NCMAPSS_FLIGHT_CONDITIONS),
+             "columns": ", ".join(s.symbol for s in NCMAPSS_FLIGHT_CONDITIONS)},
+            {"name": "Measured sensors (xs)", "count": len(NCMAPSS_MEASUREMENTS),
+             "columns": ", ".join(s.symbol for s in NCMAPSS_MEASUREMENTS)},
+        ],
+        "sensors": [
+            {"used": True, "symbol": s.symbol, "column": s.symbol, "description": s.description,
+             "unit": s.unit, "station": "Flight condition" if s.group == "w" else "Measured sensor"}
+            for s in signals
+        ],
+        "held_aside": [*HEALTH_PARAMETERS, "hs", "Fc"],
+    }
+
+
+def _datasets() -> dict[str, Any]:
+    """What each dataset offers the form, read from data/datasets/: the page filters its options by it."""
+    from ...data.datasets import DATASETS
+    from ...data.ncmapss import SUBSET_DESCRIPTION
+
+    return {
+        spec.key: {
+            "label": spec.label, "subsets": list(spec.subsets), "default_subset": spec.default_subset,
+            "graphs": list(spec.graphs), "normalizations": list(spec.normalizations),
+            "test_windows": spec.test_windows, "source": spec.source,
+            "facts": DATASET_DESCRIPTION if spec.key == "cmapss" else SUBSET_DESCRIPTION,
+            "schema": _dataset_schema() if spec.key == "cmapss" else _ncmapss_schema(),
+        }
+        for spec in DATASETS.values()
+    }
+
+
 def options() -> dict[str, Any]:
     """Everything the page needs to draw its form, before anything is chosen."""
     # The positions are scaled to the figures' drawing area, so the page is
@@ -173,6 +219,7 @@ def options() -> dict[str, Any]:
         "result_seeds": RESULT_SEEDS,
         "dataset": DATASET_DESCRIPTION,
         "dataset_schema": _dataset_schema(),
+        "datasets": _datasets(),
         "graph": {
             "positions": {node: [round(x, 1), round(y, 1)] for node, (x, y) in positions.items()},
             "edges": [list(edge) for edge in graph.edges()],

@@ -20,6 +20,8 @@ from typing import Any, Literal
 
 import yaml
 
+from .data.datasets import DATASETS, dataset_of_subset, dataset_spec
+
 __all__ = [
     "NRC_CONNECTIONS",
     "SENSOR_GRAPHS",
@@ -37,12 +39,14 @@ __all__ = [
 # The three ways of putting the sensors on a comparable scale. README.md.
 NormalizationMethod = Literal["minmax_per_condition", "minmax_global", "zscore"]
 
-# Which 14 sensors the network is given: the paper's own, which keep P15 and
-# drop NRc, or the set the other studies this project holds keep where they
-# name their fourteen, with NRc in P15's place (ASSUMPTION A-44).
-# data/sensors/ holds the names in each.
-SensorSet = Literal["paper", "common"]
-SENSOR_SETS: tuple[str, ...] = ("paper", "common")
+# Which sensors the network is given. For C-MAPSS: the paper's own 14, which
+# keep P15 and drop NRc, or the set the other studies this project holds keep
+# where they name their fourteen, with NRc in P15's place (ASSUMPTION A-44).
+# For N-CMAPSS: its 14 measured sensors and 4 flight conditions (ASSUMPTION
+# A-47). data/sensors/ holds the names in each; data/datasets/ says which
+# dataset takes which.
+SensorSet = Literal["paper", "common", "ncmapss"]
+SENSOR_SETS: tuple[str, ...] = ("paper", "common", "ncmapss")
 
 # How NRc is joined in the engineering sensor graph of the common set
 # (ASSUMPTION A-44): to Nc and to every sensor Nc is joined to, as Table 3
@@ -206,10 +210,13 @@ class PreprocessingConfig:
                 setattr(self, name, float(value))
         if isinstance(self.clip_test_labels, numbers.Real) and self.clip_test_labels in (0, 1):
             self.clip_test_labels = bool(self.clip_test_labels)
-        valid_subsets = {"FD001", "FD002", "FD003", "FD004"}
+        # The sub-dataset names its dataset (data/datasets/), and the dataset
+        # says which sensor sets, graphs and rescalings it can take (the last
+        # check below).
+        valid_subsets = [s for spec in DATASETS.values() for s in spec.subsets]
         if self.subset not in valid_subsets:
             raise ValueError(
-                f"subset must be one of {sorted(valid_subsets)}, got {self.subset!r}."
+                f"subset must be one of {valid_subsets}, got {self.subset!r}."
             )
         if self.window_size < 1:
             raise ValueError(f"window_size must be at least 1, got {self.window_size}.")
@@ -252,6 +259,20 @@ class PreprocessingConfig:
                 "validation_fraction must be in [0, 1), got "
                 f"{self.validation_fraction}."
             )
+        # Checked last, so a name no dataset knows is reported as unknown first.
+        spec = dataset_spec(self.dataset)
+        for name, offered in (("sensor_set", spec.sensor_sets), ("graph", spec.graphs),
+                              ("normalization", spec.normalizations)):
+            if getattr(self, name) not in offered:
+                raise ValueError(
+                    f"{spec.label} ({self.subset}) takes {name} {list(offered)}, "
+                    f"got {getattr(self, name)!r}. data/datasets/README.md says why."
+                )
+
+    @property
+    def dataset(self) -> str:
+        """Which dataset the sub-dataset belongs to, "cmapss" or "ncmapss"; never saved, since the subset names it."""
+        return dataset_of_subset(self.subset)
 
     def to_dict(self) -> dict[str, Any]:
         """Return the configuration as a plain dictionary, ready to be saved; the paper's sensor set is not written."""

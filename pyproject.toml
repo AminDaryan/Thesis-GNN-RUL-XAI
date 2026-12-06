@@ -24,6 +24,8 @@ dependencies = [
 # The preprocessing half of the package needs none of these.
 model = ["torch>=2.0"]
 notebook = ["jupyterlab>=4.0", "ipykernel>=6.25", "seaborn>=0.13"]
+# Reading N-CMAPSS, whose files are HDF5 (data/ncmapss/). C-MAPSS needs nothing.
+ncmapss = ["h5py>=3.8"]
 # The documentation website, `python scripts/docs_ui.py`. The server itself is
 # Python's own http.server and needs nothing. These three convert what it
 # serves: Markdown to HTML, code to coloured code, and notebooks to pages.

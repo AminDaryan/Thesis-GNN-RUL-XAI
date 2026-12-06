@@ -82,12 +82,17 @@ and a tuple refuses.
 | `PAPER_SENSOR_COLUMNS` | The same 14, as column names. | A tuple of 14 column names |
 | `PAPER_EXCLUDED_SYMBOLS` | The 7 the paper drops. | A tuple of 7 symbols |
 | `COMMON_SENSOR_SYMBOLS` | The 14 the other studies this project holds keep where they name them: the paper's list with `NRc` in the place of `P15`. | A tuple of 14 symbols |
-| `SENSOR_SET_SYMBOLS` | Both sets, under the names a run's settings use for them, `"paper"` and `"common"`. | A dictionary from name to a tuple of 14 symbols |
+| `SENSOR_SET_SYMBOLS` | Every set, under the names a run's settings use for them: `"paper"` and `"common"` (C-MAPSS, 14 each) and `"ncmapss"` (18). | A dictionary from name to a tuple of symbols |
 | `sensor_symbols(sensor_set)` | The 14 symbols of the set named, the paper's when no name is given. | A tuple of 14 symbols; raises if the name is unknown |
 | `sensor_columns(sensor_set)` | The same 14, as column names. | A tuple of 14 column names |
 | `symbol_to_column(symbol)` | `"T24"` → `"sensor_2"`. | A string; raises if the symbol is unknown |
 | `column_to_symbol(column)` | `"sensor_2"` → `"T24"`. | A string; raises if the column is unknown |
-| `detect_uninformative_sensors(frame)` | Looks at real data and sorts the 21 sensors three ways. | A dictionary with keys `"constant"`, `"low_resolution"`, `"informative"` |
+| `detect_uninformative_sensors(frame, signals=None)` | Looks at real data and sorts the 21 sensors three ways; given `signals`, (symbol, column) pairs, it sorts those instead, as for N-CMAPSS. | A dictionary with keys `"constant"`, `"low_resolution"`, `"informative"` |
+| `NcmapssSignal` | One N-CMAPSS signal: `.symbol`, `.description`, `.unit`, `.group` (`"xs"` or `"w"`). | A frozen object |
+| `NCMAPSS_MEASUREMENTS` | The 14 measured sensors of N-CMAPSS, in the order of Table 5 of Arias Chao et al. (2021). | A tuple of 14 `NcmapssSignal` |
+| `NCMAPSS_FLIGHT_CONDITIONS` | Its 4 flight conditions, alt, Mach, TRA, T2, in the order of Table 4. | A tuple of 4 `NcmapssSignal` |
+| `NCMAPSS_SENSOR_SYMBOLS` | The 18 graph nodes of an N-CMAPSS run: the 14 measurements, then the 4 conditions (A-47). The column names are the symbols themselves. | A tuple of 18 symbols |
+| `dataset_of_sensor_set(sensor_set)` | Which dataset a sensor set belongs to: `"paper"` and `"common"` to C-MAPSS, `"ncmapss"` to N-CMAPSS. | `"cmapss"` or `"ncmapss"` |
 | `UNIT_COL`, `CYCLE_COL` | The engine and cycle column names. | `"unit"` and `"cycle"` |
 | `OP_SETTING_COLS`, `SENSOR_COLS`, `RAW_COLUMNS` | The 3 setting columns, the 21 sensor columns, and all 26 in file order. | Lists of strings |
 

@@ -25,10 +25,13 @@ from ...graph.controls import build_random_adjacency, build_rewired_adjacency
 from ...graph.published import build_ren_prior_adjacency, build_zhou_adjacency
 from ...utils.logging_setup import get_logger
 from ...utils.paths import processed_data_dir, raw_data_dir
+from ..datasets import DatasetSpec, dataset_spec
 from ..labeling import apply_piecewise_rul
 from ..loading import CMAPSSData, load_subset
+from ..ncmapss import load_ncmapss_subset
 from ..normalization import OperatingConditionEncoder, SensorNormalizer
 from ..sensors import (
+    NCMAPSS_FLIGHT_CONDITIONS,
     UNIT_COL,
     detect_uninformative_sensors,
     sensor_columns,
@@ -45,6 +48,27 @@ from ..windowing import (
 __all__ = ["PreparedData", "run_preprocessing"]
 
 logger = get_logger(__name__)
+
+
+def _load(spec: DatasetSpec, subset: str, data_dir: Path) -> CMAPSSData:
+    """Read one sub-dataset with its dataset's own reader."""
+    if spec.key == "ncmapss":
+        return load_ncmapss_subset(
+            subset, data_dir=data_dir, cache_dir=processed_data_dir() / "ncmapss")
+    return load_subset(subset, data_dir=data_dir)
+
+
+def _condition_encoder(spec: DatasetSpec, seed: int) -> OperatingConditionEncoder:
+    """How the rows are grouped into operating conditions before rescaling."""
+    if spec.single_condition:
+        # ASSUMPTION A-49: N-CMAPSS flight conditions vary continuously and are
+        # themselves inputs of the network, so all rows are rescaled as one
+        # condition. Written up in docs/assumptions/A-49.md.
+        return OperatingConditionEncoder(
+            n_conditions=1,
+            setting_columns=tuple(s.symbol for s in NCMAPSS_FLIGHT_CONDITIONS),
+            seed=seed)
+    return OperatingConditionEncoder(seed=seed)
 
 
 @dataclass
@@ -141,20 +165,31 @@ def run_preprocessing(
 
     data_dir = Path(data_dir) if data_dir is not None else raw_data_dir()
 
+    spec = dataset_spec(config.dataset)
     diagnostics: dict[str, object] = {
         "subset": config.subset,
         "data_dir": str(data_dir),
     }
+    if spec.key != "cmapss":
+        # Only for other datasets, so a C-MAPSS run's record is as it was.
+        diagnostics["dataset"] = spec.key
 
     # -- 1. load ----------------------------------------------------------
-    data = load_subset(config.subset, data_dir=data_dir)
+    data = _load(spec, config.subset, data_dir)
+    if spec.key == "ncmapss":
+        diagnostics["ncmapss_file"] = data.diagnostics  # type: ignore[attr-defined]
 
     # -- 2. diagnose the sensor selection ---------------------------------
     # ASSUMPTION A-44: which 14 sensors are kept is a setting, the paper's set
     # or the one the other studies this project holds keep. Written up in
     # docs/assumptions/A-44.md.
     kept = sensor_symbols(config.sensor_set)
-    detected = detect_uninformative_sensors(data.train)
+    columns = list(sensor_columns(config.sensor_set))
+    # C-MAPSS: all 21 sensors are checked, so the dropped ones are reported too.
+    detected = detect_uninformative_sensors(
+        data.train,
+        signals=None if spec.key == "cmapss" else list(zip(kept, columns, strict=True)),
+    )
     uninformative = set(detected["constant"]) | set(detected["low_resolution"])
     kept_but_uninformative = sorted(uninformative & set(kept))
     diagnostics["sensor_set"] = config.sensor_set
@@ -179,8 +214,12 @@ def run_preprocessing(
     # before. That cannot change anything: capping touches only the label
     # column and smoothing touches only the sensor columns, so neither reads
     # what the other writes. Doing it here keeps the label work together.
-    columns = list(sensor_columns(config.sensor_set))
     train = apply_piecewise_rul(data.train, rul_max=config.rul_max)
+    if spec.key != "cmapss":
+        # How many training labels the ceiling touches: N-CMAPSS engines end
+        # their life within about 100 flights (Arias Chao et al., 2021, Sec. 3.2).
+        diagnostics["share_of_training_labels_capped"] = float(
+            (data.train["rul"] > config.rul_max).mean())
     test = apply_piecewise_rul(
         data.test, rul_max=config.rul_max
     ) if config.clip_test_labels else data.test.copy()
@@ -212,7 +251,7 @@ def run_preprocessing(
     # Measured on the training engines only, then applied unchanged to the
     # held-back and test engines.
     training_rows = train[UNIT_COL].isin(train_units)
-    encoder = OperatingConditionEncoder(seed=config.seed).fit(train[training_rows])
+    encoder = _condition_encoder(spec, config.seed).fit(train[training_rows])
     train = encoder.transform(train)
     test = encoder.transform(test)
     diagnostics["n_operating_conditions"] = encoder.n_detected
@@ -233,11 +272,24 @@ def run_preprocessing(
         window_size=config.window_size,
         stride=config.window_stride,
     )
-    test_windows = make_last_windows(
-        test,
-        columns,
-        window_size=config.window_size,
-    )
+    if spec.test_windows == "last":
+        test_windows = make_last_windows(
+            test,
+            columns,
+            window_size=config.window_size,
+        )
+    else:
+        # ASSUMPTION A-49: N-CMAPSS test engines are recorded until they fail
+        # and every row carries its label, so every window of a test engine is
+        # scored, one cycle apart, as the dataset paper's error runs over all
+        # test samples (Arias Chao et al., 2021, Eqs. 7 and 8). Written up in
+        # docs/assumptions/A-49.md.
+        test_windows = make_windows(
+            test,
+            columns,
+            window_size=config.window_size,
+            stride=1,
+        )
 
     # -- 9. apply the split decided in step 6 ------------------------------
     validation_windows = train_windows.subset_by_units(validation_units)
@@ -259,9 +311,16 @@ def run_preprocessing(
     # three controls take their number of connections from that set's
     # engineering graph, Table 3's 41, or the common set's 46 or 47 by how
     # NRc is joined (A-44).
-    engineering, engineering_symbols = build_physics_adjacency(
-        config.sensor_set, config.nrc_connections
-    )
+    if spec.key == "cmapss":
+        engineering, engineering_symbols = build_physics_adjacency(
+            config.sensor_set, config.nrc_connections
+        )
+        n_engineering_edges = int(engineering.sum() // 2)
+    else:
+        # ASSUMPTION A-47: no source gives a sensor graph for N-CMAPSS, so the
+        # correlation graph takes as many pairs as Table 3 joins for the
+        # paper's sensors, 41. Written up in docs/assumptions/A-47.md.
+        n_engineering_edges = int(build_physics_adjacency("paper")[0].sum() // 2)
     if config.graph == "physics":
         adjacency_raw, symbols = engineering, engineering_symbols
     elif config.graph == "complete":
@@ -275,7 +334,7 @@ def run_preprocessing(
         # The paper never describes such a graph; the audit of 2026-09-08 asked
         # for it. Written up in docs/assumptions/A-41.md.
         adjacency_raw, symbols = build_random_adjacency(
-            config.seed, n_edges=int(engineering.sum() // 2), sensor_set=config.sensor_set
+            config.seed, n_edges=n_engineering_edges, sensor_set=config.sensor_set
         )
     elif config.graph == "rewired":
         # ASSUMPTION A-41: the engineering graph, Table 3's for the paper's
@@ -296,7 +355,7 @@ def run_preprocessing(
         adjacency_raw, symbols = build_correlation_adjacency(
             train[train[UNIT_COL].isin(train_units)],
             columns,
-            n_edges=int(engineering.sum() // 2),
+            n_edges=n_engineering_edges,
             symbols=kept,
         )
     elif config.graph == "zhou":

@@ -17,7 +17,13 @@ import numpy as np
 import pandas as pd
 
 from ..data.labeling import piecewise_rul_curve
-from ..data.sensors import PAPER_SENSOR_SYMBOLS, SENSORS, symbol_to_column
+from ..data.sensors import (
+    NCMAPSS_FLIGHT_CONDITIONS,
+    NCMAPSS_MEASUREMENTS,
+    PAPER_SENSOR_SYMBOLS,
+    SENSORS,
+    symbol_to_column,
+)
 from ..graph.adjacency import (
     adjacency_report,
     build_physics_adjacency,
@@ -2288,8 +2294,30 @@ def draw_noise_limit() -> str:
 # --------------------------------------------------------------------------
 
 
+def draw_engine_ncmapss() -> str:
+    """N-CMAPSS's 18 inputs as two lists, the drawing to show where the page has no script.
+
+    With its script, the page draws them on the engine instead (assets/engine-view.js).
+    The lists are read from data/sensors/, so they cannot drift from what the network takes.
+    """
+    rows = [("Measured sensors, Table 5", NCMAPSS_MEASUREMENTS),
+            ("Flight conditions, Table 4", NCMAPSS_FLIGHT_CONDITIONS)]
+    height = 60 + 22 * (len(NCMAPSS_MEASUREMENTS) + len(NCMAPSS_FLIGHT_CONDITIONS)) + 40 * len(rows)
+    parts, y = [], 40.0
+    for title, signals in rows:
+        parts.append(_text(40, y, title, size=14, anchor="start", weight="600"))
+        y += 26
+        for signal in signals:
+            parts.append(_mono(60, y, signal.symbol, size=13, anchor="start", weight="600"))
+            parts.append(_text(140, y, f"{signal.description} ({signal.unit})", size=13, anchor="start"))
+            y += 22
+        y += 14
+    return _open(_WIDTH, height) + "".join(parts) + "</svg>"
+
+
 FIGURES: tuple[Figure, ...] = (
     Figure("engine", draw_engine),
+    Figure("engine-ncmapss", draw_engine_ncmapss),
     Figure("rul-curve", draw_rul_curve, needs_data=True),
     Figure("worked-example", draw_worked_example, needs_data=True, needs_torch=True),
     Figure("sensor-selection", draw_sensor_selection),

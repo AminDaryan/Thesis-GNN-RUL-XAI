@@ -68,7 +68,6 @@
   // of its value.
   var SEGMENTED = { device: true };
   var MENU = { lr_schedule: true };
-  var SUBSETS = ["FD001", "FD002", "FD003", "FD004"];
   // The value that takes a part out of the pipeline. Each is the setting of a
   // variant of Table 11: "w/o LSTM", "w/o Physics prior" and "w/o GCN".
   var REMOVED = { temporal: "last_cycle", graph: "complete", spatial: "none" };
@@ -919,29 +918,84 @@
       }).join("") + "</div>";
   }
 
-  // What Table 5 lists for a sub-dataset, in the order the table of
-  // sub-datasets shows it.
-  var SUBSET_FACTS = [["train_engines", "Training engines"], ["test_engines", "Test engines"],
-    ["conditions", "Operating conditions"], ["fault_modes", "Fault modes"]];
+  // What each dataset paper lists for a sub-dataset, in the order the table
+  // of sub-datasets shows it: C-MAPSS from Table 5 of Wen et al. (2026),
+  // N-CMAPSS from Table 2 of Arias Chao et al. (2021).
+  var SUBSET_FACTS = {
+    cmapss: [["train_engines", "Training engines"], ["test_engines", "Test engines"],
+      ["conditions", "Operating conditions"], ["fault_modes", "Fault modes"]],
+    ncmapss: [["units", "Engines"], ["flight_classes", "Flight classes"], ["failure_modes", "Failure modes"],
+      ["degraded", "Degraded modules (E efficiency, F flow)"], ["samples", "Size"]]
+  };
+
+  // ---------------------------------------------------------- the dataset
+  // The dataset decides which sub-datasets, sensor graphs and sensor
+  // scalings the form offers. The lists come from the server, which reads
+  // them from data/datasets/, so the page holds no copy of them.
+  function datasetInfo(key) {
+    var all = S.options.datasets || {};
+    return all[key || S.settings.dataset] || all.cmapss || null;
+  }
+
+  function datasetOfSubset(subset) {
+    var all = S.options.datasets || {};
+    return Object.keys(all).filter(function (key) { return all[key].subsets.indexOf(subset) >= 0; })[0] || "cmapss";
+  }
+
+  // The options of a setting the chosen dataset can take; every other setting's options are all offered.
+  var OFFERED_BY = { subset: "subsets", graph: "graphs", normalization: "normalizations" };
+  function offeredChoices(f) {
+    var list = OFFERED_BY[f.key] && datasetInfo();
+    if (!list) { return f.choices; }
+    var allowed = list[OFFERED_BY[f.key]];
+    return f.choices.filter(function (c) { return allowed.indexOf(c.value) >= 0; });
+  }
+
+  // After the dataset changes, every setting it does not offer moves to the
+  // dataset's first choice for it. Returns the keys that moved.
+  function alignToDataset() {
+    var info = datasetInfo(), moved = [];
+    if (!info) { return moved; }
+    if (info.subsets.indexOf(S.settings.subset) < 0) { S.settings.subset = info.default_subset; moved.push("subset"); }
+    [["graph", "graphs"], ["normalization", "normalizations"]].forEach(function (pair) {
+      var allowed = info[pair[1]];
+      if (allowed.indexOf(S.settings[pair[0]]) < 0) {
+        var back = S.fields[pair[0]].default;
+        S.settings[pair[0]] = allowed.indexOf(back) >= 0 ? back : allowed[0];
+        moved.push(pair[0]);
+      }
+    });
+    return moved;
+  }
+
+  // The data box of the pipeline: the dataset, then the sub-dataset.
+  function dataName(settings) {
+    var info = datasetInfo(settings.dataset);
+    return (info ? info.label + " " : "") + settings.subset;
+  }
 
   // The sub-dataset is chosen from a table of all of them, so what each one
   // holds is read before one is picked. A row is one option: its radio
   // button carries the choice, and every cell is a label of that button, so
   // a click anywhere on the row chooses it.
   function subsetTable(name, choices, current, data, labelledBy) {
-    var facts = S.options.dataset || {};
+    var dataset = S.settings.dataset || "cmapss";
+    var facts = (datasetInfo() || {}).facts || S.options.dataset || {};
+    var columns = SUBSET_FACTS[dataset] || SUBSET_FACTS.cmapss;
     var rows = choices.map(function (c, i) {
       var id = name + "-" + i, of = facts[c.value] || {};
       return '<tr><th scope="row"><label for="' + id + '"><input type="radio" id="' + id + '" name="' + name +
         '" value="' + esc(c.value) + '"' + (c.value === current ? " checked" : "") + " " + data +
         ' aria-labelledby="' + id + '-name"><span id="' + id + '-name">' + esc(c.label) + "</span></label></th>" +
-        SUBSET_FACTS.map(function (fact) {
-          return '<td><label for="' + id + '">' + count(of[fact[0]]) + "</label></td>";
+        columns.map(function (fact) {
+          var value = of[fact[0]];
+          return '<td><label for="' + id + '">' + (typeof value === "number" ? count(value) : esc(value === null ||
+            value === undefined ? "—" : String(value))) + "</label></td>";
         }).join("") + "</tr>";
     }).join("");
     return '<div class="pg-pick-wrap" role="radiogroup"' + (labelledBy ? ' aria-labelledby="' + labelledBy + '"' : "") +
       '><table class="pg-pick"><thead><tr><th scope="col"><span class="visually-hidden">Sub-dataset</span></th>' +
-      SUBSET_FACTS.map(function (fact) { return '<th scope="col">' + fact[1] + "</th>"; }).join("") +
+      columns.map(function (fact) { return '<th scope="col">' + fact[1] + "</th>"; }).join("") +
       "</tr></thead><tbody>" + rows + "</tbody></table></div>";
   }
 
@@ -1060,6 +1114,10 @@
       S.fields = {};
       options.fields.forEach(function (f) { S.fields[f.key] = f; });
       S.settings = loadSettings(options.defaults);
+      // Settings remembered from before the dataset could be chosen name none;
+      // their sub-dataset names it, and anything it cannot take moves.
+      S.settings.dataset = datasetOfSubset(S.settings.subset);
+      alignToDataset();
       if (S.step === "repeats") { S.step = "training"; remember(STEP, S.step); }
       // A step remembered from an older page that no longer has it opens the first.
       if (!isFormTab(S.step)) { S.step = options.groups[0].key; }
@@ -1828,6 +1886,7 @@
   }
 
   function dataDetailsHtml(dataset) {
+    if (S.settings.dataset === "ncmapss") { return ncmapssDetailsHtml(dataset); }
     var subset = S.settings.subset;
     var files = dataset && dataset.files;
     var schema = S.options.dataset_schema || {};
@@ -1887,6 +1946,68 @@
       "</section></div></section>";
   }
 
+  // The same panel for an N-CMAPSS sub-dataset: one file holding both groups
+  // of engines, averaged to one row per flight (A-48), the 18 inputs the
+  // network takes, and what is kept aside as the answer key (A-47).
+  function ncmapssDetailsHtml(dataset) {
+    var subset = S.settings.subset;
+    var files = dataset && dataset.files;
+    var schema = (datasetInfo() || {}).schema || {};
+    var sample = files && files.sample;
+    var ready = !!dataset;
+    var status = !ready ? "Reading file details…" : dataset.error ? "Refresh failed" : files ? "" : "File not found";
+    var name = files ? files.file : "N-CMAPSS_" + subset + "-<number>.h5";
+    var samples = files && files.samples || {};
+    var fileRows = '<tr><th scope="row">Development engines<span class="pg-data-column-key">' + esc(name) + " · *_dev</span></th><td>" +
+      "Recorded until failure. Averaged to one row per flight; whole engines may be held back.</td><td>" +
+      count(files && files.train_rows) + "</td><td>" + count(samples.development) + "</td><td>" + count(files && files.train_engines) +
+      "</td><td>" + esc(files ? dataHistoryWords(files.train_history) : "") + "</td></tr>" +
+      '<tr><th scope="row">Test engines<span class="pg-data-column-key">' + esc(name) + " · *_test</span></th><td>" +
+      "Also recorded until failure, every row labelled, so every window is scored (A-49).</td><td>" +
+      count(files && files.test_rows) + "</td><td>" + count(samples.test) + "</td><td>" + count(files && files.test_engines) +
+      "</td><td>" + esc(files ? dataHistoryWords(files.test_history) : "") + "</td></tr>";
+    var groups = (schema.column_groups || []).map(function (group) {
+      return '<div><dt>' + esc(group.name) + '</dt><dd><strong>' + count(group.count) + '</strong><span class="pg-data-code">' +
+        esc(group.columns) + "</span></dd></div>";
+    }).join("");
+    var sensorRows = (schema.sensors || []).map(function (sensor) {
+      return '<tr class="is-used"><th scope="row">' + esc(sensor.symbol) + "</th><td>" + esc(sensor.description) + "</td><td>" +
+        esc(sensor.unit === "-" ? "—" : sensor.unit) + "</td><td>" + esc(sensor.station) +
+        '</td><td><span class="pg-data-use">Used</span></td></tr>';
+    }).join("");
+    var sampleHead = sample ? sample.columns.map(function (column) {
+      return '<th scope="col"><span>' + esc(column.label) + '</span><span class="pg-data-column-key">' +
+        esc(column.detail) + "</span></th>";
+    }).join("") : "";
+    var sampleRows = sample ? sample.rows.map(function (row) {
+      return "<tr>" + sample.columns.map(function (column, index) {
+        var tag = index === 0 ? 'th scope="row"' : "td";
+        return "<" + tag + ">" + esc(dataSampleValue(row[column.key], column.key)) + "</" + tag.split(" ")[0] + ">";
+      }).join("") + "</tr>";
+    }).join("") : "";
+    var sampleTable = sample ? '<div class="pg-data-table-wrap" tabindex="0" role="region" aria-label="All columns the network reads; scroll horizontally"><table class="pg-data-table pg-data-sample"><caption class="visually-hidden">Ten consecutive flights from ' +
+      esc(sample.source) + '</caption><thead><tr>' + sampleHead + "</tr></thead><tbody>" + sampleRows + "</tbody></table></div>" : "";
+    var unavailable = ready && !dataset.error && !files ? '<p class="pg-data-note pg-data-note--warn">No N-CMAPSS file for ' + esc(subset) +
+      " is under data/raw/, so flights and engines cannot be counted here. data/raw/README.md says where to get it.</p>" : "";
+    var failed = dataset && dataset.error ? '<p class="pg-data-note pg-data-note--warn">File details could not be refreshed: ' +
+      esc(dataset.error) + "</p>" : "";
+    return '<section class="pg-data-detail" id="pg-data-detail" aria-labelledby="pg-data-detail-title" aria-live="polite" aria-busy="' +
+      (!ready) + '"><header class="pg-data-detail-head"><div><h3 id="pg-data-detail-title">N-CMAPSS ' + esc(subset) + "</h3></div>" +
+      (status ? '<span class="pg-data-status">' + esc(status) + "</span>" : "") + '</header><div class="pg-data-detail-body">' +
+      '<section aria-labelledby="pg-data-files-title"><h4 id="pg-data-files-title">File</h4>' +
+      '<div class="pg-data-table-wrap" tabindex="0" role="region" aria-label="Dataset file"><table class="pg-data-table pg-data-files"><caption class="visually-hidden">The development and test engines of one N-CMAPSS file</caption><thead><tr><th>Engines</th><th>Purpose</th><th>Flights</th><th>Samples in the file</th><th>Engines</th><th>Flights per engine</th></tr></thead><tbody>' +
+      fileRows + "</tbody></table></div>" + unavailable + failed + "</section>" +
+      '<section class="pg-data-sensors" aria-labelledby="pg-data-sensors-title"><div class="pg-data-sensors-head"><div><h4 id="pg-data-sensors-title">Network inputs</h4>' +
+      "<p>The network takes the 14 measured sensors and the 4 flight conditions, 18 graph nodes (A-47). The 14 virtual sensors are not read. " +
+      "The answer key is kept in a separate table that never reaches the network: " + esc((schema.held_aside || []).join(", ")) + ".</p></div></div>" +
+      '<div class="pg-data-table-wrap"><table class="pg-data-table"><caption class="visually-hidden">Every input of the network for ' +
+      esc(subset) + ", its meaning, unit and kind</caption><thead><tr><th>Input</th><th>Measurement</th><th>Unit</th><th>Kind</th><th>Model input</th></tr></thead><tbody>" +
+      sensorRows + '</tbody></table></div></section><section class="pg-data-rows" aria-labelledby="pg-data-columns-title"><h4 id="pg-data-columns-title">Each flight row</h4>' +
+      '<p class="pg-data-intro">Each row records one engine during one flight, every column the average of that flight\'s samples (A-48). These ten consecutive flights come from ' +
+      esc(sample ? sample.source : "the development engines") + ". Scroll horizontally to see every input.</p>" + '<dl class="pg-data-columns">' +
+      groups + "</dl>" + sampleTable + "</section></div></section>";
+  }
+
   function paintDatasetDetails(dataset) {
     var box = $("#pg-data-detail");
     if (box) { box.outerHTML = dataDetailsHtml(dataset); }
@@ -1903,6 +2024,7 @@
   // no box, and are grouped by subject in the same way.
   var SECTIONS = {
     data: [
+      { name: "Dataset", picture: "file", fields: ["dataset"] },
       { name: "Sub-dataset", picture: "file", fields: ["subset"] }
     ],
     preprocessing: [
@@ -2167,7 +2289,7 @@
   // What a box says the step is now: the sub-dataset, the stage, the layers.
   function boxName(group) {
     var s = S.settings;
-    if (group === "data") { return s.subset; }
+    if (group === "data") { return dataName(s); }
     if (group === "temporal") {
       var name = temporalName(s.temporal);
       return name.indexOf("w/o") === 0 ? name : capitalise(name);
@@ -2186,8 +2308,8 @@
   function flowHtml() {
     var s = S.settings;
     var html = '<div class="pg-flow-end pg-flow-in" role="listitem"><button type="button" class="pg-flow-input" data-zoom="' +
-      INPUT + '" aria-label="' + esc("Data: " + s.subset + ", its flowchart") + '"><span class="pg-flow-input-icon' +
-      (S.step === INPUT ? " is-current" : "") + '" data-step="' + INPUT + '">' + ICONS.data + "</span>" + esc(s.subset) +
+      INPUT + '" aria-label="' + esc("Data: " + dataName(s) + ", its flowchart") + '"><span class="pg-flow-input-icon' +
+      (S.step === INPUT ? " is-current" : "") + '" data-step="' + INPUT + '">' + ICONS.data + "</span>" + esc(dataName(s)) +
       "</button></div>" + flowLink("") + stageBox("preprocessing", "");
     var gap = s.temporal === REMOVED.temporal;
     html += gap ? flowLink(addButton("temporal"))
@@ -2598,9 +2720,14 @@
       '" aria-label="Add ' + esc(name) + '">' + PLUS + esc(name) + "</button>";
   }
 
-  // What + puts back: the part as it was taken out, or its default.
+  // What + puts back: the part as it was taken out, or its default, if the
+  // chosen dataset offers it; otherwise the dataset's first other choice
+  // (N-CMAPSS has no physics prior, so + gives its correlation graph; A-47).
   function restoreValue(part) {
-    return S.restore[part] || S.fields[part].default;
+    var offered = offeredChoices(S.fields[part]).map(function (c) { return c.value; });
+    var wanted = S.restore[part] || S.fields[part].default;
+    if (offered.indexOf(wanted) >= 0) { return wanted; }
+    return offered.filter(function (v) { return v !== REMOVED[part]; })[0] || wanted;
   }
 
   // A part's setting moved from before to its value now. When that took the
@@ -2757,7 +2884,7 @@
     if (f.kind === "bool") {
       control = switchControl(id, !!value, data);
     } else if (f.key === "subset") {
-      control = subsetTable(id, f.choices, value, data, named || nameIds(f.key));
+      control = subsetTable(id, offeredChoices(f), value, data, named || nameIds(f.key));
       id = null;
     } else if (f.kind === "choice" && SEGMENTED[f.key]) {
       control = segmented(id, f.choices, value, data, named || nameIds(f.key));
@@ -2766,7 +2893,7 @@
       control = selectField(id, f.choices, value, data);
     } else if (f.kind === "choice") {
       size = "wide";
-      control = optionList(id, f.choices, value, data, null,
+      control = optionList(id, offeredChoices(f), value, data, null,
         named || (byTab ? "pg-tab-name-" + f.group : nameIds(f.key)));
       id = null;
     } else if (f.kind === "widths") {
@@ -2800,11 +2927,11 @@
       : "") + "</span>";
   }
 
-  // The sub-dataset and the graph layers have no symbol of their own: each is
+  // The dataset, the sub-dataset and the graph layers have no symbol of their own: each is
   // a short list whose first option is the default, one click away, and
   // Reset all still returns both.
   function resetHtml(f) {
-    if (f.key === "subset" || f.key === "spatial") { return ""; }
+    if (f.key === "dataset" || f.key === "subset" || f.key === "spatial") { return ""; }
     return resetSlot(f.key, isChanged(f), splitUnit(f.label).label, defaultText(f));
   }
 
@@ -2854,6 +2981,16 @@
       S.settings[key] = widths;
     } else { S.settings[key] = input.value === "" ? input.value : Number(input.value); }
     noteRemoval(key, before);
+    if (key === "dataset") {
+      // The lists of sub-datasets, graphs and scalings change with it, so
+      // the whole form is drawn again, and the focus returns to the choice.
+      alignToDataset();
+      saveSettings();
+      drawDesign();
+      var chosen = $('[data-field="dataset"]:checked');
+      if (chosen) { chosen.focus({ preventScroll: true }); }
+      return;
+    }
     settingsMoved([key]);
   }
 
@@ -4011,7 +4148,9 @@
         // ASUE averages over the engines predicted early; runs since 2026-10-03
         // record how many, and with none it is not a number (assumption A-39).
         (m[0] === "asue" && (d.mean || {}).n_early !== undefined && (d.mean || {}).n_early !== null ?
-          '<div class="pg-faint">over ' + number(d.mean.n_early, 1) + " engines predicted early</div>" : "") + "</div>";
+          // An N-CMAPSS run scores every window of a test engine (A-49), so it counts windows.
+          '<div class="pg-faint">over ' + number(d.mean.n_early, 1) + (d.dataset === "ncmapss" ? " test windows" :
+            " engines") + " predicted early</div>" : "") + "</div>";
     }).join("");
     var lower = MEASURES.filter(function (m) { return m[0] !== "r2"; }).map(function (m) { return m[1]; });
     var higher = MEASURES.filter(function (m) { return m[0] === "r2"; })[0][1];
@@ -4141,6 +4280,8 @@
     var p = d.preprocessing || {};
     ["subset", "window_size", "window_stride", "rul_max", "clip_test_labels", "normalization", "validation_fraction",
       "graph", "adjacency_normalization", "seed"].forEach(function (k) { if (p[k] !== undefined) { s[k] = p[k]; } });
+    // The dataset is not saved with a run: its sub-dataset names it.
+    s.dataset = datasetOfSubset(s.subset);
     s.smoothing = p.smoothing_alpha !== null && p.smoothing_alpha !== undefined;
     if (s.smoothing) { s.smoothing_alpha = p.smoothing_alpha; }
     if (d.model) {
@@ -5833,6 +5974,14 @@
     var t = S.options.table12, every = Number(sum.every) || 1;
     if (!t || !t.graphs) {
       return '<div class="pg-empty pg-figure--wide">The paper\'s Table 12 did not arrive with this page.</div>';
+    }
+    // Table 12 holds the paper's fourteen C-MAPSS sensors only; a run over other
+    // inputs (N-CMAPSS, A-47, or a set without one of them) has nothing to set beside it.
+    var missing = sensors.filter(function (s) { return !t.values[s]; });
+    if (missing.length) {
+      return '<div class="pg-empty pg-figure--wide">The paper\'s Table 12 gives values for its own fourteen C-MAPSS ' +
+        "sensors only. This run's inputs include " + esc(missing.join(", ")) + ", which it does not have, so there is " +
+        "nothing of the paper's to set beside this engine.</div>";
     }
     var names = ["Early", "Middle", "Late"];
     var paperSteps = 0, oursSteps = 0, oursAll = true;

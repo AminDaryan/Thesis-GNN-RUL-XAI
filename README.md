@@ -981,10 +981,12 @@ Thesis GNN RUL XAI/
 │   └── fd001_uncapped.yaml       The same, with the test labels left uncapped
 │
 ├── data/
-│   ├── raw/                      The NASA files go here (not in git)
+│   ├── raw/                      The NASA files go here (not in git);
+│   │                             N-CMAPSS .h5 files in raw/ncmapss/
 │   └── processed/                Pipeline output (not in git)
 │
 ├── docs/
+│   ├── CODEMAP.md                Which file does what, and where each fact lives
 │   ├── assumptions/              Every choice not taken from the paper, one file each
 │   ├── findings/                 What was found about the paper, its data and the results, one file each
 │   ├── REFERENCES.md             Full citations, each linked to its copy

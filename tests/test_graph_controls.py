@@ -352,6 +352,8 @@ def test_setting_a_random_graph_run_up_again_keeps_the_forms_default_and_says_so
         pytest.skip("node is not installed")
     source = (ROOT / "src" / "thesis_gnn_rul_xai" / "docsite" / "assets" / "playground.js").read_text(encoding="utf-8")
     function = re.search(r"  function settingsFromRun\(d\) \{.*?\n  \}\n", source, re.S).group(0)
+    # settingsFromRun names the dataset from the run's sub-dataset.
+    function += re.search(r"  function datasetOfSubset\(subset\) \{.*?\n  \}\n", source, re.S).group(0)
     script = tmp_path / "again.js"
     script.write_text(
         "var toasts = []; var T = {toast: function (m) { toasts.push(m); }};\n"

@@ -1,4 +1,4 @@
-"""Names the 21 sensors, and holds the list of the 14 the paper keeps and of the usual 14, NRc in P15's place.
+"""Names the 21 C-MAPSS sensors and the 18 N-CMAPSS inputs, and holds every named set a run can be given.
 
 The order of those lists must not change. The sensor graph is stored as a plain
 grid of numbers, so its rows are matched to sensors by position alone;
@@ -10,6 +10,7 @@ two things we found out about the paper's own choice of sensors.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import pandas as pd
@@ -17,6 +18,9 @@ import pandas as pd
 __all__ = [
     "COMMON_SENSOR_SYMBOLS",
     "CYCLE_COL",
+    "NCMAPSS_FLIGHT_CONDITIONS",
+    "NCMAPSS_MEASUREMENTS",
+    "NCMAPSS_SENSOR_SYMBOLS",
     "OP_SETTING_COLS",
     "PAPER_EXCLUDED_SYMBOLS",
     "PAPER_SENSOR_COLUMNS",
@@ -26,8 +30,10 @@ __all__ = [
     "SENSOR_COLS",
     "SENSOR_SET_SYMBOLS",
     "UNIT_COL",
+    "NcmapssSignal",
     "SensorInfo",
     "column_to_symbol",
+    "dataset_of_sensor_set",
     "detect_uninformative_sensors",
     "sensor_columns",
     "sensor_symbols",
@@ -153,15 +159,78 @@ COMMON_SENSOR_SYMBOLS: tuple[str, ...] = (
     "Ps30", "phi", "NRf", "BPR", "htBleed", "W31", "W32",
 )
 
+
+
+@dataclass(frozen=True)
+class NcmapssSignal:
+    """One input of the N-CMAPSS network: a measured sensor or a flight condition.
+
+    Its column in a loaded N-CMAPSS table is named by its symbol, such as "Wf".
+    """
+
+    symbol: str
+    description: str
+    unit: str
+    # "w" for a flight condition (Table 4), "xs" for a measured sensor (Table 5).
+    group: str
+
+
+# The four flight conditions, the scenario descriptors w, in the order of
+# Table 4 of Arias Chao et al. (2021), with its descriptions and units.
+NCMAPSS_FLIGHT_CONDITIONS: tuple[NcmapssSignal, ...] = (
+    NcmapssSignal("alt", "Altitude", "ft", "w"),
+    NcmapssSignal("Mach", "Flight Mach number", "-", "w"),
+    NcmapssSignal("TRA", "Throttle-resolver angle", "%", "w"),
+    NcmapssSignal("T2", "Total temperature at fan inlet", "degR", "w"),
+)
+
+# The 14 measured sensors xs, in the order of Table 5 of Arias Chao et al.
+# (2021), with its descriptions and units.
+NCMAPSS_MEASUREMENTS: tuple[NcmapssSignal, ...] = (
+    NcmapssSignal("Wf", "Fuel flow", "pps", "xs"),
+    NcmapssSignal("Nf", "Physical fan speed", "rpm", "xs"),
+    NcmapssSignal("Nc", "Physical core speed", "rpm", "xs"),
+    NcmapssSignal("T24", "Total temperature at LPC outlet", "degR", "xs"),
+    NcmapssSignal("T30", "Total temperature at HPC outlet", "degR", "xs"),
+    NcmapssSignal("T48", "Total temperature at HPT outlet", "degR", "xs"),
+    NcmapssSignal("T50", "Total temperature at LPT outlet", "degR", "xs"),
+    NcmapssSignal("P15", "Total pressure in bypass-duct", "psia", "xs"),
+    NcmapssSignal("P2", "Total pressure at fan inlet", "psia", "xs"),
+    NcmapssSignal("P21", "Total pressure at fan outlet", "psia", "xs"),
+    NcmapssSignal("P24", "Total pressure at LPC outlet", "psia", "xs"),
+    NcmapssSignal("Ps30", "Static pressure at HPC outlet", "psia", "xs"),
+    NcmapssSignal("P40", "Total pressure at burner outlet", "psia", "xs"),
+    NcmapssSignal("P50", "Total pressure at LPT outlet", "psia", "xs"),
+)
+
+# ASSUMPTION A-47: the N-CMAPSS network is given the 14 measured sensors and
+# the 4 flight conditions, 18 graph nodes, measured sensors first. Eq. 1 of
+# Arias Chao et al. (2021) writes the sensor readings as a function of the
+# flight conditions and the health parameters, so the flight conditions are
+# what the network needs to tell wear from the way the aircraft was flown;
+# the health parameters are kept aside as the answer key for the explanations.
+# Written up in docs/assumptions/A-47.md.
+NCMAPSS_SENSOR_SYMBOLS: tuple[str, ...] = tuple(
+    s.symbol for s in (*NCMAPSS_MEASUREMENTS, *NCMAPSS_FLIGHT_CONDITIONS)
+)
+
 # The sets a run can be given, by the name its settings use for each.
 SENSOR_SET_SYMBOLS: dict[str, tuple[str, ...]] = {
     "paper": PAPER_SENSOR_SYMBOLS,
     "common": COMMON_SENSOR_SYMBOLS,
+    "ncmapss": NCMAPSS_SENSOR_SYMBOLS,
+}
+
+# The dataset each set's names belong to.
+_SENSOR_SET_DATASET: dict[str, str] = {
+    "paper": "cmapss",
+    "common": "cmapss",
+    "ncmapss": "ncmapss",
 }
 
 
 def sensor_symbols(sensor_set: str = "paper") -> tuple[str, ...]:
-    """The 14 sensor names of one named set, in the order the sensor graph's rows follow."""
+    """The sensor names of one named set, in the order the sensor graph's rows follow."""
     try:
         return SENSOR_SET_SYMBOLS[sensor_set]
     except KeyError as exc:
@@ -170,9 +239,18 @@ def sensor_symbols(sensor_set: str = "paper") -> tuple[str, ...]:
         ) from exc
 
 
+def dataset_of_sensor_set(sensor_set: str) -> str:
+    """The dataset a named sensor set belongs to, "cmapss" or "ncmapss"."""
+    sensor_symbols(sensor_set)  # refuses an unknown name with the full list
+    return _SENSOR_SET_DATASET[sensor_set]
+
+
 def sensor_columns(sensor_set: str = "paper") -> tuple[str, ...]:
-    """The same 14 sensors of one named set, written as column names such as "sensor_2"."""
-    return tuple(symbol_to_column(s) for s in sensor_symbols(sensor_set))
+    """The sensors of one named set as column names: "sensor_2" in C-MAPSS, the symbol itself in N-CMAPSS."""
+    symbols = sensor_symbols(sensor_set)
+    if dataset_of_sensor_set(sensor_set) == "ncmapss":
+        return symbols
+    return tuple(symbol_to_column(s) for s in symbols)
 
 
 # Checks that run the moment this file is imported. If one of them fails, the
@@ -190,6 +268,10 @@ assert [
     (paper, common) for paper, common in zip(PAPER_SENSOR_SYMBOLS, COMMON_SENSOR_SYMBOLS, strict=True)
     if paper != common
 ] == [("P15", "NRc")], "The common set must differ from Table 3's only by NRc in P15's place."
+assert len(NCMAPSS_MEASUREMENTS) == 14, "Table 5 of Arias Chao et al. (2021) lists 14 measured sensors."
+assert len(NCMAPSS_FLIGHT_CONDITIONS) == 4, "Table 4 of Arias Chao et al. (2021) lists 4 flight conditions."
+assert len(set(NCMAPSS_SENSOR_SYMBOLS)) == 18, "The N-CMAPSS inputs hold 18 different names."
+assert set(SENSOR_SET_SYMBOLS) == set(_SENSOR_SET_DATASET), "Every sensor set names its dataset."
 
 
 def detect_uninformative_sensors(
@@ -197,29 +279,33 @@ def detect_uninformative_sensors(
     *,
     relative_tolerance: float = 1e-9,
     min_distinct_values: int = 3,
+    signals: Sequence[tuple[str, str]] | None = None,
 ) -> dict[str, list[str]]:
     """Find the sensors whose readings never really move.
 
     This only reports; it never changes which sensors are used. It exists so
     the paper's choice of sensors can be checked against the data itself.
-    README.md in this folder explains the two tests it applies.
+    README.md in this folder explains the two tests it applies. ``signals``
+    lists the (symbol, column) pairs to test; by default all 21 C-MAPSS sensors.
     """
     constant: list[str] = []
     low_resolution: list[str] = []
     informative: list[str] = []
 
-    for sensor in SENSORS:
-        values = frame[sensor.column]
+    if signals is None:
+        signals = [(sensor.symbol, sensor.column) for sensor in SENSORS]
+    for symbol, column in signals:
+        values = frame[column]
         value_range = float(values.max() - values.min())
         scale = max(abs(float(values.mean())), 1e-12)
         n_distinct = int(values.nunique())
 
         if value_range <= relative_tolerance * scale:
-            constant.append(sensor.symbol)
+            constant.append(symbol)
         elif n_distinct < min_distinct_values:
-            low_resolution.append(sensor.symbol)
+            low_resolution.append(symbol)
         else:
-            informative.append(sensor.symbol)
+            informative.append(symbol)
 
     return {
         "constant": sorted(constant),

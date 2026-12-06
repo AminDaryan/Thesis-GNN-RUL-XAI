@@ -9,7 +9,9 @@ A small command-line tool with two jobs:
     Report which raw C-MAPSS files are present, which are missing, and whether
     the ones present have the number of rows and engines of the files NASA
     distributes (the engine counts are also in Wen et al.'s Table 5; NASA's
-    readme swaps FD004's two).
+    readme swaps FD004's two). For an N-CMAPSS sub-dataset (DS01 to DS08e) it
+    reports whether its .h5 file is present; its engine count is checked when
+    the file is first read (data/ncmapss/README.md).
 
 ``--run``
     Execute the full preprocessing pipeline and save the result.
@@ -41,11 +43,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from thesis_gnn_rul_xai.config import PreprocessingConfig, load_config
+from thesis_gnn_rul_xai.data.datasets import dataset_of_subset
 from thesis_gnn_rul_xai.data.loading import (
     DOWNLOAD_URL,
     EXPECTED_SHAPES,
     read_cmapss_frame,
 )
+from thesis_gnn_rul_xai.data.ncmapss import find_subset_file
 from thesis_gnn_rul_xai.data.pipeline import run_preprocessing
 from thesis_gnn_rul_xai.utils.logging_setup import configure_logging
 from thesis_gnn_rul_xai.utils.paths import (
@@ -54,9 +58,26 @@ from thesis_gnn_rul_xai.utils.paths import (
 )
 
 
+def check_ncmapss_file(subset: str, directory: Path) -> int:
+    """Report whether one N-CMAPSS sub-dataset's .h5 file is present. Returns an exit code."""
+    print(f"Looking for the N-CMAPSS {subset} file under: {directory}\n")
+    try:
+        path = find_subset_file(subset, directory)
+    except FileNotFoundError as exc:
+        print(exc)
+        return 1
+    size_mb = path.stat().st_size / 1024 / 1024
+    print(f"  found    {path.relative_to(directory)}  {size_mb:,.0f} MB")
+    print("\nIts engine count is compared with Table 2 of Arias Chao et al. (2021) "
+          "when the file is first read.")
+    return 0
+
+
 def check_raw_data(subset: str, directory: Path | None = None) -> int:
     """Report the state of the raw data directory. Returns an exit code."""
     directory = directory or raw_data_dir()
+    if dataset_of_subset(subset) == "ncmapss":
+        return check_ncmapss_file(subset, directory)
     print(f"Looking for {subset} files in: {directory}\n")
 
     names = [f"train_{subset}.txt", f"test_{subset}.txt", f"RUL_{subset}.txt"]
@@ -110,11 +131,11 @@ def check_raw_data(subset: str, directory: Path | None = None) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Check, generate, or preprocess C-MAPSS data.",
+        description="Check, generate, or preprocess C-MAPSS or N-CMAPSS data.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
-    parser.add_argument("--subset", default="FD001", help="Sub-dataset name (default: FD001)")
+    parser.add_argument("--subset", default="FD001", help="Sub-dataset name, FD001 to FD004 or DS01 to DS08e (default: FD001)")
     parser.add_argument("--check", action="store_true", help="Report on the raw data files")
     parser.add_argument("--run", action="store_true", help="Run the preprocessing pipeline")
     parser.add_argument("--config", type=Path, default=None, help="Path to a YAML settings file")
@@ -122,7 +143,7 @@ def main() -> int:
         "--data-dir",
         type=Path,
         default=None,
-        help="Directory holding the C-MAPSS text files (default: data/raw)",
+        help="Directory holding the C-MAPSS text files or the N-CMAPSS .h5 files (default: data/raw)",
     )
     parser.add_argument("--quiet", action="store_true", help="Show warnings only")
     arguments = parser.parse_args()

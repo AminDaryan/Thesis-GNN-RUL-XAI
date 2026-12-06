@@ -33,7 +33,7 @@ weighed. Ideas that were raised and never decided either way are not listed.
 | Idea | Came up | Decision |
 |---|---|---|
 | [A bearing dataset: XJTU-SY or PRONOSTIA](#a-bearing-dataset-xjtu-sy-or-pronostia) | 2026-07-05; again 2026-12-01 | Not used |
-| [N-CMAPSS](#n-cmapss) | 2026-11-14; again 2026-12-01 | Not in this thesis |
+| [N-CMAPSS](#n-cmapss) | 2026-11-14; again 2026-12-01 | Added to the code on 2026-12-05; no run yet |
 | [The two battery files on Kaggle](#the-two-battery-files-on-kaggle) | 2026-11-12; again 2026-12-01 | Not used |
 | [The battery data of physics-informed networks](#the-battery-data-of-physics-informed-networks) | 2026-12-01 | Not used |
 | [A graph learned with the network](#a-graph-learned-with-the-network) | Exposé, 2026-07-14 | Not built; no reason recorded |
@@ -97,8 +97,14 @@ datasets, XJTU-SY and PRONOSTIA, the second being the data of the IEEE PHM
 on 2026-12-01, with the claim that its recorded health parameters turn the
 evaluation of explanations into a quantitative test.
 
-**Decision.** Not in this thesis. The test it would allow is described at the
-end of this entry, as a possible later study.
+**Decision.** Reversed by the author on 2026-12-05: the code now reads
+N-CMAPSS as a second dataset, chosen in the playground or with
+`scripts/train.py --subset DS01`, with the health parameters kept out of the
+network's inputs as the answer key ([the N-CMAPSS page](resources/ncmapss.md);
+assumptions A-47 to A-49). No network has been trained on it yet, and the
+test at the end of this entry has not been run. Until that date the decision
+was "not in this thesis", for the reasons below; the first three still say
+what such a test can and cannot show, and the fourth no longer holds.
 
 **What it offers.** N-CMAPSS simulates run-to-failure engines under real flight
 conditions and stores, beside the sensors, the health parameters that drive
@@ -128,7 +134,7 @@ and 21 sensors (NASA PCoE, 2008).
   first flight, and "the transition from normal to abnormal degradation is
   smooth" (Arias Chao et al., 2021, Section 3.4.2), so a bend in an
   explanation need not sit at the flagged cycle.
-- **The code is built for FD001.** The fourteen sensors, the hand-drawn graph
+- **The code was built for FD001** (no longer true since 2026-12-05). The fourteen sensors, the hand-drawn graph
   and the file reader follow C-MAPSS's layout (the pages of
   [the sensors](../src/thesis_gnn_rul_xai/data/sensors/README.md) and
   [the graph](../src/thesis_gnn_rul_xai/graph/README.md)). N-CMAPSS measures
@@ -642,9 +648,11 @@ entries say what each is used for and where its copy is.
 engine run-to-failure dataset under real flight conditions for prognostics and
 diagnostics. *Data*, *6*(1), 5. https://doi.org/10.3390/data6010005
 
-> Cited only on this page. Sections 3.1 to 3.4 and Tables 2 and 5 were read on
-> 2026-11-14 in a copy in the author's paper library. The citation was checked
-> against its Crossref record on 2026-12-01.
+> Cited on this page and, since 2026-12-05, in
+> [the reading list](REFERENCES.md) and on [the N-CMAPSS page](resources/ncmapss.md).
+> Sections 3.1 to 3.4 and Tables 2 and 5 were read on 2026-11-14 in a copy in
+> the author's paper library, and the whole paper on 2026-12-05. The citation
+> was checked against its Crossref record on 2026-12-01.
 
 **Arias Chao, M., Kulkarni, C., Goebel, K., & Fink, O. (2022).** Fusing
 physics-based and deep learning models for prognostics. *Reliability

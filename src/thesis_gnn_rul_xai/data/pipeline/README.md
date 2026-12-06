@@ -306,6 +306,12 @@ joins `NRc` to `T24` (assumption A-44; `graph/README.md` draws both). `kept`
 and `columns` are the chosen set's fourteen names and the fourteen table
 columns that hold them, from step 2.
 
+**For N-CMAPSS the engineering graph is not built** (the code reads
+`if spec.key == "cmapss"`), because no source draws one for its 18 inputs
+(assumption A-47). Only the every-node and the correlation graph are offered
+there; the correlation graph keeps 41 pairs, the count of Table 3 for the
+paper's sensors, so that it is as sparse as the C-MAPSS graphs.
+
 The code comment explains why these are settings: *"so that the graph saved next
 to a result is the one the network was actually given. Before that was true, a
 run could store one graph and train on another, and nothing would say so."*
@@ -484,6 +490,31 @@ prep.save(directory)
 Storing `sensor_columns` inside `windows.npz` and `sensor_symbols` inside
 `adjacency.npz` is the same safeguard twice: the order the data was in travels
 with the data, so it cannot be re-derived wrongly later.
+
+---
+
+## What changes for N-CMAPSS
+
+The subset decides the dataset (`config.dataset`, read from
+[`datasets`](../datasets/README.md)); the nine steps stay the same, and four
+places ask the dataset's spec:
+
+| Where | C-MAPSS | N-CMAPSS |
+|---|---|---|
+| Step 1, `_load` | `load_subset`, three text files | `load_ncmapss_subset`, one `.h5` file averaged to one row per flight, cached in `data/processed/ncmapss/` (A-48) |
+| Step 7, `_condition_encoder` | k-means on the three settings | one condition for all rows; the flight conditions are inputs (A-49) |
+| Step 8, test windows | the last window of each test engine (A-23) | every window, one flight apart (A-49) |
+| The sensor graph | seven graphs | every node joined, or the 41 most correlated pairs (A-47) |
+
+`diagnostics` gains three keys for N-CMAPSS only: `dataset`, `ncmapss_file`
+(what the reader recorded: file, engines, samples, the label's spread within a
+flight) and `share_of_training_labels_capped`, the share of training rows
+whose label the ceiling of A-01 cut. N-CMAPSS engines live up to about 100
+flights (Arias Chao et al., 2021, Section 3.2), so the ceiling of 125 may cut
+few or none; the number says how many. A C-MAPSS run's record is unchanged.
+
+The health parameters never enter this function: `NCMAPSSData.health` is
+read by nothing here ([`ncmapss`](../ncmapss/README.md)).
 
 ---
 

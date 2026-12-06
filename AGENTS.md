@@ -9,6 +9,12 @@ Read `README.md` section 9 for the layout and `docs/assumptions/` for every
 judgement call made so far: one file per choice, all listed in the table of
 that folder's `README.md`.
 
+`docs/CODEMAP.md` is the map of the code: which file does what, where each
+kind of fact has its one home (the datasets' facts are in
+`src/thesis_gnn_rul_xai/data/datasets/`), and which files to change for the
+common kinds of change. Start there when looking for a file;
+`tests/test_codemap.py` keeps it complete.
+
 `docs/PENDING.md` holds what is known to be wrong, unmeasured or unfinished, and
 what finishing each item looks like. **Read it before starting anything and
 before saying a task is done**, for two reasons: the thing you are about to fix

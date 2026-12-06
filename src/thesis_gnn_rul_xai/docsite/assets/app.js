@@ -492,6 +492,11 @@
         window.ThesisEngineView.mountGuide(holder);
         return;
       }
+      // The same drawing with N-CMAPSS's 18 inputs (assumptions A-31 and A-47).
+      if (holder.dataset.figure === "engine-ncmapss" && window.ThesisEngineView) {
+        window.ThesisEngineView.mountGuide(holder, "ncmapss");
+        return;
+      }
       return fetch("/api/figure?name=" + encodeURIComponent(holder.dataset.figure))
         .then(function (r) { return r.text(); })
         .then(function (svg) {

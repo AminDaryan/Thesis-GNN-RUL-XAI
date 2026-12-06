@@ -145,6 +145,10 @@ def edge_label_record(symbols: Sequence[str]) -> list[list[str]]:
 
 def rgcn_refusal(graph: str | None, sensor_set: str | None = "paper") -> str:
     """Why the labelled graph layers cannot run on this graph or sensor set, or an empty string when they can."""
+    if sensor_set == "ncmapss":
+        return ("The graph layers with labelled connections (R-GCN, assumption A-46) need the paper's 14 "
+                "C-MAPSS sensors: the labels belong to the 41 connections of its Table 3, and no source "
+                "gives labelled connections between the N-CMAPSS inputs (assumption A-47).")
     if (sensor_set or "paper") != "paper":
         return ("The graph layers with labelled connections (R-GCN, assumption A-46) need the paper's 14 "
                 "sensors: the labels belong to the 41 connections of its Table 3, and the common sensor set "

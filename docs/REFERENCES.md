@@ -93,11 +93,27 @@ Repository.
 > Copy: [nasa_2008_cmapss_readme.txt](references/nasa_2008_cmapss_readme.txt),
 > taken from NASA's zip file; `data/raw/README.md` gives the download address.
 
+**Arias Chao, M., Kulkarni, C., Goebel, K., & Fink, O. (2021).** Aircraft
+engine run-to-failure dataset under real flight conditions for prognostics and
+diagnostics. *Data*, *6*(1), 5. https://doi.org/10.3390/data6010005
+
+> The paper that introduced N-CMAPSS, the second dataset this project can
+> read since 2026-12-05: its eight sets, the layout of its HDF5 files
+> (Table 3), its variables (Tables 4 to 8), how the wear was simulated
+> (Section 3) and how it proposes to score a prediction (Eqs. 7 and 8). Read
+> in full on 2026-12-05 for [the N-CMAPSS page](resources/ncmapss.md) and the
+> reader in `src/thesis_gnn_rul_xai/data/ncmapss/`. Open access under CC BY
+> 4.0; the data themselves are released under CC0 1.0 (p. 1).
+>
+> Not held: no copy is kept in `docs/references/`. The publisher's page,
+> https://doi.org/10.3390/data6010005, gives the PDF free.
+
 **NASA Prognostics Center of Excellence Data Set Repository.**
 https://www.nasa.gov/intelligent-systems-division/discovery-and-systems-health/pcoe/pcoe-data-set-repository/
 
-> The official distribution point for the C-MAPSS files. A web page, so no copy
-> is kept.
+> The official distribution point for the C-MAPSS files, and for the N-CMAPSS
+> files as its entry 17, "Turbofan Engine Degradation Simulation-2" (read on
+> 2026-12-05). A web page, so no copy is kept.
 
 **Frederick, D. K., DeCastro, J. A., & Litt, J. S. (2007).** *User's guide for
 the Commercial Modular Aero-Propulsion System Simulation (C-MAPSS)*

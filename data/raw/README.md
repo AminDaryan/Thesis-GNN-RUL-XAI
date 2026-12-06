@@ -39,6 +39,35 @@ rather than redistribute a copy that may drift out of date.
 All four sub-datasets (FD001 to FD004) can live here together. Only the three
 files for the sub-dataset named in the configuration are read on any one run.
 
+## N-CMAPSS (2021)
+
+N-CMAPSS is a second, larger NASA dataset (Arias Chao et al., 2021). Its files
+go into a folder of their own, `data/raw/ncmapss/`, one `.h5` file per
+sub-dataset, under the names NASA gives them, for example:
+
+```
+data/raw/ncmapss/N-CMAPSS_DS01-005.h5
+```
+
+1. Download the zip "Turbofan Engine Degradation Simulation Data Set 2",
+   entry 17 of the NASA Prognostics Center of Excellence repository (the page
+   above):
+   <https://phm-datasets.s3.amazonaws.com/NASA/17.+Turbofan+Engine+Degradation+Simulation+Data+Set+2.zip>
+2. Unpack it and copy the `.h5` files of the sub-datasets you need into
+   `data/raw/ncmapss/`. Keep one file per sub-dataset; the reader stops if it
+   finds two.
+3. Install the reader's one extra package: `pip install -e ".[ncmapss]"`.
+4. Check it:
+
+   ```bash
+   python scripts/prepare_data.py --check --subset DS01
+   ```
+
+The first run on a file reduces it to one row per flight and writes the
+result to `data/processed/ncmapss/`; later runs read that copy as long as the
+`.h5` file is unchanged ([`data/ncmapss`](../../src/thesis_gnn_rul_xai/data/ncmapss/README.md)).
+The engine count is compared with Table 2 of Arias Chao et al. (2021) then.
+
 ## Keeping the dataset somewhere else
 
 If you would rather keep a single copy of the dataset elsewhere, leave this

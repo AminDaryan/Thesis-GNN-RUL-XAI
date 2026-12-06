@@ -85,6 +85,8 @@ from thesis_gnn_rul_xai.config import (
     load_config,
     settings_without_notes,
 )
+from thesis_gnn_rul_xai.data.datasets import DATASETS, dataset_spec
+from thesis_gnn_rul_xai.data.ncmapss import find_subset_file
 from thesis_gnn_rul_xai.data.pipeline import PreparedData, run_preprocessing
 from thesis_gnn_rul_xai.evaluation import evaluate
 from thesis_gnn_rul_xai.evaluation.published import published_row
@@ -157,9 +159,72 @@ def graph_record(prepared: PreparedData) -> dict[str, object]:
     }
 
 
+def print_published_rows(preprocessing: PreprocessingConfig) -> None:
+    """Print the paper's figures for this C-MAPSS sub-dataset, and which row may be set beside the run."""
+    print(f"\nPublished figures for {preprocessing.subset}, for orientation only:")
+    for key in PUBLISHED_ROWS:
+
+        row = published_row(key, preprocessing.subset)
+        printed = "  ".join(
+            f"{measure} {getattr(row, measure)}"
+            for measure in ("rmse", "score", "r2", "asue")
+            if getattr(row, measure) is not None
+        )
+        print(f"  {row.label + ' (' + row.source + ')':<52} {printed}")
+    print(
+        "\nWhich row above this run may be set beside depends on its temporal\n"
+        "stage. Without one -- the default -- it is 'ESTGNN w/o LSTM'; with\n"
+        "--temporal lstm it is the full ESTGNN, under the size A-26 chose.\n"
+        "With --spatial none and --temporal lstm it is 'ESTGNN w/o GCN', under\n"
+        "the same size and A-42's reading of what was removed; --spatial none\n"
+        "without the recurrent stage removes two parts, and no row applies.\n"
+        "Any other stage is not in the paper, and no row above applies to it.\n"
+        "Nor does any apply with --spatial rgcn: the paper's connections carry no\n"
+        "labels, and graph layers with a weight matrix per label are A-46's.\n"
+        "See docs/assumptions/ for every way this pipeline differs from the\n"
+        "paper."
+    )
+
+
+def print_graph_note(preprocessing: PreprocessingConfig) -> None:
+    """Say when the paper describes no graph like this run's, so no published row applies."""
+    # The paper never says what its "w/o Physics prior" row used in place of
+    # its graph, so it cannot be said that it never trained on one of these;
+    # what keeps them from that row is this project's choice (A-19, A-41).
+    undescribed = {"correlation": "graph built from correlations",
+                   "random": "graph drawn at random", "rewired": "rewiring of its graph",
+                   "zhou": "graph from Zhou et al.'s rules",
+                   "ren": "graph from Ren et al.'s coupled pairs"}
+    if preprocessing.graph in undescribed:
+        print(f"For its network the paper describes no {undescribed[preprocessing.graph]}, "
+              "and its\n'w/o Physics prior' row never says what replaced its graph. Only the\n"
+              "every-sensor graph is set beside that row (A-19), so no row above applies\n"
+              "to this run.")
+
+
+def adopt_dataset_defaults(preprocessing: PreprocessingConfig,
+                           arguments: argparse.Namespace) -> None:
+    """Give an N-CMAPSS run its dataset's sensor set, graph and rescaling where none was asked for.
+
+    The C-MAPSS defaults (the paper's sensors, Table 3's graph) do not exist for
+    N-CMAPSS, so a run started with only --subset DS01 takes the first choice
+    data/datasets/ lists for it, and says so. A setting given on the command
+    line is never replaced; one the dataset cannot take is refused.
+    """
+    spec = dataset_spec(preprocessing.dataset)
+    asked = {"sensor_set": arguments.sensor_set, "graph": arguments.graph,
+             "normalization": None}
+    for name, offered in (("sensor_set", spec.sensor_sets), ("graph", spec.graphs),
+                          ("normalization", spec.normalizations)):
+        if asked[name] is None and getattr(preprocessing, name) not in offered:
+            print(f"{spec.label}: {name} {getattr(preprocessing, name)!r} is not offered "
+                  f"for this dataset; using {offered[0]!r} (data/datasets/).")
+            setattr(preprocessing, name, offered[0])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Train the ESTGNN graph stage on C-MAPSS and score it.",
+        description="Train the ESTGNN graph stage on C-MAPSS or N-CMAPSS and score it.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
@@ -253,8 +318,11 @@ def main() -> int:
                         help="Width of the first fully connected layer (Table 4: 128)")
     parser.add_argument("--gcn-bias", action="store_true",
                         help="Give the graph layers a bias; A-12 leaves it out")
-    parser.add_argument("--subset", choices=("FD001", "FD002", "FD003", "FD004"),
-                        default=None, help="Overrides the config")
+    parser.add_argument("--subset",
+                        choices=[s for spec in DATASETS.values() for s in spec.subsets],
+                        default=None,
+                        help="Overrides the config. FD001-FD004 are C-MAPSS, DS01-DS08e "
+                             "N-CMAPSS; see data/datasets/README.md")
     parser.add_argument("--batch-size", type=int, default=None,
                         help="Windows per update (Table 6: 32)")
     parser.add_argument("--learning-rate", type=float, default=None,
@@ -294,7 +362,11 @@ def main() -> int:
         preprocessing.nrc_connections = arguments.nrc_connections
     if arguments.subset is not None:
         preprocessing.subset = arguments.subset
-    preprocessing.__post_init__()          # re-validate after the overrides
+    adopt_dataset_defaults(preprocessing, arguments)
+    try:
+        preprocessing.__post_init__()      # re-validate after the overrides
+    except ValueError as refused:
+        parser.error(str(refused))
     # ASSUMPTION A-41: a random or rewired graph is drawn from the seed the
     # data is prepared under, so --fixed-split holds one graph for every seed.
     # With no engine held back, though, every seed is prepared under its own
@@ -444,7 +516,12 @@ def main() -> int:
         print(
             f"  test: RMSE {result['rmse']:.3f}  score {result['score']:.1f}  "
             f"R2 {result['r2']:.3f}  ASUE {result['asue']:.3f} "
-            f"over {result['n_early']} engines predicted early"
+            f"over {result['n_early']} "
+            # ASSUMPTION A-49: an N-CMAPSS test engine gives every window, so
+            # what is counted is windows, not engines.
+            + ("engines" if dataset_spec(preprocessing.dataset).test_windows == "last"
+               else "test windows")
+            + " predicted early"
         )
 
     table = pd.DataFrame(runs)
@@ -492,40 +569,12 @@ def main() -> int:
             "any of these numbers."
         )
 
-    print(f"\nPublished figures for {preprocessing.subset}, for orientation only:")
-    for key in PUBLISHED_ROWS:
-        row = published_row(key, preprocessing.subset)
-        printed = "  ".join(
-            f"{measure} {getattr(row, measure)}"
-            for measure in ("rmse", "score", "r2", "asue")
-            if getattr(row, measure) is not None
-        )
-        print(f"  {row.label + ' (' + row.source + ')':<52} {printed}")
-    print(
-        "\nWhich row above this run may be set beside depends on its temporal\n"
-        "stage. Without one -- the default -- it is 'ESTGNN w/o LSTM'; with\n"
-        "--temporal lstm it is the full ESTGNN, under the size A-26 chose.\n"
-        "With --spatial none and --temporal lstm it is 'ESTGNN w/o GCN', under\n"
-        "the same size and A-42's reading of what was removed; --spatial none\n"
-        "without the recurrent stage removes two parts, and no row applies.\n"
-        "Any other stage is not in the paper, and no row above applies to it.\n"
-        "Nor does any apply with --spatial rgcn: the paper's connections carry no\n"
-        "labels, and graph layers with a weight matrix per label are A-46's.\n"
-        "See docs/assumptions/ for every way this pipeline differs from the\n"
-        "paper."
-    )
-    # The paper never says what its "w/o Physics prior" row used in place of
-    # its graph, so it cannot be said that it never trained on one of these;
-    # what keeps them from that row is this project's choice (A-19, A-41).
-    undescribed = {"correlation": "graph built from correlations",
-                   "random": "graph drawn at random", "rewired": "rewiring of its graph",
-                   "zhou": "graph from Zhou et al.'s rules",
-                   "ren": "graph from Ren et al.'s coupled pairs"}
-    if preprocessing.graph in undescribed:
-        print(f"For its network the paper describes no {undescribed[preprocessing.graph]}, "
-              "and its\n'w/o Physics prior' row never says what replaced its graph. Only the\n"
-              "every-sensor graph is set beside that row (A-19), so no row above applies\n"
-              "to this run.")
+    if preprocessing.dataset != "cmapss":
+        print(f"\nNo published ESTGNN figure exists for {preprocessing.subset}: Wen et al. "
+              "(2026) report C-MAPSS only, so no row is set beside this run.")
+    else:
+        print_published_rows(preprocessing)
+    print_graph_note(preprocessing)
 
     # The node feature mode belongs in the name: two runs that differ only in
     # it are different experiments, and without it the second silently
@@ -643,8 +692,12 @@ def main() -> int:
     # difference itself is kept, so the run can be rebuilt from the commit.
     changed_code = write_code_state(output, code_state)
     data_dir = Path(arguments.data_dir) if arguments.data_dir else raw_data_dir()
-    data_files = [data_dir / f"{kind}_{preprocessing.subset}.txt"
-                  for kind in ("train", "test", "RUL")]
+    data_files = (
+        [find_subset_file(preprocessing.subset, data_dir)]
+        if preprocessing.dataset == "ncmapss"
+        else [data_dir / f"{kind}_{preprocessing.subset}.txt"
+              for kind in ("train", "test", "RUL")]
+    )
     (output / "summary.json").write_text(
         json.dumps(
             {
@@ -656,6 +709,9 @@ def main() -> int:
                 "data_files": file_fingerprints(data_files),
                 "uncommitted_code": changed_code,
                 "subset": preprocessing.subset,
+                # Named only for N-CMAPSS, so C-MAPSS records read as before.
+                **({"dataset": preprocessing.dataset}
+                   if preprocessing.dataset != "cmapss" else {}),
                 # Which 14 sensors, by set and by name in the graph's order;
                 # added 2026-11-30 with the common set (assumption A-44).
                 "sensor_set": preprocessing.sensor_set,

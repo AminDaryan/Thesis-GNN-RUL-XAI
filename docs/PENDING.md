@@ -290,6 +290,42 @@ this entry deleted.
 
 ---
 
+## P-41 — N-CMAPSS is read by the code, but no network has been trained on a real file
+
+Added 2026-12-05. The reader, the pipeline and the playground take N-CMAPSS
+(assumptions A-47, A-48 and A-49). The tests run on a small file built inside
+the tests with the documented layout (Arias Chao et al., 2021, Table 3); no
+real `.h5` file has been read in this repository, so these are open:
+
+- **The real files' layout.** Whether every real file has the variable names
+  of Tables 4, 5, 7 and 8, and the engine counts of Table 2. The reader stops
+  on a wrong name and warns on a wrong count.
+- **How long the first read takes, and the memory it uses,** on a file of 6 to
+  10 million rows.
+- **What averaging a flight costs** (A-48). The spread of the label inside a
+  flight and the number of flights whose health state changes inside them are
+  recorded on the first read; they have not been looked at.
+- **Whether the label ceiling of 125 cuts anything** for N-CMAPSS (recorded as
+  `share_of_training_labels_capped`).
+- **The error of the network on N-CMAPSS,** over five seeds, beside the
+  simplest baselines on the same engines. No published ESTGNN figure exists
+  for N-CMAPSS, so there is nothing to reproduce; the baselines are the
+  comparison.
+- **The change-of-module test** (DS01, DS04, DS05, DS07) the author has in
+  mind, with the expected sensors written down before training (A-47, "What
+  it does not settle").
+
+**How to check:** download the zip (`data/raw/README.md`), put
+`N-CMAPSS_DS01-*.h5` into `data/raw/ncmapss/`, run
+`python scripts/prepare_data.py --check --subset DS01`, then
+`python scripts/train.py --subset DS01` and read `summary.json` and the log.
+
+**What finishing looks like:** each point measured and written into A-47, A-48
+or A-49, the real-file test of `tests/test_ncmapss.py` run once with the
+file present, and this entry deleted.
+
+---
+
 ## P-40 — The graph layers with labelled connections are built, not measured, and their control is not built
 
 Since 2026-12-05 `scripts/train.py --spatial rgcn` labels each of the paper's

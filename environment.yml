@@ -25,6 +25,7 @@ dependencies:
   - jupyterlab>=4.0
   - ipykernel>=6.25
   - seaborn>=0.13
+  - h5py>=3.8
   - pytest>=7.4
   - nbformat>=5.9
   - nbconvert>=7.9
