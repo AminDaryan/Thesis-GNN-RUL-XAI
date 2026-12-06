@@ -504,3 +504,37 @@ version of `models/` that `4efbe64` held.
 **What finishing looks like:** the table printed again from the code as it
 stands (or the code put back, if it changed by mistake), the test passing, and
 this entry deleted.
+
+## P-42 — Two other studies' physical graphs: what the comparison of 2026-12-05 left out
+
+Since 2026-12-04 `--graph zhou` and `--graph ren` train the network on the
+physical graphs of Zhou et al. (2027) and Ren et al. (2026), rebuilt on this
+project's sensors, and both were set beside Table 3 on FD001, five seeds,
+with the default network and the recurrent stage (assumption A-45). What that
+comparison does not cover:
+
+- **Why the test engines separate the graphs and the held-back ones do not.**
+  With the default network both graphs raise the test RMSE on every seed, by
+  1.74 to 3.15 cycles, while the held-back error moves on average by less
+  than a third of a cycle either way. Not investigated. The test error scores each test
+  engine once, at its last window, and the held-back error every window of 20
+  training engines, so a first check is the held-back error at each held-back
+  engine's last windows only, and the test error per engine by how much life
+  it has left.
+- **The reading without `Nc`–`Nf`.** Zhou et al.'s equations do not join the
+  two physical speeds; joining them is this project's reading. The graph of
+  49 connections without it was not trained.
+- **The usual fourteen sensors.** Both studies keep `NRc`, which Zhou et al.'s
+  rules join to every other sensor; only the paper's set was trained.
+- **The paper's procedure.** The recurrent stage kept its best held-back pass,
+  not the weights after 200 passes the paper describes.
+- **FD002 to FD004, other stages, explanations.** Only FD001; only the default
+  network and the recurrent stage; no explanation was made of any of the six
+  runs.
+- **The runs are not stored in the repository.** They are in `reports/` on
+  the author's computer, under names ending in `d053b4c-dirty` and a time
+  between 20261204T173243Z and 20261205T180759Z.
+
+**What finishing looks like:** each item run and written up with the
+comparison (assumption A-45), or decided against by the author, and this
+entry deleted.
