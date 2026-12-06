@@ -589,6 +589,20 @@
       "sha256": "7f5cd741b688c239778408293a6ceb37cd06fcbec82be691a2f466c976f9f45d",
       "bytes": 6990496,
       "pages": 19
+    },
+    {
+      "id": "zhou2025physics",
+      "file": "zhou_2025_physics_informed_spatiotemporal_hybrid.pdf",
+      "citation": "Zhou, M., Li, Y., Cao, Y., Ma, X., & Xu, Z. (2025). Physics-informed spatio-temporal hybrid neural networks for predicting remaining useful life in aircraft engine. Reliability Engineering & System Safety, 256, 110685. https://doi.org/10.1016/j.ress.2024.110685",
+      "version": "Elsevier publisher version of record: Reliability Engineering and System Safety 256 (2025) 110685, available online 30 November 2024. 16 pages.",
+      "licence": "Publisher copyright (page 1: '© 2024 Elsevier Ltd. All rights are reserved, including those for text and data mining, AI training, and similar technologies.')",
+      "origin": "provided-by-author",
+      "free": false,
+      "source": null,
+      "obtain": "Publisher copy only: through a university library, DOI 10.1016/j.ress.2024.110685.",
+      "sha256": "9c96762a39f9bf867bf9cadd620aa13cd661b5f6b31a6b727bd08676453107c0",
+      "bytes": 6857816,
+      "pages": 16
     }
   ]
 }

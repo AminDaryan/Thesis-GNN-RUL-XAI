@@ -210,7 +210,7 @@ def test_the_pipeline_takes_out_one_part_at_a_time_as_table_11_does():
     assert groups["graph"] == groups["adjacency_normalization"] == groups["gcn_hidden"] == "graph"
 
 
-@pytest.mark.parametrize("graph", ["physics", "complete", "correlation"])
+@pytest.mark.parametrize("graph", ["physics", "complete", "correlation", "zhou"])
 def test_the_sensor_graph_is_taken_out_from_one_step_of_the_graph_box(graph):
     """The page puts the cross that takes the sensor graph out, and the + that
     puts it back, on the graph box's step whose value links to the graph
@@ -2073,6 +2073,12 @@ assert.equal(sent.at(-1)[1].gamma, 'authors');
 P.S.explain.gamma = 'flat'; P.submitExplanation();
 assert.deepEqual([sent.at(-1)[0], sent.at(-1)[1].gamma], ['/api/playground/explain', 'flat']);
 
+// Shapley values try every subset of a run's nodes: 2 ** 14 for C-MAPSS, 2 ** 18 for N-CMAPSS.
+P.S.explain.method = 'shap';
+assert.ok(P.explainForm(run, ['42'], [run]).includes('All 16 384 sensor combinations'));
+const ncmapss = {...run, name: 'n', subset: 'DS01', dataset: 'ncmapss', graph: 'zhou'};
+assert.ok(P.explainForm(ncmapss, ['42'], [ncmapss]).includes('All 262 144 sensor combinations'));
+
 assert.equal(P.methodLabel({method: 'walks', gamma_setting: 'falling', gamma: [0, 0.5, 0.25]}),
   'Walks through the sensor graph · halving extra weight');
 assert.equal(P.methodLabel({method: 'walks', gamma_setting: 'authors', gamma: [0, 1.5, 0]}), 'Walks through the sensor graph');
@@ -2332,7 +2338,7 @@ def test_one_random_graph_for_every_seed_with_nothing_held_back_is_refused_befor
         assert [note["text"] for note in playground.caveats(held_back) if note["ref"] == "A-41"] == [
             "The graph is drawn at random from one seed and serves every seed."]
         playground.validate_settings({**conflict, "graph": graph, "fixed_split": False})
-    for graph in ("physics", "complete", "correlation"):
+    for graph in ("physics", "complete", "correlation", "zhou"):
         playground.validate_settings({**conflict, "graph": graph})
 
 

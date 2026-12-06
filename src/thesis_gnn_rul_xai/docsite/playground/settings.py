@@ -265,16 +265,19 @@ FIELDS: tuple[dict[str, Any], ...] = (
                                     "layers")},
          # ASSUMPTION A-46: the paper's 41 connections, each labelled with the
          # construction step that joins it, and one set of multipliers per label.
+         # ASSUMPTION A-51: on the zhou graph, each connection labelled with the
+         # physical process of Zhou et al. (2027, Table 2) whose rule joins it.
          {"value": "rgcn", "label": "Three graph layers with labelled connections (R-GCN)",
-          "about": ("Keeps the three graph layers and labels each of the paper's 41 connections with the step "
-                    "of its construction that joins the pair: same engine station, speed correction, "
-                    "thermodynamic process, combustion and control, or cooling. Each label, and each sensor's "
-                    "tie to itself, has its own learned multipliers, so a sensor weighs what it receives by the "
-                    "kind of connection it came along. The paper names example pairs for each step but labels "
-                    "no connection; 17 labels follow its examples and 24 are our reading. Runs only on the "
-                    "paper's physics graph. 'R-GCN' means relational graph convolutional network."),
+          "about": ("Keeps the three graph layers and labels each connection with why its two sensors are "
+                    "joined. On the paper's physics graph: the construction step that joins them, same engine "
+                    "station, speed correction, thermodynamic process, combustion and control, or cooling; 17 "
+                    "labels follow the paper's examples, 24 are our reading. On Zhou et al.'s graph: the "
+                    "physical process whose rule joins them, operating condition, mechanical transmission, "
+                    "temperature evolution, pressure evolution or bleed air. Each label, and each sensor's tie "
+                    "to itself, gets its own learned multipliers. Runs on these two graphs only. 'R-GCN' means "
+                    "relational graph convolutional network."),
           "source": _choice("A-46", "the paper's connections carry no labels; the labels and this layer are "
-                                    "our extension")},
+                                    "our extension, on Zhou et al.'s graph as well (A-51)")},
      ],
      "about": ("Decides whether the network has graph layers, and whether their connections carry labels. With "
                "graph layers, sensors exchange numbers along the connections of the sensor graph; with labelled "
@@ -304,6 +307,17 @@ FIELDS: tuple[dict[str, Any], ...] = (
                     "The graph has the same pair count as the paper's graph and stays fixed during training."),
           "source": _choice("A-27", "built from each seed's own training engines, so seeds "
                                     "can get slightly different graphs")},
+         # ASSUMPTION A-45 and A-50: Zhou et al. (2027)'s rules drawn on each
+         # dataset's own inputs; the one physics graph N-CMAPSS can take.
+         {"value": "zhou", "label": "Zhou et al.'s physics rules",
+          "about": ("Connects the sensors by another study's rules (Zhou et al., 2027), which join engine "
+                    "variables through five physical processes: the operating condition, the two shafts, the "
+                    "temperatures and the pressures along the gas path, and the bleed air. The same rules serve "
+                    "both datasets, each with its own inputs, so this is the physics graph N-CMAPSS can use; the "
+                    "paper's graph covers C-MAPSS sensors only. On C-MAPSS it joins 50 pairs, 26 of them also "
+                    "in the paper's graph; on N-CMAPSS, 102 pairs of the 18 inputs."),
+          "source": _choice("A-50", "Zhou et al. print rules, not a matrix; drawing them on these inputs, and "
+                                    "reading their shaft-speed rule, is ours (A-45 for C-MAPSS)")},
      ],
      "about": ("A graph is a set of sensors and connections between them. Each graph layer combines a "
                "sensor's current numbers with those of its connected neighbours. The connections and mixing "
@@ -739,8 +753,9 @@ def validate_settings(payload: Mapping[str, Any]) -> dict[str, Any]:
     refusal = fixed_graph_refusal(settings)
     if refusal:
         raise SettingsError(refusal)
-    # ASSUMPTION A-46: the labels belong to the physics graph's 41 connections,
-    # so the training script refuses labelled graph layers on any other graph.
+    # ASSUMPTION A-46 and A-51: the labels belong to the physics graph's 41
+    # connections and to the zhou graph's, so the training script refuses
+    # labelled graph layers on any other graph.
     if settings["spatial"] == "rgcn":
         refusal = rgcn_refusal(settings["graph"], sensor_set_of(settings))
         if refusal:
@@ -820,6 +835,13 @@ def paper_row_for(
         return None, (f"The paper never describes {drawn}, and never says what its w/o Physics "
                       "prior row used instead; only every sensor joined is set beside that row, "
                       "so no row describes this run.")
+    if graph in ("zhou", "ren"):
+        # ASSUMPTION A-45: another study's physical graph is set beside no row,
+        # as scripts/train.py says: the paper describes none for its network.
+        drawn = "Zhou et al.'s rules" if graph == "zhou" else "Ren et al.'s coupled pairs"
+        return None, (f"The paper describes no graph from {drawn} for its network, and never says what "
+                      "its w/o Physics prior row used instead; only every sensor joined is set beside "
+                      "that row, so no row describes this run.")
     for variant in ABLATIONS:
         if variant["settings"] == {"temporal": temporal, "graph": graph, "spatial": spatial}:
             return _row(variant["key"], subset), ""

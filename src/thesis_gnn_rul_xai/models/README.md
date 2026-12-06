@@ -431,6 +431,20 @@ the paper, and 24 of the 41 labels are this project's reading (assumption
 A-46). `ModelConfig(spatial="rgcn")`, or `scripts/train.py --spatial rgcn`,
 builds it.
 
+The same layer runs on one other graph: the graph drawn from the rules of
+Zhou et al. (2027), on either dataset, where each connection's label is the
+physical process whose rule joins it, operating condition, mechanical
+transmission, temperature evolution, pressure evolution or bleed air
+(`graph/README.md`, "Labels on Zhou et al.'s graph"; assumption A-51). It is
+the only way to build these layers on N-CMAPSS, whose inputs Table 3 does not
+cover: `scripts/train.py --subset DS01 --graph zhou --spatial rgcn`. The layer
+and its six tables are the same; only the meaning of labels 1 to 5 changes.
+On N-CMAPSS no connection is a bleed-air one, so that table multiplies only
+zeros, receives no gradient and keeps its starting values. On 30-flight
+windows of the 18 inputs, the network learns 98,753 numbers with these layers
+against 78,113 with the paper's (with `last_cycle`), 4,128 of them in the
+three bleed-air tables.
+
 ### What it computes
 
 ```
@@ -714,7 +728,10 @@ temporal stage the record names, then the `ESTGNN` around it. What it takes:
 - `rul_max`, the label ceiling (125 by default);
 - `sensor_symbols`, the name of each row of the graph, read only with
   `spatial="rgcn"`, where each connection's label is looked up by the two
-  sensors' names; without it that setting is refused.
+  sensors' names; without it that setting is refused;
+- `graph`, which graph `adjacency` is, `"physics"` by default, read only with
+  `spatial="rgcn"`: `"physics"` takes the paper's labels, `"zhou"` Zhou et
+  al.'s processes (assumption A-51), and any other is refused.
 
 It returns the network, not yet trained. Built on the paper's graph with a
 window of 30, the stages give these sizes, from `count_parameters()`:

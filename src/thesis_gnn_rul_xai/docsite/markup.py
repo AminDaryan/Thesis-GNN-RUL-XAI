@@ -22,6 +22,7 @@ from pygments.util import ClassNotFound
 
 __all__ = [
     "CODE_PANELS",
+    "IMAGE_SUFFIXES",
     "Heading",
     "RenderedDocument",
     "code_block",
@@ -29,6 +30,7 @@ __all__ = [
     "name_first_heading",
     "pygments_stylesheet",
     "render_markdown",
+    "rewrite_image",
     "rewrite_link",
     "slugify",
     "strip_markup",
@@ -189,6 +191,21 @@ def _resolve(target: str, source_path: str) -> str | None:
     return "/".join(parts) if parts else None
 
 
+# The kinds of picture a document may show from the repository itself. A
+# picture is served by the image route, which sends files under docs/ only.
+IMAGE_SUFFIXES: tuple[str, ...] = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")
+
+
+def rewrite_image(url: str, source_path: str) -> str:
+    """Point a picture written for GitHub at the image route, so the website shows the picture itself."""
+    if url.startswith(("http://", "https://", "/api/", "data:")):
+        return url
+    resolved = _resolve(url.partition("#")[0], source_path)
+    if resolved is None or not resolved.lower().endswith(IMAGE_SUFFIXES):
+        return rewrite_link(url, source_path)
+    return f"/api/image?path={quote(resolved)}"
+
+
 def rewrite_link(url: str, source_path: str) -> str:
     """Point a link written for GitHub at the same place on this website."""
     if url.startswith(("http://", "https://", "mailto:", "#", "/api/")):
@@ -265,7 +282,7 @@ class _SiteRenderer(HTMLRenderer):
         return super().link(text, target, title)
 
     def image(self, text: str, url: str, title: str | None = None) -> str:
-        return super().image(text, rewrite_link(url, self.source_path), title)
+        return super().image(text, rewrite_image(url, self.source_path), title)
 
 
 def _link_identifiers(rendered: str) -> str:

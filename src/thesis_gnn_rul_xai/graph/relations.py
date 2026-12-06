@@ -1,4 +1,4 @@
-"""A label for each of the paper's 41 sensor connections: which of its five construction steps joins the pair. Not in the paper.
+"""A label for each connection of the two graphs built for stated reasons: the paper's 41 by its five steps, Zhou et al.'s by their five processes. Not in the paper.
 
 Read README.md in this folder. It explains everything this file does.
 """
@@ -9,16 +9,20 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from ..data.sensors import PAPER_SENSOR_SYMBOLS
+from ..data.sensors import PAPER_SENSOR_SYMBOLS, SENSOR_SET_SYMBOLS
 from .adjacency import PHYSICS_ADJACENCY_ROWS, connections_of
+from .published import ZHOU_PROCESSES, build_zhou_adjacency, zhou_process
 
 __all__ = [
     "EDGE_LABELS",
+    "LABELLED_GRAPHS",
     "NO_RELATION",
     "RELATIONS",
     "RELATION_TYPES",
     "SELF_RELATION",
+    "ZHOU_RELATIONS",
     "edge_label_record",
+    "relation_names",
     "relation_table",
     "rgcn_refusal",
 ]
@@ -42,6 +46,17 @@ NO_RELATION: int = -1
 
 # How many weight matrices a labelled graph layer holds: one per step, one for self.
 RELATION_TYPES: int = len(RELATIONS) + 1
+
+# ASSUMPTION A-51: on Zhou et al. (2027)'s graph, a connection's label is the
+# process of their Table 2 whose rule joins the pair: operating condition,
+# mechanical transmission, temperature evolution, pressure evolution or bleed
+# air, numbered 1 to 5 in the table's order. Zhou et al. merge the five into
+# one graph with one weight matrix (their Eq. 24); giving each its own is this
+# project's. Written up in docs/assumptions/A-51.md.
+ZHOU_RELATIONS: tuple[str, ...] = ZHOU_PROCESSES
+
+# The graphs whose connections carry labels, each with the names of its five.
+LABELLED_GRAPHS: tuple[str, ...] = ("physics", "zhou")
 
 # ASSUMPTION A-46: every connection of Table 3 gets the one step that joins it.
 # "paper" marks a pair the paper names as an example of that step; "A-46" marks
@@ -114,29 +129,57 @@ EDGE_LABELS: dict[tuple[str, str], tuple[str, str]] = {
 }
 
 
-def relation_table(symbols: Sequence[str]) -> np.ndarray:
+def relation_names(graph: str | None = "physics") -> tuple[str, ...]:
+    """The names of a labelled graph's five kinds of connection, in the order of their numbers 1 to 5."""
+    graph = graph or "physics"
+    if graph not in LABELLED_GRAPHS:
+        raise ValueError(f"only the graphs {list(LABELLED_GRAPHS)} carry labels, not {graph!r}.")
+    return RELATIONS if graph == "physics" else ZHOU_RELATIONS
+
+
+def _zhou_labels(symbols: Sequence[str]) -> dict[tuple[str, str], str]:
+    """Every pair of these sensors that Zhou et al. (2027)'s rules join, with the process that joins it."""
+    labels = {}
+    for i, first in enumerate(symbols):
+        for second in symbols[i + 1:]:
+            process = zhou_process(first, second)
+            if process is not None:
+                labels[(first, second)] = process
+    return labels
+
+
+def relation_table(symbols: Sequence[str], graph: str | None = "physics") -> np.ndarray:
     """The label number of every sensor pair in the order given: 0 on the diagonal, -1 where the graph has no connection."""
     symbols = list(symbols)
-    unknown = [symbol for symbol in symbols if symbol not in PAPER_SENSOR_SYMBOLS]
-    if unknown:
-        raise ValueError(
-            f"the connection labels cover the 14 sensors of the paper's Table 3; {unknown} "
-            "is not among them, so its connections have no label (assumption A-46)."
-        )
+    graph = graph or "physics"
+    names = relation_names(graph)
+    if graph == "physics":
+        unknown = [symbol for symbol in symbols if symbol not in PAPER_SENSOR_SYMBOLS]
+        if unknown:
+            raise ValueError(
+                f"the connection labels cover the 14 sensors of the paper's Table 3; {unknown} "
+                "is not among them, so its connections have no label (assumption A-46)."
+            )
     if len(set(symbols)) != len(symbols):
         raise ValueError(f"each sensor may appear once, got {symbols}.")
+    labels = ({pair: relation for pair, (relation, _) in EDGE_LABELS.items()}
+              if graph == "physics" else _zhou_labels(symbols))
     position = {symbol: index for index, symbol in enumerate(symbols)}
     table = np.full((len(symbols), len(symbols)), NO_RELATION, dtype=np.int64)
     np.fill_diagonal(table, SELF_RELATION)
-    for (a, b), (relation, _) in EDGE_LABELS.items():
+    for (a, b), relation in labels.items():
         if a in position and b in position:
-            number = RELATIONS.index(relation) + 1
+            number = names.index(relation) + 1
             table[position[a], position[b]] = table[position[b], position[a]] = number
     return table
 
 
-def edge_label_record(symbols: Sequence[str]) -> list[list[str]]:
-    """Every labelled connection among these sensors by name, with its step and where the label comes from, as a run records it."""
+def edge_label_record(symbols: Sequence[str], graph: str | None = "physics") -> list[list[str]]:
+    """Every labelled connection among these sensors by name, with its kind and where the label comes from, as a run records it."""
+    if (graph or "physics") == "zhou":
+        # Each label is the process whose rule joins the pair (assumption A-51).
+        return [[a, b, relation, "A-51"] for (a, b), relation in _zhou_labels(list(symbols)).items()]
+    relation_names(graph)  # refuses a graph without labels
     chosen = set(symbols)
     return [[a, b, relation, source]
             for (a, b), (relation, source) in EDGE_LABELS.items()
@@ -145,18 +188,26 @@ def edge_label_record(symbols: Sequence[str]) -> list[list[str]]:
 
 def rgcn_refusal(graph: str | None, sensor_set: str | None = "paper") -> str:
     """Why the labelled graph layers cannot run on this graph or sensor set, or an empty string when they can."""
+    graph = graph or "physics"
+    # ASSUMPTION A-51: Zhou et al. (2027)'s rules name the process behind
+    # every connection they draw, for any of the three sensor sets.
+    if graph == "zhou":
+        return ""
     if sensor_set == "ncmapss":
-        return ("The graph layers with labelled connections (R-GCN, assumption A-46) need the paper's 14 "
-                "C-MAPSS sensors: the labels belong to the 41 connections of its Table 3, and no source "
-                "gives labelled connections between the N-CMAPSS inputs (assumption A-47).")
+        return ("On N-CMAPSS, the graph layers with labelled connections (R-GCN) need the zhou graph: its "
+                "connections carry the physical process of Zhou et al. (2027, Table 2) that joins each pair "
+                f"(assumption A-51), and the {graph} graph joins pairs that no source labels. The paper's own "
+                "labels belong to the 41 connections of its Table 3, between C-MAPSS sensors (assumption A-46).")
     if (sensor_set or "paper") != "paper":
         return ("The graph layers with labelled connections (R-GCN, assumption A-46) need the paper's 14 "
-                "sensors: the labels belong to the 41 connections of its Table 3, and the common sensor set "
-                "puts NRc, a sensor that table does not have, in place of P15.")
-    if (graph or "physics") != "physics":
-        return ("The graph layers with labelled connections (R-GCN, assumption A-46) need the paper's physics "
-                "graph: the labels belong to the 41 connections of its Table 3, and the "
-                f"{graph} graph joins sensor pairs that have no label.")
+                "sensors on its physics graph: the labels belong to the 41 connections of its Table 3, and the "
+                "common sensor set puts NRc, a sensor that table does not have, in place of P15. The zhou graph "
+                "carries labels for this set too (assumption A-51).")
+    if graph != "physics":
+        return ("The graph layers with labelled connections (R-GCN) need a graph whose connections carry "
+                "labels: the paper's physics graph, its 41 connections labelled by the paper's five steps "
+                "(assumption A-46), or the zhou graph, labelled by Zhou et al. (2027)'s five processes "
+                f"(assumption A-51); the {graph} graph joins sensor pairs that have no label.")
     return ""
 
 
@@ -180,3 +231,19 @@ assert np.array_equal(relation_table(PAPER_SENSOR_SYMBOLS) > 0, _table3 > 0), (
     "The label table must join exactly the pairs Table 3 joins."
 )
 del _table3, _joined
+
+# The same for Zhou et al. (2027)'s graph, on every sensor set: a pair joined
+# without a label, or a label on a pair the graph does not join, would give the
+# labelled layers a graph other than the one built.
+assert len(ZHOU_RELATIONS) == len(RELATIONS), (
+    "Both labelled graphs must have five kinds of connection, the layer's six matrices less the tie to itself."
+)
+for _sensor_set, _symbols in SENSOR_SET_SYMBOLS.items():
+    assert np.array_equal(relation_table(_symbols, "zhou") > 0, build_zhou_adjacency(_sensor_set)[0] > 0), (
+        f"The zhou label table must join exactly the pairs the zhou graph joins, on the {_sensor_set} set."
+    )
+assert {relation for symbols in SENSOR_SET_SYMBOLS.values()
+        for relation in _zhou_labels(list(symbols)).values()} == set(ZHOU_RELATIONS), (
+    "Every process of Zhou et al.'s Table 2 must label a connection of one sensor set or another."
+)
+del _sensor_set, _symbols

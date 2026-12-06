@@ -18,7 +18,7 @@ import torch
 from ..config import PreprocessingConfig, load_config, settings_without_notes
 from ..data.pipeline import PreparedData, run_preprocessing
 from ..graph.adjacency import connections_of
-from ..graph.relations import RELATIONS, SELF_RELATION
+from ..graph.relations import SELF_RELATION, relation_names
 from ..models import ESTGNN, ModelConfig, build_model, load_model_config
 from ..utils.paths import reports_dir
 
@@ -204,10 +204,10 @@ def _check_graph(run: StoredRun, seed: int, prepared: PreparedData, saved: dict[
 
 
 def _check_labels(run: StoredRun, seed: int, model: ESTGNN, saved: dict[str, Any],
-                  symbols: list[str]) -> None:
+                  symbols: list[str], graph: str = "physics") -> None:
     """Refuse connection labels that differ from the ones this seed's labelled network was trained with."""
-    # ASSUMPTION A-46: loading the weights would put the trained labels back in
-    # whatever graph/relations.py says now, so a change there is caught here.
+    # ASSUMPTION A-46 and A-51: loading the weights would put the trained labels
+    # back in whatever graph/relations.py says now, so a change there is caught here.
     for key, rebuilt in model.state_dict().items():
         if not key.endswith(".relations") or key not in saved:
             continue
@@ -215,7 +215,7 @@ def _check_labels(run: StoredRun, seed: int, model: ESTGNN, saved: dict[str, Any
         rebuilt = rebuilt.detach().cpu()
         same_shape = held.shape == rebuilt.shape
         if not same_shape or not bool((held == rebuilt).all()):
-            names = ("self", *RELATIONS)
+            names = ("self", *relation_names(graph))
             changed = [f"{symbols[i]}-{symbols[j]} {names[int(held[i, j])]} -> {names[int(rebuilt[i, j])]}"
                        for i, j in torch.nonzero(torch.triu(held != rebuilt, diagonal=1)).tolist()
                        if int(held[i, j]) >= SELF_RELATION and int(rebuilt[i, j]) >= SELF_RELATION
@@ -270,8 +270,10 @@ def load_seed(
         window_size=preprocessing.window_size,
         rul_max=preprocessing.rul_max,
         sensor_symbols=prepared.sensor_symbols,
+        graph=preprocessing.graph,
     )
-    _check_labels(run, seed, model, saved, [str(symbol) for symbol in prepared.sensor_symbols])
+    _check_labels(run, seed, model, saved, [str(symbol) for symbol in prepared.sensor_symbols],
+                  preprocessing.graph)
     model.load_state_dict(saved)
     model.eval()
     return model, prepared

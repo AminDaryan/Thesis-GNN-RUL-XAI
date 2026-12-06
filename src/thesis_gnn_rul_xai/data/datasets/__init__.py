@@ -72,11 +72,13 @@ CMAPSS = DatasetSpec(
 
 # ASSUMPTION A-47: N-CMAPSS gives the network its 14 measured sensors and its 4
 # flight conditions, 18 nodes, and nothing else; the health parameters and the
-# health-state flag are kept aside as the answer key for the explanations. No
-# source draws a sensor graph for these 18, so only graphs that encode no
-# engineering knowledge are offered: every node joined to every other, and the
-# strongest correlations on the training units. Written up in
-# docs/assumptions/A-47.md.
+# health-state flag are kept aside as the answer key for the explanations. The
+# default graph encodes no engineering knowledge, every node joined to every
+# other; the strongest correlations on the training units are the second
+# choice. Written up in docs/assumptions/A-47.md.
+# ASSUMPTION A-50: the third choice is the graph Zhou et al. (2027, Table 2 and
+# Eqs. 2 to 16) build from engine physics for N-CMAPSS as well as C-MAPSS,
+# drawn here on the 18 inputs. Written up in docs/assumptions/A-50.md.
 # ASSUMPTION A-49: its test units run to failure, so every window of a test unit
 # is scored, and the readings are rescaled as one condition because the flight
 # conditions are inputs. Written up in docs/assumptions/A-49.md.
@@ -89,7 +91,7 @@ NCMAPSS = DatasetSpec(
              "DS08a", "DS08b", "DS08c", "DS08d", "DS08e"),
     default_subset="DS01",
     sensor_sets=("ncmapss",),
-    graphs=("complete", "correlation"),
+    graphs=("complete", "correlation", "zhou"),
     normalizations=("zscore", "minmax_global"),
     test_windows="all",
     single_condition=True,

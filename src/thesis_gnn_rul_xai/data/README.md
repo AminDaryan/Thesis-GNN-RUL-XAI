@@ -190,6 +190,7 @@ and each is explained in plain terms on the page of the file it lives in.
 | **A-47** | N-CMAPSS: the network takes 14 measured sensors and 4 flight conditions; the health parameters are kept aside as the answer key. | [datasets](datasets/README.md), [ncmapss](ncmapss/README.md) |
 | **A-48** | N-CMAPSS: each flight's samples are averaged into one row. | [ncmapss](ncmapss/README.md) |
 | **A-49** | N-CMAPSS: every test window is scored; all rows are rescaled as one operating condition. | [datasets](datasets/README.md), [pipeline](pipeline/README.md) |
+| **A-50** | N-CMAPSS: a third graph joins the 18 inputs by the physical rules of Zhou et al. (2027); an option, not the default. | [datasets](datasets/README.md), [pipeline](pipeline/README.md) |
 
 Two observations about the paper, established from data rather than chosen, are
 findings rather than assumptions: that the shortest FD001 test history is 31

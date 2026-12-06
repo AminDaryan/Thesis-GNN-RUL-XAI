@@ -82,7 +82,15 @@ make. The playground picks up the rest from `DATASETS`.
 **A new sensor graph.** A builder in `graph/` (with its source, or an
 assumption entry), its name in `config.py`, a branch in the sensor-graph part
 of `data/pipeline`, and its name in the `graphs` of each dataset that may use
-it.
+it. To offer it in the playground as well: a choice in the `graph` field of
+`docsite/playground/settings.py` and a branch in `_network` and
+`_graph_steps` of `docsite/playground/design.py`, which draw it.
+
+**Labels for a graph's connections** (for the graph layers with labelled
+connections). The graph's name in `LABELLED_GRAPHS` and a branch in
+`relation_names` and `relation_table` of `graph/relations.py`, with the
+import-time check that the labels join exactly the graph's pairs; `rgcn_refusal`
+then lets the playground and `scripts/train.py` offer the layers on it.
 
 **A new temporal stage or explainer.** `models/temporal/` or `explain/`, its
 setting in the matching config, and the playground's choice list in
@@ -125,8 +133,8 @@ Each row's text is the module's own first docstring line.
 | `src/thesis_gnn_rul_xai/graph/__init__.py` | Builds the sensor graph the network passes messages over. |
 | `src/thesis_gnn_rul_xai/graph/adjacency.py` | The table of which sensors are wired to which, and the tools to inspect it. |
 | `src/thesis_gnn_rul_xai/graph/controls.py` | Sensor graphs with the engineering graph's number of connections but none of its knowledge. |
-| `src/thesis_gnn_rul_xai/graph/published.py` | Sensor graphs that other published turbofan studies draw from engine physics, rebuilt on this project's sensors. |
-| `src/thesis_gnn_rul_xai/graph/relations.py` | A label for each of the paper's 41 sensor connections: which of its five construction steps joins the pair. Not in the paper. |
+| `src/thesis_gnn_rul_xai/graph/published.py` | Sensor graphs that other published turbofan studies draw from engine physics, rebuilt on this project's sensors; for Zhou et al.'s, the physical process behind each connection too. |
+| `src/thesis_gnn_rul_xai/graph/relations.py` | A label for each connection of the two graphs built for stated reasons: the paper's 41 by its five construction steps, Zhou et al.'s by their five physical processes. Not in the paper. |
 
 ### `models`
 

@@ -183,11 +183,23 @@ def _datasets() -> dict[str, Any]:
     """What each dataset offers the form, read from data/datasets/: the page filters its options by it."""
     from ...data.datasets import DATASETS
     from ...data.ncmapss import SUBSET_DESCRIPTION
+    from ...data.sensors import sensor_symbols
+    from ...graph.relations import rgcn_refusal
+
+    def spatials(spec: Any) -> list[str]:
+        # The labelled graph layers are offered only where one of the dataset's
+        # graphs can carry the labels: the paper's physics graph (assumption
+        # A-46) or the zhou graph, on either dataset (assumption A-51).
+        labelled = any(not rgcn_refusal(graph, spec.sensor_sets[0]) for graph in spec.graphs)
+        return ["gcn", "none"] + (["rgcn"] if labelled else [])
 
     return {
         spec.key: {
             "label": spec.label, "subsets": list(spec.subsets), "default_subset": spec.default_subset,
             "graphs": list(spec.graphs), "normalizations": list(spec.normalizations),
+            "spatials": spatials(spec),
+            # How many graph nodes a run of the dataset has: 14 sensors, or 18 inputs (A-47).
+            "nodes": len(sensor_symbols(spec.sensor_sets[0])),
             "test_windows": spec.test_windows, "source": spec.source,
             "facts": DATASET_DESCRIPTION if spec.key == "cmapss" else SUBSET_DESCRIPTION,
             "schema": _dataset_schema() if spec.key == "cmapss" else _ncmapss_schema(),

@@ -1942,3 +1942,27 @@ def test_example_the_corrected_core_speed_is_nc_corrected_by_t24(raw_dir):
     assert (round(fan.mean(), 5), round(fan.std(), 5)) == (1.0, 0.00002)
     assert (round(core.mean(), 5), round(core.std(), 5)) == (0.99999, 0.00062)
     assert (round(core_by_t2.mean(), 5), round(core_by_t2.std(), 5)) == (0.89835, 0.00059)
+
+
+def test_example_t24s_row_of_labels_on_zhous_graph_of_the_ncmapss_inputs():
+    """graph/README.md, "Labels on Zhou et al.'s graph": T24 is joined to 11 of
+    the other 17 inputs, by three of Zhou et al.'s five processes."""
+    from thesis_gnn_rul_xai.data.sensors import NCMAPSS_SENSOR_SYMBOLS
+    from thesis_gnn_rul_xai.graph.published import zhou_process
+    from thesis_gnn_rul_xai.graph.relations import relation_names, relation_table
+
+    table = relation_table(NCMAPSS_SENSOR_SYMBOLS, "zhou")
+    names = ("self", *relation_names("zhou"))
+    row = table[NCMAPSS_SENSOR_SYMBOLS.index("T24")]
+    labels = {symbol: names[number] for symbol, number in zip(NCMAPSS_SENSOR_SYMBOLS, row, strict=True)
+              if number >= 0}
+    assert labels == {
+        "T24": "self",
+        "alt": "operating_condition", "Mach": "operating_condition", "TRA": "operating_condition",
+        "T2": "operating_condition", "Wf": "operating_condition", "P2": "operating_condition",
+        "Nf": "mechanical_transmission", "Nc": "mechanical_transmission",
+        "P21": "temperature_evolution", "P24": "temperature_evolution", "T30": "temperature_evolution",
+    }
+    # T30's coupling set lists T24, so the pair is joined from T30's side.
+    assert zhou_process("T30", "T24") == zhou_process("T24", "T30") == "temperature_evolution"
+    assert zhou_process("T24", "Ps30") is None

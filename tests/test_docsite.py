@@ -191,6 +191,41 @@ def test_an_external_link_is_left_alone():
     assert 'href="https://www.nasa.gov/"' in rendered.html
 
 
+def test_a_picture_in_a_document_is_shown_through_the_image_route():
+    rendered = markup.render_markdown(
+        "![The engine](images/arias_chao_2021_figure2_engine_schematic.png)",
+        source_path="docs/resources/ncmapss.md",
+    )
+    assert (
+        'src="/api/image?path=docs/resources/images/arias_chao_2021_figure2_engine_schematic.png"'
+        in rendered.html
+    )
+    # A picture on the web is left where it is.
+    outside = markup.render_markdown("![x](https://example.org/a.png)")
+    assert 'src="https://example.org/a.png"' in outside.html
+
+
+def test_the_image_route_serves_only_pictures_from_the_docs_folder(live_site: str, root: Path):
+    import urllib.error
+    import urllib.request
+
+    def fetch(path: str) -> tuple[int, str, bytes]:
+        try:
+            with urllib.request.urlopen(f"{live_site}/api/image?path={path}", timeout=60) as response:
+                return response.status, response.headers["Content-Type"], response.read()
+        except urllib.error.HTTPError as refused:
+            return refused.code, refused.headers["Content-Type"], refused.read()
+
+    picture = "docs/resources/images/arias_chao_2021_figure2_engine_schematic.png"
+    status, kind, body = fetch(picture)
+    assert status == 200 and kind == "image/png"
+    assert body == (root / picture).read_bytes()
+    # Not a picture, outside docs/, or not there: refused.
+    for path in ("README.md", "docs/resources/ncmapss.md", "../outside.png",
+                 "docs/resources/images/not_there.png"):
+        assert fetch(path)[0] == 404, path
+
+
 def test_a_link_to_a_paper_opens_its_pdf_at_the_cited_page_in_a_new_tab():
     rendered = markup.render_markdown(
         "[Kipf and Welling](../references/kipf_2017_graph_convolutional_networks.pdf#page=3)",

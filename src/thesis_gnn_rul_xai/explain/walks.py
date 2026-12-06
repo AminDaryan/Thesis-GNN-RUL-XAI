@@ -40,7 +40,8 @@ __all__ = [
 logger = get_logger(__name__)
 
 # Every walk is stored, so a window costs nodes ** (layers + 1) numbers: 38,416
-# for 14 sensors and three graph layers. A fifth layer would cost 7.5 million.
+# for 14 sensors and three graph layers, 104,976 for N-CMAPSS's 18 inputs. A
+# fifth layer would cost 7.5 million for 14 sensors.
 MAX_WALKS_PER_EXAMPLE: int = 1_000_000
 
 # The gamma the authors' own implementation gives the first graph layer when it

@@ -53,6 +53,11 @@ applies; it needs the paper's physics graph and sensors::
 
     python scripts/train.py --spatial rgcn --seeds 5
 
+or the zhou graph, whose connections are labelled by the five physical
+processes of Zhou et al. (2027, Table 2), on either dataset (A-51)::
+
+    python scripts/train.py --subset DS01 --graph zhou --spatial rgcn --seeds 5
+
 The paper's own procedure, with no validation set and a fixed 200 epochs, comes
 from a configuration that holds no engine back, alone: with nothing to stop on,
 every pass runs and the last one's weights are kept, with or without
@@ -248,7 +253,9 @@ def main() -> int:
                              "the data is prepared under (A-41); 'zhou' "
                              "and 'ren' are the physical graphs of Zhou et "
                              "al. (2027) and Ren et al. (2026) rebuilt on "
-                             "the run's sensors (A-45)")
+                             "the run's sensors (A-45). N-CMAPSS takes "
+                             "'complete' (its default), 'correlation' and "
+                             "'zhou' (A-47, A-50)")
     parser.add_argument("--adjacency-norm", choices=("symmetric", "row"),
                         default=None,
                         help="Overrides the config. See assumption A-21")
@@ -311,7 +318,8 @@ def main() -> int:
                              "place, the paper's 'ESTGNN w/o GCN' as this "
                              "project reads it (A-42); 'rgcn' keeps them and "
                              "gives each kind of connection its own weights, "
-                             "an extension the paper does not have (A-46)")
+                             "an extension the paper does not have, on the "
+                             "physics graph (A-46) or the zhou graph (A-51)")
     parser.add_argument("--gcn-hidden", type=int, nargs="+", default=None,
                         help="Output width of each graph layer (Table 4: 32 64 32)")
     parser.add_argument("--fc-hidden", type=int, default=None,
@@ -397,8 +405,10 @@ def main() -> int:
         )
     except ValueError as refused:
         parser.error(str(refused))
-    # ASSUMPTION A-46: the labels belong to the 41 connections of Table 3 between
-    # the paper's 14 sensors, so the labelled graph layers run on nothing else.
+    # ASSUMPTION A-46: the paper's labels belong to the 41 connections of Table 3
+    # between its 14 sensors. ASSUMPTION A-51: Zhou et al. (2027)'s processes
+    # label every connection of the zhou graph, on any sensor set. The labelled
+    # graph layers run on nothing else.
     if model_config.spatial == "rgcn":
         refusal = rgcn_refusal(preprocessing.graph, preprocessing.sensor_set)
         if refusal:
@@ -471,6 +481,7 @@ def main() -> int:
             window_size=prepared.config.window_size,
             rul_max=prepared.config.rul_max,
             sensor_symbols=prepared.sensor_symbols,
+            graph=prepared.config.graph,
         )
         history = train(
             model, prepared.train, prepared.validation, training,
@@ -746,8 +757,9 @@ def main() -> int:
                 "model": model_config.to_dict(),
                 # The label of every connection the labelled graph layers used, by
                 # sensor name, with where it comes from: "paper" for a pair the
-                # paper names as an example of that step, "A-46" for this project's.
-                **({"edge_labels": edge_label_record(artefacts[0]["sensors"])}
+                # paper names as an example of that step, "A-46" for this project's,
+                # "A-51" for a process of Zhou et al. (2027) on the zhou graph.
+                **({"edge_labels": edge_label_record(artefacts[0]["sensors"], preprocessing.graph)}
                    if model_config.spatial == "rgcn" else {}),
                 "training": {**training_settings, "lr_schedule": arguments.lr_schedule},
                 # How many numbers the network learns, in all and in its

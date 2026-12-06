@@ -151,8 +151,9 @@ def build_model(
     window_size: int,
     rul_max: int,
     sensor_symbols: Sequence[str] | None = None,
+    graph: str = "physics",
 ) -> ESTGNN:
-    """Build the network these settings describe, on the graph given; sensor_symbols names its rows, needed only for labelled connections."""
+    """Build the network these settings describe, on the graph given; sensor_symbols names its rows and graph its kind, both needed only for labelled connections."""
     relations = None
     if config.spatial == "rgcn":
         if sensor_symbols is None:
@@ -160,9 +161,11 @@ def build_model(
                 "spatial='rgcn' looks up each connection's label by sensor name, so "
                 "build_model needs sensor_symbols, the name of each row of the graph."
             )
-        # ASSUMPTION A-46: each connection's label is the construction step of
-        # Wen et al. (2026, Section 2.3.1) that joins the pair, from graph/relations.py.
-        relations = relation_table(sensor_symbols)
+        # ASSUMPTION A-46: on the paper's physics graph, each connection's label
+        # is the construction step of Wen et al. (2026, Section 2.3.1) that
+        # joins the pair. ASSUMPTION A-51: on the zhou graph, it is the process
+        # of Zhou et al. (2027, Table 2) whose rule joins it. Both in graph/relations.py.
+        relations = relation_table(sensor_symbols, graph)
     return ESTGNN(
         adjacency,
         temporal=build_temporal_stage(

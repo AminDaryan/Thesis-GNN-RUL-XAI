@@ -826,6 +826,34 @@ remaining useful life prediction. *Reliability Engineering & System Safety*,
 > evidence. Not held: a publisher's article with no free copy, through a
 > university library.
 
+**Tian, R., Sun, H., Mei, B., Fu, Y., & Zhu, W. (2026).** A heterogeneous
+graph neural network with spatial–temporal and operating condition-aware
+message passing mechanism for RUL prediction of aero-engines. *Advanced
+Engineering Informatics*, *73*, Article 104507.
+https://doi.org/10.1016/j.aei.2026.104507
+
+> A graph network tested on C-MAPSS and N-CMAPSS whose graph has two kinds of
+> node, flight conditions and sensors, built from expert knowledge of the
+> engine. Only what its publisher shows without a subscription has been read,
+> on 2026-12-06: the abstract, the highlights and the introduction. Which
+> connections it draws, and how it treats each kind, is not known here, so
+> the N-CMAPSS page cites it as not read in full. Not held: a publisher's
+> article with no free copy, through a university library.
+
+**Zhou, M., Li, Y., Cao, Y., Ma, X., & Xu, Z. (2025).** Physics-informed
+spatio-temporal hybrid neural networks for predicting remaining useful life in
+aircraft engine. *Reliability Engineering & System Safety*, *256*, 110685.
+https://doi.org/10.1016/j.ress.2024.110685
+
+> A graph network trained on N-CMAPSS DS02 with 20 inputs, the 18 of this
+> project plus the virtual sensors T40 and P30 (Table 1, page 3). Its physical
+> graph over 27 engine variables (Fig. 4, page 6) is cited in assumption A-47
+> as a published graph that covers the N-CMAPSS inputs, and its inputs, graph
+> and windows are set beside this project's on the N-CMAPSS page.
+>
+> Copy: [zhou_2025_physics_informed_spatiotemporal_hybrid.pdf](references/zhou_2025_physics_informed_spatiotemporal_hybrid.pdf),
+> publisher's version, provided by the author.
+
 **Zhou, M., Li, Y., Liu, W., Ma, X., & Xu, Z. (2027).** Uncertainty-coupled
 degradation with operating condition matching network for aero-engine
 remaining useful life prediction. *Reliability Engineering & System Safety*,
@@ -833,7 +861,8 @@ remaining useful life prediction. *Reliability Engineering & System Safety*,
 
 > Its rules for joining engine variables (Section 3.1.1, Table 2 and
 > Equations 2 to 16, pages 5 to 7) are rebuilt as a sensor graph in
-> assumption A-45.
+> assumptions A-45 and A-50, and the five physical processes of its Table 2
+> label that graph's connections in assumption A-51.
 >
 > Copy: [zhou_2027_uncertainty_coupled_degradation.pdf](references/zhou_2027_uncertainty_coupled_degradation.pdf),
 > publisher's version, provided by the author.

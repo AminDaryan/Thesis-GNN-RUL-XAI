@@ -25,10 +25,12 @@ sensors the model may exchange information between directly.
 - `published.py` — two graphs other turbofan studies draw from engine
   physics, rebuilt on this project's sensors. See
   [Two other studies' physical graphs](#two-other-studies-physical-graphs).
-- `relations.py` — a label on each of the paper's 41 connections, naming the
-  step of its construction that joins the pair, with where each label comes
-  from. Not in the paper. See
-  [Labels for the connections](#labels-for-the-connections).
+- `relations.py` — a label on each connection of the two graphs built for
+  stated reasons: on the paper's 41, the step of its construction that joins
+  the pair, with where each label comes from; on Zhou et al.'s graph, the
+  physical process whose rule joins it. Not in the paper. See
+  [Labels for the connections](#labels-for-the-connections) and
+  [Labels on Zhou et al.'s graph](#labels-on-zhou-et-als-graph).
 
 ## The vocabulary, in one place
 
@@ -505,6 +507,22 @@ That is 50 connections, 26 of them also in Table 3. `T50` ends up joined to
 the three speeds only, because its coupling set names `T48` and `P50`, which
 C-MAPSS does not record. Built by `build_zhou_adjacency`.
 
+Zhou et al. use the same rules on N-CMAPSS, with that dataset's own variables
+(their page 5), so `build_zhou_adjacency("ncmapss")` draws the graph for its
+18 inputs (assumption A-50). There the rules come down to:
+
+- the six operating inputs of their Eq. 3, altitude, Mach number, throttle,
+  `Wf`, `T2` and `P2`, each joined to the 12 other inputs and never to one
+  another: 6 × 12 = 72 connections;
+- `Nf` and `Nc` joined to the other 10 inputs and to each other: 21 more;
+- from the coupling sets, `T24` to `P21` and `P24`, `T30` to `T24` and `P24`,
+  `T48` to `P40`, `T50` to `T48` and `P50`, `P24` to `P21`, and `P50` to
+  `P40`: 9 more.
+
+That is 102 of the 153 possible connections. N-CMAPSS does not measure `P30`
+or `T40`, so the chains that run through them are cut, and `Ps30`, `P40` and
+`P15` are joined only to the operating inputs and the speeds.
+
 **Ren et al. (2026)** never use physics to decide connections: in their
 network two sensors are joined when their readings in the current window are
 correlated strongly enough. Physics enters as a table, their Fig. 2, that
@@ -621,11 +639,61 @@ numbers.
   learned numbers. Loading a stored run compares that grid with the one
   `relations.py` gives now and refuses the run, naming the pairs whose label
   changed, if they differ (`training/stored.py`).
-- **Only the paper's sensors and the paper's graph.** The labels belong to the
-  connections of Table 3. The common sensor set has `NRc`, which Table 3 has
-  no row for, and every other graph joins pairs Table 3 does not, so
-  `rgcn_refusal` returns a sentence saying which, and `scripts/train.py` and
-  the playground refuse the run with it.
+- **Only the paper's sensors on the paper's graph, or Zhou et al.'s graph.**
+  The paper's labels belong to the connections of Table 3. The common sensor
+  set has `NRc`, which Table 3 has no row for, and every other graph but
+  Zhou et al.'s joins pairs that carry no label, so `rgcn_refusal` returns a
+  sentence saying which, and `scripts/train.py` and the playground refuse the
+  run with it. Zhou et al.'s graph carries its own labels on every sensor set,
+  described next.
+
+### Labels on Zhou et al.'s graph
+
+Zhou et al. (2027) say why each pair of engine variables is joined: every
+rule of theirs is written under one of five physical processes (their
+Section 3.1.1, pages 5 and 6), which their Table 2 sums up. On their graph,
+drawn by `build_zhou_adjacency`, a connection's label is the process whose
+rule joins the pair (assumption A-51):
+
+| Label | Process | Which pairs |
+|---|---|---|
+| 1 | operating condition | an operating input of their Eq. 3 (altitude, Mach number, throttle, `Wf`, `T2`, `P2`) with any variable that is not one |
+| 2 | mechanical transmission | otherwise, a shaft speed of their Eq. 5 with any variable, and `phi`–`Ps30` (their Eq. 8) |
+| 3 | temperature evolution | a temperature with the members of its coupling set (their Eq. 13) |
+| 4 | pressure evolution | a pressure with the members of its coupling set, `P15`–`BPR` included (their Eq. 15) |
+| 5 | bleed air | `htBleed`, `W31` or `W32` with `T30`, `P30` or `Ps30` (their Eq. 16) |
+
+The operating inputs come first because Zhou et al. list them in every
+coupling set only to restate their Eq. 4, and Table 2 puts their connections
+under the operating condition alone; the same holds for the shaft speeds and
+mechanical transmission. `zhou_process`, in `published.py`, applies these rules
+to one pair; `build_zhou_adjacency` joins exactly the pairs it gives a process
+to, so the graph and its labels cannot disagree, and `relations.py` checks
+this for every sensor set each time it is loaded.
+
+A worked example, from N-CMAPSS's 18 inputs: `T24` is joined to 11 others.
+The six operating inputs, `alt`, `Mach`, `TRA`, `T2`, `Wf` and `P2`, give
+label 1. The shaft speeds `Nf` and `Nc` give label 2. `P21` and `P24`, which
+their Eq. 13 lists in `T24`'s own coupling set, and `T30`, whose set lists
+`T24`, give label 3. No pressure's coupling set lists `T24`, so no connection
+of `T24` has label 4. With its tie to itself, label 0, `T24`'s row of labels
+holds four kinds. `tests/test_relations.py` checks a pair of each kind against
+the paper's equations.
+
+Counted by label, on each sensor set:
+
+| Sensor set | 1 | 2 | 3 | 4 | 5 | All |
+|---|---|---|---|---|---|---|
+| N-CMAPSS's 18 inputs | 72 | 21 | 7 | 2 | 0 | 102 |
+| The paper's 14 | 0 | 37 | 2 | 2 | 9 | 50 |
+| The usual 14 | 0 | 47 | 2 | 1 | 9 | 59 |
+
+A label with no connection, such as bleed air on N-CMAPSS, still has its
+table of multipliers in each labelled graph layer; that table multiplies only
+zeros, so it receives no gradient and keeps its starting values. Zhou et al.
+themselves join the five processes into one graph with one table of
+multipliers for what a node receives (their Eq. 24); giving each process its
+own is this project's choice.
 
 ## Traps
 - **The transcription is checked when the module is imported.** The bottom of
@@ -649,17 +717,24 @@ numbers.
 
 ## Judgement calls made in this folder
 
-All seven are recorded in full in `docs/assumptions/`.
+All eight are recorded in full in `docs/assumptions/`.
 
 - **Which step joins each connection.** The paper gives an example for each of
   its five steps and labels no connection. The 17 connections its examples
   name get that step; the other 24 get the step this project reads as joining
   them, each with its reason, argued above (assumption A-46).
 
+- **Which process labels each connection of Zhou et al.'s graph.** The process
+  under which the rule that joins the pair is written, the operating inputs
+  first and the shaft speeds next; using the five processes as kinds of
+  connection with their own multipliers is this project's (assumption A-51).
+
 - **How two other studies' physical graphs are read.** Zhou et al.'s rules
   are applied to the sensors C-MAPSS records, with the shaft speeds joined to
   each other; Ren et al.'s pairs weighted up are used as connections, which
-  in their network they never are. Argued above (assumption A-45).
+  in their network they never are. Argued above (assumption A-45). On
+  N-CMAPSS the same rules join the operating inputs of their Eq. 3 to every
+  other input, not to one another (assumption A-50).
 
 - **How `NRc` is joined in the graph for the usual fourteen sensors.** Table 3
   has no row for it. It is joined to `Nc` and to every sensor `Nc` is joined
@@ -751,15 +826,19 @@ Everything `adjacency.py`, `controls.py`, `published.py` and `relations.py` offe
 | `swap_ends(first, second)` | In `controls.py`. One swap: connections `(a, b)` and `(c, d)` become `(a, d)` and `(c, b)`, each with its lower position first. It does not check whether the result is allowed; the rewiring does. |
 | `graph_generator(seed)` | In `controls.py`. The NumPy random number generator both graphs are drawn from, started from the pair (seed, `GRAPH_DRAW_TAG`), which is (seed, 1). |
 | `REWIRING_PROPOSALS` | In `controls.py`. 4,000, the number of swaps a rewiring proposes, measured above. |
-| `build_zhou_adjacency(sensor_set="paper")` | In `published.py`. Zhou et al.'s rules applied to one set's sensors, described above: 50 connections for the paper's set, 59 for the usual one. Same pair of return values. |
+| `build_zhou_adjacency(sensor_set="paper")` | In `published.py`. Zhou et al.'s rules applied to one set's sensors, described above: 50 connections for the paper's set, 59 for the usual one, 102 for N-CMAPSS's 18 inputs. Same pair of return values. |
 | `build_ren_prior_adjacency(sensor_set="paper")` | In `published.py`. The pairs Ren et al.'s Fig. 2 weights up, as connections: 55 for the paper's set, 61 for the usual one. Same pair of return values. |
-| `ZHOU_SHAFT_SPEEDS`, `ZHOU_COUPLINGS` | In `published.py`. The four shaft speeds of Zhou et al.'s Eq. 5, and the rest of their coupling sets cut down to the sensors C-MAPSS records. |
+| `ZHOU_OPERATING_INPUTS`, `ZHOU_SHAFT_SPEEDS`, `ZHOU_COUPLINGS` | In `published.py`. The six operating inputs of Zhou et al.'s Eq. 3, the four shaft speeds of their Eq. 5, and the rest of their coupling sets in full; each graph uses only the members among its sensors. |
+| `ZHOU_PROCESSES` | In `published.py`. The five processes of Zhou et al.'s Table 2 in the table's order: `"operating_condition"`, `"mechanical_transmission"`, `"temperature_evolution"`, `"pressure_evolution"`, `"bleed_air"`. |
+| `zhou_process(first, second)` | In `published.py`. The process whose rule joins two variables, named as this project names them (`"Mach"` for their `XM`), or `None` when no rule joins them. Refuses a variable paired with itself. |
 | `REN_PRIOR_ROWS` | In `published.py`. Ren et al.'s Fig. 2 for the fifteen sensors either set can hold, one row per sensor, 1 for a dark cell. |
 | `EDGE_LABELS` | In `relations.py`. Each of Table 3's 41 connections, written as its two sensors in sensor order, with its step and the source of that label, `"paper"` or `"A-46"`, as listed above. |
 | `RELATIONS` | In `relations.py`. The names of the five steps in the paper's order: `"same_station"`, `"speed_correction"`, `"thermodynamic_process"`, `"combustion_control"`, `"cooling"`. A step's label number is its place in this list plus one. |
 | `SELF_RELATION`, `NO_RELATION`, `RELATION_TYPES` | In `relations.py`. The label number of a sensor's tie to itself (0), of a pair the graph does not join (-1), and how many kinds a labelled graph layer holds a table of multipliers for (6: the five steps and the tie to itself). |
-| `relation_table(symbols)` | In `relations.py`. The label number of every pair of the sensors given, in that order, as a square grid of whole numbers. Refuses a sensor Table 3 has no row for, and a sensor named twice. |
-| `edge_label_record(symbols)` | In `relations.py`. Every labelled connection among the sensors given, as `[sensor, sensor, step, source]`, the form a run writes into `summary.json`. |
+| `ZHOU_RELATIONS`, `LABELLED_GRAPHS` | In `relations.py`. The names of the five kinds on Zhou et al.'s graph, the same as `ZHOU_PROCESSES`, numbered 1 to 5 in that order; and the two graphs whose connections carry labels, `("physics", "zhou")`. |
+| `relation_names(graph="physics")` | In `relations.py`. The names of a labelled graph's five kinds, in the order of their numbers: `RELATIONS` for `"physics"`, `ZHOU_RELATIONS` for `"zhou"`. Refuses any other graph. |
+| `relation_table(symbols, graph="physics")` | In `relations.py`. The label number of every pair of the sensors given, in that order, as a square grid of whole numbers. With `"physics"` the paper's labels, refusing a sensor Table 3 has no row for; with `"zhou"` Zhou et al.'s processes, for any sensors. Refuses a sensor named twice. |
+| `edge_label_record(symbols, graph="physics")` | In `relations.py`. Every labelled connection among the sensors given, as `[sensor, sensor, kind, source]`, the form a run writes into `summary.json`. The source is `"paper"` or `"A-46"` on the paper's graph and `"A-51"` on Zhou et al.'s. |
 | `rgcn_refusal(graph, sensor_set="paper")` | In `relations.py`. The sentence explaining why the labelled graph layers cannot run on that graph or sensor set, or an empty string when they can. |
 
 The graph builders all return the same pair — the grid of numbers, then the

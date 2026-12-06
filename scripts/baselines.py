@@ -32,6 +32,7 @@ from sklearn.linear_model import LinearRegression
 from sklearn.neural_network import MLPRegressor
 
 from thesis_gnn_rul_xai.config import settings_without_notes
+from thesis_gnn_rul_xai.data.ncmapss import find_subset_file
 from thesis_gnn_rul_xai.data.windowing import WindowedDataset
 from thesis_gnn_rul_xai.evaluation import evaluate, rmse
 from thesis_gnn_rul_xai.utils.paths import raw_data_dir, reports_dir
@@ -268,12 +269,25 @@ def rebuild_and_verify(run: Any, seed: int, data_dir: Path) -> tuple[Any, np.nda
     return prepared, saved["predicted"].to_numpy(np.float64), gap
 
 
+def data_files_of(preprocessing: Any, data_dir: Path) -> list[Path]:
+    """The NASA files a run with these settings reads, as scripts/train.py lists them."""
+    if preprocessing.dataset == "ncmapss":
+        return [find_subset_file(preprocessing.subset, data_dir)]
+    return [data_dir / f"{kind}_{preprocessing.subset}.txt"
+            for kind in ("train", "test", "RUL")]
+
+
 def check_data_files(run: Any, data_dir: Path) -> None:
     """Refuse when the NASA files differ from the ones the run recorded reading."""
     recorded = run.summary.get("data_files")
     if not recorded:
         return
-    today = file_fingerprints([data_dir / name for name in recorded])
+    # An N-CMAPSS file may lie in a folder under data_dir, so it is found the
+    # way the reader finds it; C-MAPSS files are looked up by their recorded names.
+    paths = (data_files_of(run.preprocessing, data_dir)
+             if run.preprocessing.dataset == "ncmapss"
+             else [data_dir / name for name in recorded])
+    today = file_fingerprints(paths)
     if today != recorded:
         raise NotReproduced(f"{run.name}: the NASA files differ from the ones this run read.")
 
@@ -536,7 +550,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     runs = {key: stored.name for key, stored in networks.items()}
     (output / "table.md").write_text(table(results, labels, runs, DRAWS), encoding="utf-8")
     changed_code = write_code_state_archive(output, code_state)
-    data_files = [data_dir / f"{kind}_{run.preprocessing.subset}.txt" for kind in ("train", "test", "RUL")]
+    data_files = data_files_of(run.preprocessing, data_dir)
     probe = {b.key: b.build(seeds[0]) for b in ladder}
     (output / "summary.json").write_text(
         json.dumps(

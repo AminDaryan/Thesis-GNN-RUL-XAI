@@ -143,14 +143,104 @@ def test_a_run_records_every_label_with_its_source():
     assert json.loads(json.dumps(record)) == record
 
 
-def test_the_labels_run_only_on_the_papers_graph_and_sensors():
-    """The refusal sentence, empty where the labelled layers can run."""
+def test_the_labels_run_on_the_papers_graph_and_on_zhous_graph_only():
+    """The refusal sentence, empty where the labelled layers can run: Table 3 on the paper's sensors, Zhou's rules on any set."""
     assert rgcn_refusal("physics", "paper") == ""
     assert rgcn_refusal(None, None) == ""
     assert "NRc" in rgcn_refusal("physics", "common")
-    for graph in ("complete", "correlation", "random", "rewired", "zhou", "ren"):
+    for sensor_set in ("paper", "common", "ncmapss"):
+        assert rgcn_refusal("zhou", sensor_set) == ""
+    for graph in ("complete", "correlation", "random", "rewired", "ren"):
         refusal = rgcn_refusal(graph, "paper")
-        assert f"the {graph} graph" in refusal and "A-46" in refusal
+        assert f"the {graph} graph" in refusal and "A-46" in refusal and "A-51" in refusal
+    for graph in ("complete", "correlation"):
+        refusal = rgcn_refusal(graph, "ncmapss")
+        assert f"the {graph} graph" in refusal and "need the zhou graph" in refusal and "A-51" in refusal
+
+
+# --- Zhou et al. (2027)'s graph: each connection labelled by its process ----
+
+# One pair for each way a process joins two variables, written from Zhou et al.
+# (2027, pages 5 and 6) here rather than from published.py, so a process moved
+# there by mistake is caught. Names are this project's: "Mach" is their "XM".
+ZHOU_WRITTEN_UNDER = {
+    ("Mach", "T24"): "operating_condition",      # Eq. (4): every input acts on every response
+    ("Wf", "Nc"): "operating_condition",         # Wf is an input of Eq. (3), a speed a response
+    ("T2", "P2"): None,                          # two inputs are never joined (after Eq. 3)
+    ("Nf", "Nc"): "mechanical_transmission",     # Eq. (5), read as assumption A-45 reads it
+    ("Nc", "Ps30"): "mechanical_transmission",
+    ("phi", "Ps30"): "mechanical_transmission",  # Eq. (8), written under (2)
+    ("T24", "P21"): "temperature_evolution",     # Eq. (13): C_T24 = {P21, P24, ...}
+    ("T30", "T24"): "temperature_evolution",
+    ("T48", "P40"): "temperature_evolution",
+    ("T50", "P50"): "temperature_evolution",
+    ("P24", "P21"): "pressure_evolution",        # Eq. (15): C_P24 = {P21, ...}
+    ("P15", "BPR"): "pressure_evolution",        # Eq. (15): C_P15 = {BPR, ...}
+    ("Ps30", "P30"): "pressure_evolution",
+    ("htBleed", "T30"): "bleed_air",             # Eq. (16)
+    ("W32", "Ps30"): "bleed_air",
+    ("T24", "T50"): None,                        # in neither's coupling set
+}
+
+
+def test_each_pair_takes_the_process_its_rule_is_written_under():
+    """The pairs above, both ways round."""
+    from thesis_gnn_rul_xai.graph.published import zhou_process
+
+    for (first, second), process in ZHOU_WRITTEN_UNDER.items():
+        assert zhou_process(first, second) == process, (first, second)
+        assert zhou_process(second, first) == process, (second, first)
+    with pytest.raises(ValueError, match="itself"):
+        zhou_process("T24", "T24")
+
+
+def test_zhou_labels_on_ncmapss_count_by_process():
+    """72 pairs from the 6 operating inputs to the 12 other inputs; 21 from the 2 speeds; 7 temperature and 2 pressure pairs; no bleed variable."""
+    from thesis_gnn_rul_xai.data.sensors import NCMAPSS_SENSOR_SYMBOLS
+    from thesis_gnn_rul_xai.graph.relations import ZHOU_RELATIONS
+
+    record = edge_label_record(NCMAPSS_SENSOR_SYMBOLS, "zhou")
+    assert dict(Counter(relation for _, _, relation, _ in record)) == {
+        "operating_condition": 6 * 12, "mechanical_transmission": 11 + 10,
+        "temperature_evolution": 7, "pressure_evolution": 2}
+    gas_path = {tuple(sorted((a, b))): relation for a, b, relation, _ in record
+                if relation in ("temperature_evolution", "pressure_evolution")}
+    assert gas_path == {
+        ("P21", "T24"): "temperature_evolution", ("P24", "T24"): "temperature_evolution",
+        ("T24", "T30"): "temperature_evolution", ("P24", "T30"): "temperature_evolution",
+        ("P40", "T48"): "temperature_evolution", ("T48", "T50"): "temperature_evolution",
+        ("P50", "T50"): "temperature_evolution",
+        ("P21", "P24"): "pressure_evolution", ("P40", "P50"): "pressure_evolution"}
+    assert {source for _, _, _, source in record} == {"A-51"}
+    table = relation_table(NCMAPSS_SENSOR_SYMBOLS, "zhou")
+    assert ZHOU_RELATIONS.index("bleed_air") + 1 not in table
+
+
+def test_zhou_labels_on_the_papers_sensors_count_by_process():
+    """No operating input among C-MAPSS's sensors; the three speeds and phi-Ps30 37, bleed 9, and two each of temperature and pressure."""
+    record = edge_label_record(PAPER_SENSOR_SYMBOLS, "zhou")
+    assert len(record) == 50
+    assert dict(Counter(relation for _, _, relation, _ in record)) == {
+        "mechanical_transmission": 3 * 11 + 3 + 1, "temperature_evolution": 2,
+        "pressure_evolution": 2, "bleed_air": 3 * 3}
+
+
+def test_zhou_labels_follow_the_graph_on_every_sensor_set():
+    """A label exactly where build_zhou_adjacency joins a pair, numbered 1 to 5 in the order of Table 2."""
+    from thesis_gnn_rul_xai.data.sensors import SENSOR_SET_SYMBOLS
+    from thesis_gnn_rul_xai.graph.published import build_zhou_adjacency
+    from thesis_gnn_rul_xai.graph.relations import ZHOU_RELATIONS, relation_names
+
+    assert relation_names("zhou") == ZHOU_RELATIONS == (
+        "operating_condition", "mechanical_transmission", "temperature_evolution",
+        "pressure_evolution", "bleed_air")
+    assert relation_names("physics") == RELATIONS
+    with pytest.raises(ValueError, match="carry labels"):
+        relation_names("complete")
+    for sensor_set, symbols in SENSOR_SET_SYMBOLS.items():
+        table = relation_table(symbols, "zhou")
+        assert np.array_equal(table > SELF_RELATION, build_zhou_adjacency(sensor_set)[0] > 0), sensor_set
+        assert np.array_equal(table, table.T) and (np.diag(table) == SELF_RELATION).all()
 
 
 # --- the layer and the network --------------------------------------------
@@ -185,6 +275,23 @@ def test_six_equal_tables_give_the_papers_layer_number_for_number():
         labelled.weight.copy_(plain.weight.expand(RELATION_TYPES, -1, -1))
     features = torch.randn(4, 14, 3)
     assert torch.allclose(labelled(features, graph), plain(features, graph), atol=1e-6)
+
+
+def test_on_ncmapss_the_bleed_air_multipliers_receive_nothing():
+    """No N-CMAPSS input belongs to the bleed-air process, so its matrix gets no gradient and keeps its starting values."""
+    from thesis_gnn_rul_xai.data.sensors import NCMAPSS_SENSOR_SYMBOLS
+    from thesis_gnn_rul_xai.graph.published import build_zhou_adjacency
+    from thesis_gnn_rul_xai.graph.relations import ZHOU_RELATIONS
+
+    graph = torch.as_tensor(normalize_adjacency(build_zhou_adjacency("ncmapss")[0], method="row"),
+                            dtype=torch.float32)
+    torch.manual_seed(0)
+    layer = RelationalGraphConvolution(3, 5, relation_table(NCMAPSS_SENSOR_SYMBOLS, "zhou"))
+    layer(torch.randn(4, 18, 3), graph).square().sum().backward()
+    by_kind = layer.weight.grad.abs().sum(dim=(1, 2))
+    bleed = ZHOU_RELATIONS.index("bleed_air") + 1
+    assert by_kind[bleed] == 0
+    assert (by_kind[[k for k in range(RELATION_TYPES) if k != bleed]] > 0).all()
 
 
 def test_the_labelled_layer_refuses_what_it_has_no_table_for():
@@ -245,6 +352,22 @@ def test_a_labelled_network_is_named_apart_and_carries_its_labels():
     for index in range(3):
         assert torch.equal(state[f"graph_layers.{index}.relations"],
                            torch.as_tensor(relation_table(PAPER_SENSOR_SYMBOLS)))
+
+
+def test_a_labelled_network_on_ncmapss_carries_zhous_labels():
+    """build_model with graph='zhou' puts Zhou's processes in every labelled layer; the paper's labels refuse these inputs."""
+    from thesis_gnn_rul_xai.data.sensors import NCMAPSS_SENSOR_SYMBOLS
+    from thesis_gnn_rul_xai.graph.published import build_zhou_adjacency
+
+    graph = normalize_adjacency(build_zhou_adjacency("ncmapss")[0], method="row")
+    model = build_model(graph, ModelConfig(spatial="rgcn"), window_size=30, rul_max=125,
+                        sensor_symbols=NCMAPSS_SENSOR_SYMBOLS, graph="zhou")
+    expected = torch.as_tensor(relation_table(NCMAPSS_SENSOR_SYMBOLS, "zhou"))
+    for index in range(3):
+        assert torch.equal(model.state_dict()[f"graph_layers.{index}.relations"], expected)
+    with pytest.raises(ValueError, match="Table 3"):
+        build_model(graph, ModelConfig(spatial="rgcn"), window_size=30, rul_max=125,
+                    sensor_symbols=NCMAPSS_SENSOR_SYMBOLS)
 
 
 def test_the_network_refuses_labels_it_cannot_use():

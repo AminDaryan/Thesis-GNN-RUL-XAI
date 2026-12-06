@@ -14,6 +14,7 @@ from thesis_gnn_rul_xai.data.sensors import sensor_symbols
 from thesis_gnn_rul_xai.graph.adjacency import adjacency_report, build_physics_adjacency
 from thesis_gnn_rul_xai.graph.published import (
     REN_PRIOR_ROWS,
+    ZHOU_OPERATING_INPUTS,
     build_ren_prior_adjacency,
     build_zhou_adjacency,
 )
@@ -130,3 +131,36 @@ def test_worked_example_one_sensor_row_under_each_graph():
     assert shares["table3"] == (["Nc", "P30", "Ps30", "T24", "T50", "W31", "htBleed", "phi"], 0.1111)
     assert shares["zhou"] == (["NRf", "Nc", "Nf", "P30", "T24", "W31", "W32", "htBleed"], 0.1111)
     assert shares["ren"] == (["NRf", "Nc", "Nf", "T24", "T50", "htBleed", "phi"], 0.125)
+
+
+# -- the same rules on N-CMAPSS's 18 inputs (assumption A-50) ------------------
+
+def test_zhou_on_ncmapss_joins_the_operating_inputs_to_every_other_node_but_never_to_each_other():
+    matrix, symbols = build_zhou_adjacency("ncmapss")
+    assert symbols == sensor_symbols("ncmapss")
+    assert matrix.shape == (18, 18) and np.array_equal(matrix, matrix.T)
+    assert not np.diag(matrix).any()
+    assert adjacency_report(matrix, symbols)["is_connected"] is True
+    pairs = _pairs(matrix, symbols)
+    # Eq. (3) of Zhou et al. (2027) names the Mach number XM; N-CMAPSS names it Mach.
+    inputs = {"alt", "Mach", "TRA", "Wf", "T2", "P2"}
+    assert {"Mach" if name == "XM" else name for name in ZHOU_OPERATING_INPUTS} == inputs
+    for first in inputs:
+        for second in symbols:
+            if second != first:
+                assert (frozenset((first, second)) in pairs) is (second not in inputs)
+
+
+def test_zhou_on_ncmapss_joins_the_shaft_speeds_to_everything_and_the_gas_path_by_its_coupling_sets():
+    matrix, symbols = build_zhou_adjacency("ncmapss")
+    pairs = _pairs(matrix, symbols)
+    for speed in ("Nf", "Nc"):
+        assert all(frozenset((speed, other)) in pairs for other in symbols if other != speed)
+    rest = {s for s in symbols if s not in {"alt", "Mach", "TRA", "Wf", "T2", "P2", "Nf", "Nc"}}
+    among_rest = {pair for pair in pairs if pair <= rest}
+    # Eqs. (13) and (15): only the members N-CMAPSS measures; the chains through
+    # P30 and T40, which it does not measure, are cut.
+    assert among_rest == {frozenset(pair) for pair in (
+        ("T24", "P21"), ("T24", "P24"), ("T30", "T24"), ("T30", "P24"), ("T48", "P40"),
+        ("T50", "T48"), ("T50", "P50"), ("P24", "P21"), ("P50", "P40"))}
+    assert int(matrix.sum() // 2) == 6 * 12 + 2 * 10 + 1 + 9 == 102

@@ -96,6 +96,17 @@ _CONTENT_TYPES = {
     ".svg": "image/svg+xml",
 }
 
+# The folder a document's pictures are served from, and what each kind is sent as.
+_PICTURES = "docs"
+_IMAGE_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".svg": "image/svg+xml",
+    ".webp": "image/webp",
+}
+
 # Held between requests so the site can report an already-running JupyterLab
 # rather than starting a second one.
 _jupyter: dict[str, JupyterProcess] = {}
@@ -246,6 +257,8 @@ class DocsHandler(BaseHTTPRequestHandler):
                 self._serve_notebook(one("path"))
             elif route == "/api/paper":
                 self._serve_paper(one("path"))
+            elif route == "/api/image":
+                self._serve_image(one("path"))
             elif route == "/api/figure":
                 self._send(
                     render_figure(one("name")).encode("utf-8"),
@@ -457,6 +470,16 @@ class DocsHandler(BaseHTTPRequestHandler):
             self._send(message.encode("utf-8"), "text/html; charset=utf-8", HTTPStatus.NOT_FOUND)
             return
         self._send(target.read_bytes(), "application/pdf")
+
+    def _serve_image(self, path: str) -> None:
+        """Send one picture a document shows, from docs/ and nowhere else."""
+        target = self._safe_path(path)
+        kind = _IMAGE_TYPES.get(target.suffix.lower())
+        if kind is None or not target.is_relative_to((self.root / _PICTURES).resolve()):
+            raise ValueError(f"{path!r} is not a picture in {_PICTURES}/.")
+        if not target.is_file():
+            raise FileNotFoundError(f"No picture at {path!r}.")
+        self._send(target.read_bytes(), kind)
 
     def _serve_notebook(self, path: str) -> None:
         """Convert one notebook to HTML, with the outputs it was saved with."""

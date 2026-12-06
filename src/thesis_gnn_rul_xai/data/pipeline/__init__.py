@@ -317,9 +317,9 @@ def run_preprocessing(
         )
         n_engineering_edges = int(engineering.sum() // 2)
     else:
-        # ASSUMPTION A-47: no source gives a sensor graph for N-CMAPSS, so the
-        # correlation graph takes as many pairs as Table 3 joins for the
-        # paper's sensors, 41. Written up in docs/assumptions/A-47.md.
+        # ASSUMPTION A-47: Table 3 is drawn for C-MAPSS's sensors only, so the
+        # N-CMAPSS correlation graph takes as many pairs as Table 3 joins for
+        # the paper's sensors, 41. Written up in docs/assumptions/A-47.md.
         n_engineering_edges = int(build_physics_adjacency("paper")[0].sum() // 2)
     if config.graph == "physics":
         adjacency_raw, symbols = engineering, engineering_symbols
@@ -364,6 +364,9 @@ def run_preprocessing(
         # and each sensor to the members of its coupling set (Eqs. 6 to 16)
         # that are among them; 50 connections for the paper's sensors. Written
         # up in docs/assumptions/A-45.md.
+        # ASSUMPTION A-50: on N-CMAPSS the same rules also join each operating
+        # input of their Eq. (3) to every node that is not one; 102
+        # connections for the 18 inputs. Written up in docs/assumptions/A-50.md.
         adjacency_raw, symbols = build_zhou_adjacency(config.sensor_set)
     elif config.graph == "ren":
         # ASSUMPTION A-45: the pairs Ren et al. (2026, Fig. 2) weight up as

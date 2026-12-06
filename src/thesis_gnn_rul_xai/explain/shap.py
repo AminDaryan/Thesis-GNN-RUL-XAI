@@ -1,4 +1,4 @@
-"""How much each of the 14 sensors moved one prediction, in flight cycles.
+"""How much each graph node (14 sensors on C-MAPSS, 18 inputs on N-CMAPSS) moved one prediction, in flight cycles.
 
 Every combination of sensors is tried, so these are exact numbers rather than
 an estimate.
@@ -144,8 +144,9 @@ def shap_values(
 ) -> np.ndarray:
     """How many cycles each sensor added to the prediction, for each window.
 
-    Predicts 16,384 times per window, once for every combination of the 14
-    sensors; the temporal stage runs once per window and once for the stand-in.
+    Predicts 2 ** nodes times per window, once for every combination of the
+    nodes (16,384 for 14 sensors, 262,144 for N-CMAPSS's 18 inputs); the
+    temporal stage runs once per window and once for the stand-in.
     """
     single = features.ndim == 2
     batch = features[None, ...] if single else features
@@ -173,7 +174,7 @@ def shap_values(
     device = torch.device(device)
     model.to(device).eval()
 
-    # Every subset of the 14 sensors, as an integer whose bit i says whether
+    # Every subset of the nodes, as an integer whose bit i says whether
     # sensor i is present.
     codes = np.arange(2**n_nodes, dtype=np.int64)
     bit = np.arange(n_nodes, dtype=np.int64)

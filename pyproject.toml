@@ -18,13 +18,17 @@ dependencies = [
     "networkx>=3.0",
     "matplotlib>=3.7",
     "PyYAML>=6.0",
+    # Reading N-CMAPSS, whose files are HDF5 (data/ncmapss/). A core
+    # dependency since the playground offers N-CMAPSS beside C-MAPSS.
+    "h5py>=3.8",
 ]
 
 [project.optional-dependencies]
 # The preprocessing half of the package needs none of these.
 model = ["torch>=2.0"]
 notebook = ["jupyterlab>=4.0", "ipykernel>=6.25", "seaborn>=0.13"]
-# Reading N-CMAPSS, whose files are HDF5 (data/ncmapss/). C-MAPSS needs nothing.
+# Kept so that the older command `pip install -e ".[ncmapss]"` still works;
+# h5py is now among the dependencies above.
 ncmapss = ["h5py>=3.8"]
 # The documentation website, `python scripts/docs_ui.py`. The server itself is
 # Python's own http.server and needs nothing. These three convert what it

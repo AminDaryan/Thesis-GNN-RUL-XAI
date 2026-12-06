@@ -314,11 +314,40 @@ real `.h5` file has been read in this repository, so these are open:
 - **The change-of-module test** (DS01, DS04, DS05, DS07) the author has in
   mind, with the expected sensors written down before training (A-47, "What
   it does not settle").
+- **The physical graph of Zhou et al. (2027) on N-CMAPSS** (A-50, added
+  2026-12-06). Whether it changes the error, or the explanations, against the
+  every-node and the correlation graphs. If the explanations follow the worn
+  module only with it, the match may come from the graph.
+- **What a flight condition's explanation means.** Its Shapley value compares
+  this flight with an average one (`explain/README.md`, "On N-CMAPSS"). How the
+  four flight-condition values are reported beside the 14 sensors' has to be
+  fixed before the change-of-module test.
+- **Choices the published graph networks make differently**
+  (`docs/resources/ncmapss.md`, "What other graph networks do with
+  N-CMAPSS"): windows of samples within a flight instead of one row per
+  flight (A-48), virtual sensors among the inputs (refused by A-47), and the
+  flight conditions taken out of the readings by a model of the healthy
+  engine instead of given as nodes. None is built here; each would need its
+  own entry before it is.
+- **Labelled connections on N-CMAPSS** (A-51, added 2026-12-06).
+  `--graph zhou --spatial rgcn` runs on N-CMAPSS with Zhou et al.'s five
+  processes as labels; the five-seed comparison against `--graph zhou` with
+  the paper's layers is open, as for C-MAPSS under P-40. The full text of
+  Tian et al. (2026), whose graph has flight-condition and sensor nodes, has
+  not been read (paywalled); if the author's library gives it, A-51's
+  section on it should be checked against it and the labels compared.
+- **The OpenAlex hits not read** (2026-12-06): about a dozen further graph
+  networks on N-CMAPSS were found and not read, among them Jiang et al.
+  (2026), Liu et al. (2026) and Qu et al. (2026). The comparison table of
+  `docs/resources/ncmapss.md` covers six studies only.
 
-**How to check:** download the zip (`data/raw/README.md`), put
-`N-CMAPSS_DS01-*.h5` into `data/raw/ncmapss/`, run
+**How to check:** download the zip (`data/raw/README.md`) and put the `.h5`
+files anywhere under `data/raw/`; the author's are in
+`data/raw/N-MAPSS Dataset/`. Install `h5py` into the Python that runs the
+jobs: the error names it. Run
 `python scripts/prepare_data.py --check --subset DS01`, then
-`python scripts/train.py --subset DS01` and read `summary.json` and the log.
+`python scripts/train.py --subset DS01` and read `summary.json` and the log;
+`--graph zhou` gives the physical graph.
 
 **What finishing looks like:** each point measured and written into A-47, A-48
 or A-49, the real-file test of `tests/test_ncmapss.py` run once with the

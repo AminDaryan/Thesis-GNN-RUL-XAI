@@ -7,6 +7,7 @@ reduced to one row, and why the health parameters never reach the network.
 from __future__ import annotations
 
 import json
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,6 +32,7 @@ __all__ = [
     "NCMAPSSData",
     "find_subset_file",
     "load_ncmapss_subset",
+    "missing_h5py_message",
     "read_flights",
 ]
 
@@ -266,14 +268,24 @@ def _reduce_split(h5file: object, split: str, path: Path) -> _FlightTables:
     return _FlightTables(inputs, health, spread, n_rows)
 
 
+def missing_h5py_message(path: str | Path) -> str:
+    """What to run when h5py is missing: the exact command for the Python that is running now."""
+    return (
+        f"Reading {Path(path).name} needs the h5py package, which the Python running this "
+        f"code does not have:\n    {sys.executable}\n"
+        "Install it into that same Python, then start the job again:\n"
+        f'    "{sys.executable}" -m pip install h5py\n'
+        "A sub-dataset read once is kept as a table in data/processed/ncmapss/, and "
+        "after that it loads without h5py."
+    )
+
+
 def read_flights(path: str | Path) -> tuple[_FlightTables, _FlightTables]:
     """Read one N-CMAPSS file and return its development and test splits as one row per flight."""
     try:
         import h5py
-    except ImportError as exc:  # pragma: no cover - depends on the installation
-        raise ImportError(
-            "Reading N-CMAPSS needs the h5py package: pip install -e \".[ncmapss]\""
-        ) from exc
+    except ImportError as exc:
+        raise ImportError(missing_h5py_message(path)) from exc
     path = Path(path)
     with h5py.File(path, "r") as h5file:
         return _reduce_split(h5file, "dev", path), _reduce_split(h5file, "test", path)

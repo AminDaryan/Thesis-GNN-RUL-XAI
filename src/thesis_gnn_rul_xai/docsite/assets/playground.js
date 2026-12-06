@@ -72,7 +72,7 @@
   // variant of Table 11: "w/o LSTM", "w/o Physics prior" and "w/o GCN".
   var REMOVED = { temporal: "last_cycle", graph: "complete", spatial: "none" };
   // What the pipeline calls the sensor graph the graph layers run on.
-  var PRIOR = { physics: "Physics prior", correlation: "Correlation graph" };
+  var PRIOR = { physics: "Physics prior", correlation: "Correlation graph", zhou: "Zhou physics rules" };
   var CROSS = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3 L9 9 M9 3 L3 9" ' +
     'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
   var BACK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 L4 6 L7.5 9.5" fill="none" ' +
@@ -943,11 +943,12 @@
   }
 
   // The options of a setting the chosen dataset can take; every other setting's options are all offered.
-  var OFFERED_BY = { subset: "subsets", graph: "graphs", normalization: "normalizations" };
+  var OFFERED_BY = { subset: "subsets", graph: "graphs", normalization: "normalizations", spatial: "spatials" };
   function offeredChoices(f) {
     var list = OFFERED_BY[f.key] && datasetInfo();
     if (!list) { return f.choices; }
     var allowed = list[OFFERED_BY[f.key]];
+    if (!allowed) { return f.choices; }
     return f.choices.filter(function (c) { return allowed.indexOf(c.value) >= 0; });
   }
 
@@ -957,9 +958,9 @@
     var info = datasetInfo(), moved = [];
     if (!info) { return moved; }
     if (info.subsets.indexOf(S.settings.subset) < 0) { S.settings.subset = info.default_subset; moved.push("subset"); }
-    [["graph", "graphs"], ["normalization", "normalizations"]].forEach(function (pair) {
+    [["graph", "graphs"], ["normalization", "normalizations"], ["spatial", "spatials"]].forEach(function (pair) {
       var allowed = info[pair[1]];
-      if (allowed.indexOf(S.settings[pair[0]]) < 0) {
+      if (allowed && allowed.indexOf(S.settings[pair[0]]) < 0) {
         var back = S.fields[pair[0]].default;
         S.settings[pair[0]] = allowed.indexOf(back) >= 0 ? back : allowed[0];
         moved.push(pair[0]);
@@ -3889,6 +3890,7 @@
       minmax_per_condition: "Separate ranges per sensor and operating condition", physics: "Physics graph",
       complete: "Every sensor joined to every other", correlation: "Most correlated sensor pairs",
       random: "41 sensor pairs picked at random", rewired: "The physics graph rewired, connection counts kept",
+      zhou: "Zhou et al.'s physics rules", ren: "Ren et al.'s physically coupled pairs",
       row: "Divide each receiving row by its total", symmetric: "Rescale using both sensors' connection counts",
       lstm: "LSTM", gru: "GRU", tcn: "TCN", last_cycle: "Keep the last reading", mean_window: "Average the window",
       raw_window: "Pass every cycle", window_summary: "Three numbers per sensor",
@@ -4397,6 +4399,11 @@
     var layered = hasGraphLayers(run);
     var labelled = !!run && run.spatial === "rgcn";
     var walkable = layered && !labelled;
+    // Shapley values try every subset of the run's nodes: 2 to the power 14
+    // on C-MAPSS, 2 to the power 18 on N-CMAPSS's inputs.
+    var known = (S.options && S.options.datasets) || {};
+    var runInfo = run && run.dataset ? known[run.dataset] : null;
+    var runNodes = (runInfo && runInfo.nodes) || 14;
     if (!walkable && e.method === "walks") { e.method = "shap"; }
     return '<section class="pg-block"><div class="pg-fields">' +
       cell({ id: "pg-e-run", label: "Trained run", size: "wide",
@@ -4412,7 +4419,7 @@
       cell({ key: "pg-e-method", label: "Method", size: "wide",
         control: optionList("pg-e-method", [
           { value: "shap", label: METHODS.shap, about: EXPLAIN_ABOUT.shap, note: sourceTag({ kind: "paper", ref: "Eq. 15" }) +
-            " All " + count(16384) + " sensor combinations are evaluated. Replacement readings are averaged across training windows at each position (" + refLink("A-20") + "); their prediction is our starting point (" + refLink("A-24") + ")." },
+            " All " + count(Math.pow(2, runNodes)) + " sensor combinations are evaluated. Replacement readings are averaged across training windows at each position (" + refLink("A-20") + "); their prediction is our starting point (" + refLink("A-24") + ")." },
           { value: "occlusion", label: "Occlusion, one sensor at a time", about: EXPLAIN_ABOUT.occlusion, note: sourceTag({ kind: "extension" }) +
             " Evaluates the original input and one replacement per sensor. Replacement readings are averaged across training windows separately at each window position (" + refLink("A-20") + ")." },
           { value: "walks", label: METHODS.walks, about: EXPLAIN_ABOUT.walks, note: sourceTag({ kind: "extension" }) +

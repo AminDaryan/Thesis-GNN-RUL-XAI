@@ -115,6 +115,16 @@ answer key set aside (assumptions A-47 and A-48), preprocessing rescales as one
 condition (A-49), and the temporal stage and graph layers draw 18 sensors.
 The dataset is not saved with a run: its sub-dataset names it.
 
+The sensor graph list offers, besides the paper's graph and the two
+comparisons, "Zhou et al.'s physics rules" (since 2026-12-06, after the author
+asked where the physical graph was for N-CMAPSS): the graph another study
+draws from engine physics, by the same rules for both datasets, so it is the
+one physical graph N-CMAPSS can take (assumptions A-45 and A-50). On C-MAPSS
+it stands beside the paper's own graph as another reading of the same physics.
+The explanation form's sentence on Shapley values counts the sensor
+combinations of the run's own dataset: 16 384 for C-MAPSS's 14 sensors,
+262 144 for N-CMAPSS's 18 inputs (until 2026-12-06 it said 16 384 for both).
+
 The sub-dataset is chosen from a table (since 2026-11-16, at the author's
 request). Its four rows are FD001 to FD004, and its four columns are the
 counts transcribed from the paper's Table 5: training engines, test engines,
@@ -796,9 +806,12 @@ line and its name in the job list, the run history and the list of runs to
 explain add "R-GCN", the flowchart has a step "Label the connections" after
 the rescaling and names the three layers "Labelled graph layer 1" to "3", the
 training command adds `--spatial rgcn`, and a stored run's page notes that the
-labels and the layers are this project's, so no row of the paper applies. It runs only on the paper's physics graph,
-because the labels belong to that graph's connections: with any other sensor
-graph the form refuses the run and says why. Explaining such a run offers no
+labels and the layers are this project's, so no row of the paper applies. It runs on the paper's physics graph,
+because the paper's labels belong to that graph's connections, and on Zhou et
+al.'s graph, whose connections are labelled with the physical process whose
+rule joins them (assumption A-51; since 2026-12-06). That makes it the one way
+to have labelled connections on N-CMAPSS, and the list offers it there. With
+any other sensor graph the form refuses the run and says why. Explaining such a run offers no
 walks through the sensor graph, which have no rule for these layers, and says
 so beside the method list; Shapley values and occlusion are offered as for any
 network.
@@ -818,6 +831,7 @@ them, and is read as having them.
 | w/o LSTM, or any stage but the LSTM | out | any | none: two parts removed at once |
 | w/o LSTM | in | every sensor joined | none: two parts removed at once |
 | anything | in | the 41 most correlated pairs | none: the paper describes no such graph for its network and never says what its w/o Physics prior row used, and this project sets only every sensor joined beside that row |
+| anything | in | Zhou et al.'s physics rules | none: the paper describes no graph from another study's rules for its network, for the same reason (assumption A-45) |
 | anything | in | 41 pairs picked at random, or the paper's graph rewired | none: the paper describes no such graph and never says what its w/o Physics prior row used, and this project sets only every sensor joined beside that row |
 | anything else | in | the paper's or every sensor joined | none: the paper has no row for the stage |
 | not recorded, in an older stored run | either | any | none: no row can be chosen |
@@ -2223,7 +2237,7 @@ together with the reason there is none. `spatial` is `"gcn"` for a network with
 graph layers, `"none"` for one without, and `"rgcn"` for one with labelled
 graph layers, for which no row applies; left out or `None`, as a run stored
 before the choice existed gives it, it means `"gcn"`. `validate_settings`
-refuses `"rgcn"` with any sensor graph but the paper's.
+refuses `"rgcn"` with any sensor graph but the paper's and Zhou et al.'s.
 
 ### `JobManager(root)`
 

@@ -54,9 +54,13 @@ data/raw/ncmapss/N-CMAPSS_DS01-005.h5
    above):
    <https://phm-datasets.s3.amazonaws.com/NASA/17.+Turbofan+Engine+Degradation+Simulation+Data+Set+2.zip>
 2. Unpack it and copy the `.h5` files of the sub-datasets you need into
-   `data/raw/ncmapss/`. Keep one file per sub-dataset; the reader stops if it
+   `data/raw/ncmapss/`. Any other folder under `data/raw/` works too, such as
+   the zip's own `N-MAPSS Dataset/`, because the reader searches every folder
+   under `data/raw/`. Keep one file per sub-dataset; the reader stops if it
    finds two.
-3. Install the reader's one extra package: `pip install -e ".[ncmapss]"`.
+3. The reader needs `h5py`, which `pip install -e .` installs. If a job still
+   says it is missing, it names the Python it runs in; install `h5py` into
+   that one: `"<that python>" -m pip install h5py`.
 4. Check it:
 
    ```bash

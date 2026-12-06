@@ -66,7 +66,15 @@ only when all four match, so a changed file or a changed rule is read afresh.
 ## Reading the file needs h5py
 
 `h5py` is imported only when a file is read, so C-MAPSS runs do not need it.
-Install it with `pip install -e ".[ncmapss]"` or from `requirements.txt`.
+It is among the package's dependencies, so `pip install -e .` installs it, as
+does `requirements.txt`; the older `pip install -e ".[ncmapss]"` still works.
+A sub-dataset already in the cache loads without it.
+
+When it is missing, `read_flights` raises an `ImportError` from
+`missing_h5py_message`. The message names the Python that is running, which
+may not be the one the package was installed into: the playground starts its
+jobs with the Python that runs the website. It then gives the command that
+installs `h5py` into that same Python, `"<that python>" -m pip install h5py`.
 
 ## Getting the files
 
@@ -75,7 +83,9 @@ Engine Degradation Simulation Data Set 2" (`DOWNLOAD_URL` in `__init__.py`):
 
 https://phm-datasets.s3.amazonaws.com/NASA/17.+Turbofan+Engine+Degradation+Simulation+Data+Set+2.zip
 
-Unpack it and put the `.h5` files into `data/raw/ncmapss/`
+Unpack it and put the `.h5` files into `data/raw/ncmapss/`, or any other
+folder under `data/raw/`: `find_subset_file` searches them all and stops if it
+finds the same sub-dataset twice
 ([`data/raw/README.md`](../../../../data/raw/README.md)).
 
 ## Reference

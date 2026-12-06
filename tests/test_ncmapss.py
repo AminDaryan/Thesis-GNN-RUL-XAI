@@ -1,11 +1,12 @@
 """N-CMAPSS: the reader, the pipeline that adapts to it, and the settings that refuse what it cannot take.
 
-No real N-CMAPSS file is in this repository (data/raw/README.md). Every test
-here but the last builds a small file inside pytest's temporary folder, laid
-out as Table 3 of Arias Chao et al. (2021) names its keys, with invented
-numbers. It checks that the code reads that layout correctly; it says nothing
-about engines, and no number computed from it is a result. The last test reads
-the real DS01 file when it is present and is skipped otherwise.
+No real N-CMAPSS file is in this repository (data/raw/README.md). Most tests
+here build a small file inside pytest's temporary folder, laid out as Table 3
+of Arias Chao et al. (2021) names its keys, with invented numbers. It checks
+that the code reads that layout correctly; it says nothing about engines, and
+no number computed from it is a result. One test reads no file at all: it
+checks what a missing h5py says. The last test reads the real DS01 file when it
+is present and is skipped otherwise.
 """
 
 from __future__ import annotations
@@ -201,6 +202,52 @@ def test_the_correlation_graph_has_the_paper_graphs_41_connections(prepared):
     data, _ = prepared
     assert int(data.adjacency_raw.sum() // 2) == 41
     assert data.diagnostics["dataset"] == "ncmapss"
+
+
+def test_the_zhou_graph_reaches_the_network_on_ncmapss(raw_dir, tmp_path, monkeypatch):
+    from thesis_gnn_rul_xai.data import pipeline
+    from thesis_gnn_rul_xai.graph.published import build_zhou_adjacency
+
+    folder, _ = raw_dir
+    monkeypatch.setattr(pipeline, "processed_data_dir", lambda: tmp_path / "processed")
+    config = PreprocessingConfig(subset="DS01", sensor_set="ncmapss", graph="zhou", window_size=30)
+    data = pipeline.run_preprocessing(config, data_dir=folder)
+    np.testing.assert_array_equal(data.adjacency_raw, build_zhou_adjacency("ncmapss")[0])
+    assert data.diagnostics["graph"]["n_edges"] == 102
+    assert data.diagnostics["graph_kind"] == "zhou"
+
+
+def test_the_playground_offers_the_labelled_graph_layers_only_where_a_graph_carries_labels():
+    from thesis_gnn_rul_xai.docsite.playground import commands
+
+    datasets = commands.options()["datasets"]
+    # The paper's physics graph carries labels on C-MAPSS (A-46) and the zhou
+    # graph on both datasets (A-51), so both offer them.
+    assert datasets["cmapss"]["spatials"] == ["gcn", "none", "rgcn"]
+    assert datasets["ncmapss"]["spatials"] == ["gcn", "none", "rgcn"]
+    assert (datasets["cmapss"]["nodes"], datasets["ncmapss"]["nodes"]) == (14, 18)
+
+
+def test_the_playground_takes_labelled_graph_layers_on_ncmapss_with_the_zhou_graph_only():
+    from thesis_gnn_rul_xai.docsite import playground
+
+    base = {"dataset": "ncmapss", "subset": "DS01", "normalization": "zscore", "spatial": "rgcn"}
+    assert playground.validate_settings({**base, "graph": "zhou"})["graph"] == "zhou"
+    for graph in ("complete", "correlation"):
+        with pytest.raises(playground.SettingsError, match="need the zhou graph"):
+            playground.validate_settings({**base, "graph": graph})
+
+
+def test_a_missing_h5py_names_the_python_to_install_it_into(tmp_path, monkeypatch):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "h5py", None)
+    with pytest.raises(ImportError) as refused:
+        read_flights(tmp_path / "N-CMAPSS_DS02-006.h5")
+    message = str(refused.value)
+    assert sys.executable in message
+    assert "-m pip install h5py" in message
+    assert "data/processed/ncmapss/" in message
 
 
 # -- the settings -------------------------------------------------------------

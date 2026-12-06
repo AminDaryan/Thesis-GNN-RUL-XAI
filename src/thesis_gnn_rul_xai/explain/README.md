@@ -1411,6 +1411,38 @@ Every sensor's tie to itself has a label of its own, so no two rows match, and
 it returns no groups for such a network: the labelled layers can give the
 members of the paper's three groups different numbers.
 
+## On N-CMAPSS: 18 nodes, four of them flight conditions
+
+A network trained on N-CMAPSS has 18 graph nodes: the 14 measured sensors
+and the 4 flight conditions, altitude, Mach number, throttle angle and fan
+inlet temperature (assumption A-47; `docs/resources/ncmapss.md`). Every
+method of this folder takes any number of nodes, so none of them changes.
+Three things do.
+
+**The cost.** Shapley values need `2 ** 18` = 262,144 evaluations per window,
+16 times the 16,384 of C-MAPSS's 14 sensors and still under
+`MAX_EXACT_NODES`. Walks number `18 ** 4` = 104,976 per window for three graph
+layers, under `MAX_WALKS_PER_EXAMPLE`. With four graph layers they number
+1,889,568, so `walk_relevance` refuses such a network, where on C-MAPSS four
+layers (537,824 walks) still fit. A network with labelled connections, which
+on N-CMAPSS runs on Zhou et al.'s graph (assumption A-51), is refused by the
+walks whatever its size, as on C-MAPSS: the split into walks assumes one table
+of multipliers per graph layer.
+
+**What a flight condition's value means.** The stand-in for a node is its
+average training reading (assumption A-20). Swapping a flight condition for
+its stand-in asks the network about the same engine flown at the training
+engines' average altitude, speed, throttle or inlet temperature. Its value
+therefore says how much this flight's conditions, against an average flight,
+moved the prediction. It is not the reading of any module (this project's
+reading). When the explanations are checked against the worn module, the four
+flight-condition values belong in a list of their own, apart from the 14
+sensors' values.
+
+**What a time step is.** Each node's value at a cycle is the average of one
+whole flight (assumption A-48). An explanation speaks of flights, not of
+moments within a flight such as take-off or cruise.
+
 ## Judgement calls made in this folder
 
 - **What "a sensor not considered" means.** Equation 15 needs a prediction with

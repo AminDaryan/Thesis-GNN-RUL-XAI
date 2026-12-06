@@ -5,14 +5,16 @@ Explain a stored training run
 
 Loads the weights one seed of a finished run saved, rebuilds the data it was
 trained on from the settings stored beside it, and works out how much each of
-the 14 sensors moved its predictions. The answer is written into the run's own
+its graph nodes moved its predictions: the 14 sensors of C-MAPSS, or the 14
+measured sensors and 4 flight conditions of N-CMAPSS (A-47). The answer is written into the run's own
 folder, under ``explanations/``, stamped with the commit that computed it.
 
 Three methods are available, and only the first is the paper's:
 
 ``shap``
     Exact Shapley values, Equations 14 and 15 of Wen et al. Every one of the
-    16,384 subsets of the sensors is evaluated for every window. A sensor left
+    subsets of the nodes is evaluated for every window: 16,384 for 14
+    sensors, 262,144 for N-CMAPSS's 18 inputs. A sensor left
     out of a subset is replaced by its average training window (A-20).
 ``occlusion``
     Not in the paper. Each sensor in turn is replaced by the same baseline

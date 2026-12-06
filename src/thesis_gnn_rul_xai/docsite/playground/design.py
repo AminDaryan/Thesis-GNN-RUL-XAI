@@ -230,6 +230,7 @@ def _network(settings: Mapping[str, Any], matrix: Any = None) -> Any:
             build_physics_adjacency,
             normalize_adjacency,
         )
+        from ...graph.published import build_zhou_adjacency
         from ...models import ModelConfig, build_model
     except ImportError as missing:
         # Only a missing PyTorch is expected here; any other failed import is a fault.
@@ -242,8 +243,12 @@ def _network(settings: Mapping[str, Any], matrix: Any = None) -> Any:
     # the graph has, so the paper's graph stands in for it when none is given.
     symbols = _symbols_of(settings["subset"])
     if matrix is None:
-        # N-CMAPSS has no physics graph (A-47); every sensor joined stands in.
-        if settings["graph"] == "complete" or _dataset_of(settings["subset"]).key == "ncmapss":
+        # Zhou et al.'s rules need no data, so their graph is drawn as it is
+        # (A-50); it is also the only graph whose labels fit it (A-51).
+        if settings["graph"] == "zhou":
+            matrix, _ = build_zhou_adjacency(_dataset_of(settings["subset"]).sensor_sets[0])
+        # N-CMAPSS has no paper's graph (A-47); every sensor joined stands in.
+        elif settings["graph"] == "complete" or _dataset_of(settings["subset"]).key == "ncmapss":
             matrix, _ = build_fully_connected_adjacency(len(symbols))
         else:
             matrix, _ = build_physics_adjacency()
@@ -255,6 +260,7 @@ def _network(settings: Mapping[str, Any], matrix: Any = None) -> Any:
         # The paper's 14 sensors for C-MAPSS, the labelled graph layers looking
         # up each connection's label by these names (A-46); N-CMAPSS's 18 (A-47).
         sensor_symbols=symbols,
+        graph=settings["graph"],
     )
 
 
@@ -1266,6 +1272,7 @@ def _graph_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         normalize_adjacency,
         pairs_beyond_reach,
     )
+    from ...graph.published import build_zhou_adjacency
 
     if not _graph_layers(settings):
         return _no_graph_steps(settings)
@@ -1276,6 +1283,8 @@ def _graph_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         matrix = run["adjacency"] if run else None
     elif graph == "complete":
         matrix, _ = build_fully_connected_adjacency(len(symbols))
+    elif graph == "zhou":
+        matrix, _ = build_zhou_adjacency(_dataset_of(settings["subset"]).sensor_sets[0])
     else:
         matrix, _ = build_physics_adjacency()
     model = _built(settings, matrix)
@@ -1287,6 +1296,7 @@ def _graph_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         "complete": "every sensor joined to every other",
         "correlation": "pairs with the strongest linear association in training readings, whether they rise "
                        "together or in opposite directions",
+        "zhou": "the pairs joined by the physical rules of Zhou et al. (2027, Table 2), drawn on these sensors",
     }[graph]
     extra, pairs, sums, beyond, apart = "", "", "", [], 0
     if matrix is not None:
@@ -1364,7 +1374,34 @@ def _graph_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         parts=[(_label_of("adjacency_normalization", rescaling).lower(), "adjacency_normalization")],
         shape=f"({nodes}, {nodes})", source=tag, picture="table"))
     labelled = settings.get("spatial") == "rgcn"
-    if labelled:
+    if labelled and graph == "zhou":
+        from collections import Counter
+
+        from ...graph.relations import ZHOU_RELATIONS, edge_label_record
+
+        # ASSUMPTION A-51: each connection's label is the process of Zhou et
+        # al. (2027, Table 2) whose rule joins the pair.
+        record = edge_label_record(symbols, graph)
+        counts = Counter(relation for _, _, relation, _ in record)
+        words = {"operating_condition": "operating condition", "mechanical_transmission": "mechanical transmission",
+                 "temperature_evolution": "temperature evolution", "pressure_evolution": "pressure evolution",
+                 "bleed_air": "bleed air"}
+        listed = ", ".join(f"{words[name]} {counts[name]}" for name in ZHOU_RELATIONS)
+        unused = [words[name] for name in ZHOU_RELATIONS if not counts[name]]
+        label_tag, _ = _decided("spatial", "rgcn")
+        graph_steps.append(_step(
+            "Label the connections",
+            "Give each connection the label of the physical process whose rule joins its two sensors in Zhou et "
+            f"al. (2027, Table 2) ({listed}). The labels follow from their rules; using each process as a kind "
+            "of connection with its own learned multipliers is our extension. A sensor's tie to itself is a "
+            "sixth kind. The rescaled table is split by kind into six tables that add up to it, one for each "
+            "set of learned multipliers."
+            + (f" No pair of these sensors is joined by {' or '.join(unused)}, so "
+               f"{'that set of multipliers receives' if len(unused) == 1 else 'those sets receive'} nothing "
+               "and keeps its starting values." if unused else ""),
+            parts=[(f"{len(ZHOU_RELATIONS)} labels · {len(record)} pairs", "spatial")],
+            shape=f"({nodes}, {nodes})", source=label_tag, picture="graph"))
+    elif labelled:
         from collections import Counter
 
         from ...graph.relations import EDGE_LABELS, RELATIONS
