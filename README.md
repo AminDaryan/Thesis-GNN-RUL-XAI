@@ -1399,6 +1399,19 @@ most of what the network learns, 2,049 numbers against 61,729 with the default
 stage, so a difference in error does not separate the connections between
 sensors from the size of the network. No five-seed run of it exists yet.
 
+**The graph layers with labelled connections are built but not yet
+measured.** The paper builds its graph in five steps, from sensors at one
+engine station to the cooling system, and prints only the finished matrix of
+zeros and ones (Wen et al., 2026, Section 2.3.1 and Table 3). Since
+2026-12-05 `--spatial rgcn` labels each of its 41 connections with the step
+that joins the pair, 17 as the paper's own examples name them and 24 by this
+project's reading, each reason given in `src/thesis_gnn_rul_xai/graph/README.md`
+under "Labels for the connections", and gives each label its own table of
+multipliers, the relational graph convolution of Schlichtkrull et al. (2018)
+(assumption A-46). The paper has no such network, so no published row
+applies; it learns 82,369 numbers against 61,729, so a difference in error
+does not separate the labels from the size. No five-seed run of it exists yet.
+
 **Only FD001 is handled so far.** The per-condition *scaler* is written and
 tested, but the pipeline is not yet ready for FD002 or FD004. The paper's own
 step order (Fig. 1) smooths in raw physical units before the per-condition
@@ -1467,6 +1480,7 @@ ones that are free. The works cited above are:
 - Lundberg & Lee (2017), *NIPS* — SHAP
 - NASA Prognostics Center of Excellence (2008), `readme.txt`: the description that comes with the C-MAPSS files
 - Saxena et al. (2008), *PHM* — the C-MAPSS dataset
+- Schlichtkrull et al. (2018), *ESWC 2018* — relational graph convolutional networks (R-GCN)
 - Shapley (1953), *Contributions to the Theory of Games* — the Shapley value
 - Wen et al. (2026), *Aerospace Science and Technology* — the paper re-implemented
 

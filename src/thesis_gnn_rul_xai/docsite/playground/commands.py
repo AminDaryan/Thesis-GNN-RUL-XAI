@@ -74,6 +74,10 @@ def train_arguments(
     if settings.get("spatial", "gcn") == "none":
         arguments += ["--spatial", "none", "--fc-hidden", str(settings["fc_hidden"])]
     else:
+        # ASSUMPTION A-46: graph layers with labelled connections are asked for
+        # by name; the default network's command still names no choice.
+        if settings.get("spatial") == "rgcn":
+            arguments += ["--spatial", "rgcn"]
         arguments += ["--gcn-hidden", *(str(w) for w in settings["gcn_hidden"]),
                       "--fc-hidden", str(settings["fc_hidden"])]
         if settings["gcn_bias"]:

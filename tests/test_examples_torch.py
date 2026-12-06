@@ -328,6 +328,80 @@ def test_example_without_graph_layers_the_fourteen_readings_go_straight_into_fc1
     assert model.count_parameters() == 14 * 128 + 128 + 128 + 1 == 2_049
 
 
+def test_example_labelled_graph_layers_tell_p15_from_nf_on_a_real_fd001_window(raw_dir):
+    """What `ModelConfig(spatial="rgcn")` does in its first graph layer, on a real FD001 window (assumption A-46).
+
+    P15 and Nf are joined to the same sensors, T24, NRf, BPR and each other, so
+    after rescaling by row both rows of the graph hold 0.2 in the same five
+    places, and a graph layer of the paper gives the two the same outputs
+    whatever it learns. The labelled layer reads each neighbour through the
+    table of its kind of connection: P15 is joined to all four by the
+    thermodynamic process, Nf to NRf by speed correction. So the first output
+    is 0.2 x (0.2280 x -0.0032 + (-0.4272 - 0.2107 - 0.3687 - 0.9152) x 0.2129)
+    = -0.0820 for P15 and 0.2 x (-0.2107 x -0.0032 + (-0.4272 + 0.2280 -
+    0.9152) x 0.2129 + -0.3687 x 0.2341) = -0.0646 for Nf. With all six tables
+    made equal the two are the same again, and equal to the paper's layer.
+    models/README.md, "Graph layers with labelled connections", prints these
+    numbers.
+    """
+    from thesis_gnn_rul_xai.config import PreprocessingConfig
+    from thesis_gnn_rul_xai.data.pipeline import run_preprocessing
+    from thesis_gnn_rul_xai.graph.relations import relation_table
+    from thesis_gnn_rul_xai.models import ModelConfig, build_model
+
+    prepared = run_preprocessing(PreprocessingConfig(), data_dir=raw_dir)
+    symbols = [str(s) for s in prepared.sensor_symbols]
+    torch.manual_seed(0)
+    model = build_model(prepared.adjacency_normalized, ModelConfig(spatial="rgcn"),
+                        window_size=30, rul_max=125, sensor_symbols=symbols).eval()
+    window = prepared.test.features[0]                         # (14, 30), engine 1
+    assert window.shape == (14, 30) and prepared.test.units[0] == 1
+
+    latest = window[:, -1].astype(np.float64)                  # what the default stage hands on
+    graph = prepared.adjacency_normalized.astype(np.float64)
+    labels = relation_table(symbols)
+    tables = model.graph_layers[0].weight.detach().double().numpy()   # (6, 1, 32)
+    at = {name: symbols.index(name) for name in ("P15", "Nf", "NRf", "BPR", "T24")}
+    p15, nf = at["P15"], at["Nf"]
+    assert np.array_equal(graph[p15], graph[nf])
+    assert np.allclose(graph[p15, list(at.values())], 0.2)
+
+    def by_hand(sensor):
+        """Each neighbour's reading times its share of the graph, times the table of its label."""
+        total = np.zeros(32)
+        for other in range(14):
+            if graph[sensor, other] != 0:
+                total += graph[sensor, other] * latest[other] * tables[labels[sensor, other], 0]
+        return total
+
+    with torch.no_grad():
+        first = model.graph_layers[0](model.temporal(torch.from_numpy(window[None])), model.adjacency)
+    network = first[0].double().numpy()
+    assert by_hand(p15) == pytest.approx(network[p15], abs=1e-6)
+    assert by_hand(nf) == pytest.approx(network[nf], abs=1e-6)
+
+    # The numbers the README prints, to four decimals.
+    shown = [round(latest[at[s]], 4) for s in ("P15", "Nf", "NRf", "BPR", "T24")]
+    assert shown == [0.2280, -0.2107, -0.3687, -0.9152, -0.4272]
+    assert [round(tables[r, 0, 0], 4) for r in (0, 2, 3)] == [-0.0032, 0.2341, 0.2129]
+    assert (labels[p15, at["NRf"]], labels[nf, at["NRf"]]) == (3, 2)
+    assert (round(network[p15, 0], 4), round(network[nf, 0], 4)) == (-0.0820, -0.0646)
+    assert round(sum(shown), 4) == -1.6938                     # the printed numbers' sum
+    differ = ~np.isclose(network[p15], network[nf])
+    after_relu = ~np.isclose(np.maximum(network[p15], 0), np.maximum(network[nf], 0))
+    assert (int(differ.sum()), int(after_relu.sum())) == (32, 21)
+
+    # Six equal tables: the paper's layer, and P15 and Nf alike again.
+    with torch.no_grad():
+        model.graph_layers[0].weight.copy_(model.graph_layers[0].weight[3:4].expand(6, -1, -1))
+        tied = model.graph_layers[0](model.temporal(torch.from_numpy(window[None])), model.adjacency)[0]
+        plain = GraphConvolution(1, 32)
+        plain.weight.copy_(model.graph_layers[0].weight[3])
+        paper = plain(model.temporal(torch.from_numpy(window[None])), model.adjacency)[0]
+    assert torch.allclose(tied, paper, atol=1e-6)
+    assert torch.allclose(tied[p15], tied[nf], atol=1e-6)
+
+
 # --- explain/shap.py ----------------------------------------------------
 
 

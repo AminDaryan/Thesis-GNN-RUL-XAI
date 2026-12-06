@@ -14,11 +14,12 @@ import torch
 from torch import Tensor
 
 from ..models.estgnn import ESTGNN
-from ..models.layers import GraphConvolution
+from ..models.layers import GraphConvolution, RelationalGraphConvolution
 from ..models.temporal import LastCycle, MeanWindow, RawWindow, WindowSummary
 from ..utils.logging_setup import get_logger
 
 __all__ = [
+    "LABELLED_GRAPH_LAYERS",
     "MAX_WALKS_PER_EXAMPLE",
     "NO_GRAPH_LAYERS",
     "PAPER_GAMMA_START",
@@ -86,6 +87,16 @@ NO_GRAPH_LAYERS = (
 )
 
 
+# Said wherever the split into walks meets graph layers with labelled connections.
+LABELLED_GRAPH_LAYERS = (
+    "This network's graph layers give each kind of connection its own weights "
+    "(spatial 'rgcn', assumption A-46). The split into walks here, and the node "
+    "flipping and the walks through time built on it, assume one weight matrix per "
+    "graph layer, so they have no rule for these layers. Its predictions can still "
+    "be explained sensor by sensor with Shapley values or occlusion."
+)
+
+
 def refuse_without_graph_layers(model: ESTGNN) -> None:
     """Refuse a network with no graph layers, which no explanation of the graph can describe."""
     if not model.has_graph_layers:
@@ -98,6 +109,8 @@ def _check_model(model: ESTGNN) -> None:
         raise TypeError(f"walk_relevance explains an ESTGNN, got {type(model).__name__}.")
     refuse_without_graph_layers(model)
     for index, layer in enumerate(model.graph_layers, start=1):
+        if isinstance(layer, RelationalGraphConvolution):
+            raise TypeError(LABELLED_GRAPH_LAYERS)
         if type(layer) is not GraphConvolution:
             raise TypeError(
                 f"graph layer {index} is a {type(layer).__name__}, not a "
@@ -505,9 +518,14 @@ def indistinguishable_sensors(model: ESTGNN, symbols: Sequence[str]) -> list[tup
             f"the network has {model.n_nodes} node(s) but {len(symbols)} symbol(s) were given."
         )
     rows = model.adjacency.detach().cpu().numpy()
+    # With labelled connections a row is told apart by its labels as well
+    # (A-46), and a sensor's tie to itself has a label no other sensor's row
+    # carries in its place, so no two sensors share a row.
+    labels = getattr(model.graph_layers[0], "relations", None)
+    keys = rows if labels is None else np.concatenate([rows, labels.detach().cpu().numpy()], axis=1)
     groups: dict[bytes, list[str]] = {}
     for index, symbol in enumerate(symbols):
-        groups.setdefault(rows[index].tobytes(), []).append(symbol)
+        groups.setdefault(keys[index].tobytes(), []).append(symbol)
     return [tuple(group) for group in groups.values() if len(group) > 1]
 
 

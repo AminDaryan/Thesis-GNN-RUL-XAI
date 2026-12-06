@@ -47,6 +47,11 @@ and building it would take the following:
   name), and its entry is assumption A-42, since A-30 had been taken by the
   removal of one connection. Its five-seed runs are still to come
   (`docs/PENDING.md`). The attention stage is not built.
+  *Note added 2026-12-05:* a third value, `ModelConfig.spatial = "rgcn"`
+  (`--spatial rgcn`, `_rgcn` in a run folder's name), keeps the graph layers
+  and gives each kind of connection its own weights, the paper's connections
+  labelled by its construction steps (assumption A-46). Like `"none"` it is a
+  setting, not a stage class.
 - **Step 9, explanations of connections and of parts of the graph.** A common
   record saying what each explanation is about, a sensor, a connection or a
   walk, so that values of different kinds are never compared, and Shapley

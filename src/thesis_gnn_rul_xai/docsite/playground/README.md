@@ -494,7 +494,7 @@ property of the step rather than as the thing passed from one step to the next.
 | 1 Data | the training engines, the test engines and the file of their remaining life, side by side; a remaining life for every row; and the 14 of 21 sensors kept, in Table 3's order |
 | 2 Preprocessing | capping the labels, smoothing, holding engines back, finding the operating conditions, rescaling and cutting windows; the groups appear immediately after holding engines back and persist through the remaining steps |
 | 3 Temporal stage | for the LSTM or the GRU: splitting the window by sensor, one network per sensor (or one shared by all), its last hidden state, and the one weighted sum, shared by all sensors, that turns it into the numbers the graph layers receive; for the other stages, what each does to a window instead |
-| 4 Graph layers | the sensor graph, its rescaling, the three graph layers, the flattening, the fully connected layer, the output and its scaling to cycles; with the graph layers left out, only the flattening of the temporal stage's numbers and the steps after it |
+| 4 Graph layers | the sensor graph, its rescaling, the three graph layers, the flattening, the fully connected layer, the output and its scaling to cycles; with the graph layers left out, only the flattening of the temporal stage's numbers and the steps after it; with labelled connections, a step that labels the connections after the rescaling, and the three layers as labelled graph layers |
 
 **A tag never claims a value the paper did not print.** Where a step is an
 operation the paper describes, its tag names that part of the paper whatever
@@ -767,6 +767,27 @@ drawn faint that did nothing, because a network without graph layers was not
 built here, so "w/o GCN" had no settings. The network code can now leave the
 graph layers out, so the cross works and the row below has settings.)
 
+The third choice under Graph layers, "Three graph layers with labelled
+connections (R-GCN)", is not in the paper either (assumption A-46). It keeps the
+three graph layers, labels each of the paper's 41 connections with the step of
+its construction that joins the pair, and gives each label, and each sensor's
+tie to itself, its own learned multipliers. Which label each connection gets,
+and where each label comes from, is listed in `graph/README.md`, under "Labels
+for the connections"; the layers are explained in `models/README.md`, under
+"Graph layers with labelled connections". So that such a network is never
+taken for the paper's, it is named apart wherever it appears: the graph
+layers' box on the overview reads "R-GCN" instead of "GCN", the run's summary
+line and its name in the job list, the run history and the list of runs to
+explain add "R-GCN", the flowchart has a step "Label the connections" after
+the rescaling and names the three layers "Labelled graph layer 1" to "3", the
+training command adds `--spatial rgcn`, and a stored run's page notes that the
+labels and the layers are this project's, so no row of the paper applies. It runs only on the paper's physics graph,
+because the labels belong to that graph's connections: with any other sensor
+graph the form refuses the run and says why. Explaining such a run offers no
+walks through the sensor graph, which have no rule for these layers, and says
+so beside the method list; Shapley values and occlusion are offered as for any
+network.
+
 A stored run is set beside one row of the paper, decided by what its settings
 remove, one part at a time, the way the paper's Table 11 does. A run stored
 before the graph layers could be left out recorded no such choice; it had
@@ -778,6 +799,7 @@ them, and is read as having them.
 | w/o LSTM | in | the paper's | ESTGNN w/o LSTM, Table 11 |
 | LSTM | in | every sensor joined | ESTGNN w/o Physics prior, Table 11 |
 | LSTM | out | any: it is not used | ESTGNN w/o GCN, Table 11 (16.42 RMSE on FD001) |
+| anything | in, with labelled connections | the paper's | none: the paper's connections carry no labels, and none of its rows has a set of multipliers per kind of connection (assumption A-46) |
 | w/o LSTM, or any stage but the LSTM | out | any | none: two parts removed at once |
 | w/o LSTM | in | every sensor joined | none: two parts removed at once |
 | anything | in | the 41 most correlated pairs | none: the paper describes no such graph for its network and never says what its w/o Physics prior row used, and this project sets only every sensor joined beside that row |
@@ -2183,8 +2205,10 @@ setting or a value out of range raises a `SettingsError`, whose message is what
 the page shows. The second returns the row of the paper's results those
 settings may be set beside, as a dictionary of its four measures, or `None`
 together with the reason there is none. `spatial` is `"gcn"` for a network with
-graph layers and `"none"` for one without; left out or `None`, as a run stored
-before the choice existed gives it, it means `"gcn"`.
+graph layers, `"none"` for one without, and `"rgcn"` for one with labelled
+graph layers, for which no row applies; left out or `None`, as a run stored
+before the choice existed gives it, it means `"gcn"`. `validate_settings`
+refuses `"rgcn"` with any sensor graph but the paper's.
 
 ### `JobManager(root)`
 

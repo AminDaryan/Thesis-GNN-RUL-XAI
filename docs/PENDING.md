@@ -290,6 +290,36 @@ this entry deleted.
 
 ---
 
+## P-40 — The graph layers with labelled connections are built, not measured, and their control is not built
+
+Since 2026-12-05 `scripts/train.py --spatial rgcn` labels each of the paper's
+41 connections with the step of its construction that joins the pair and gives
+each label, and each sensor's tie to itself, its own table of multipliers
+(assumption A-46). No stored run of it exists; it has only been tried in a
+smoke run of one seed and a few passes, which is not a result.
+
+**What is left.**
+
+- **The five-seed runs**, from a clean checkout of the commit that adds the
+  option, each beside the same configuration with the paper's graph layers at
+  the same commit, paired by seed: `--spatial rgcn` against the default, and
+  `--spatial rgcn --temporal lstm` against `--temporal lstm`. Test RMSE is the
+  measure; both comparisons read together at 0.05 / 2 (assumption A-37). The
+  recurrent pair needs saying which weights were kept (finding F-16). Then
+  A-46's "How much it matters" and its summary row filled from them.
+- **The control that keeps the size and takes the meaning away.** The labelled
+  layers learn 82,369 numbers against the default's 61,729, so a difference in
+  error cannot be credited to the labels alone. The same layers with the 41
+  labels shuffled among the connections, each step keeping its number of
+  connections, would keep the size and remove the meaning; it would be a new
+  setting with its own assumption entry, then the same paired runs.
+
+**What finishing looks like:** the runs stored and written up in A-46, the
+control built, trained and written up (or the author deciding against it), and
+this entry deleted.
+
+---
+
 ## P-34 — Figures keep the text's line, not the 1080 pixels the site's README describes
 
 The website's README says, under "How every page fits the screen", that on a

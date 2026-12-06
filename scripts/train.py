@@ -46,6 +46,13 @@ with --temporal lstm it is the row Table 11 prints, at the size A-26 chose::
 
     python scripts/train.py --spatial none --temporal lstm --seeds 5
 
+The same three graph layers with a weight matrix for each kind of connection,
+the paper's 41 connections labelled by the five steps that built them (A-46;
+the R-GCN of Schlichtkrull et al., 2018). Not in the paper, so no published row
+applies; it needs the paper's physics graph and sensors::
+
+    python scripts/train.py --spatial rgcn --seeds 5
+
 The paper's own procedure, with no validation set and a fixed 200 epochs, comes
 from a configuration that holds no engine back, alone: with nothing to stop on,
 every pass runs and the last one's weights are kept, with or without
@@ -82,6 +89,7 @@ from thesis_gnn_rul_xai.data.pipeline import PreparedData, run_preprocessing
 from thesis_gnn_rul_xai.evaluation import evaluate
 from thesis_gnn_rul_xai.evaluation.published import published_row
 from thesis_gnn_rul_xai.graph.adjacency import connections_of
+from thesis_gnn_rul_xai.graph.relations import edge_label_record, rgcn_refusal
 from thesis_gnn_rul_xai.models import ModelConfig, build_model
 from thesis_gnn_rul_xai.models.temporal import tcn_receptive_field
 from thesis_gnn_rul_xai.training import TrainingConfig, predict, train
@@ -231,12 +239,14 @@ def main() -> int:
                         help="One recurrent or TCN network for all sensors "
                              "instead of the dedicated one per sensor of "
                              "Section 2.2")
-    parser.add_argument("--spatial", choices=["gcn", "none"], default="gcn",
+    parser.add_argument("--spatial", choices=["gcn", "none", "rgcn"], default="gcn",
                         help="What sits between the temporal stage and the dense "
                              "layers. 'gcn' is Table 4's three graph layers; "
                              "'none' removes them and puts nothing in their "
                              "place, the paper's 'ESTGNN w/o GCN' as this "
-                             "project reads it (A-42)")
+                             "project reads it (A-42); 'rgcn' keeps them and "
+                             "gives each kind of connection its own weights, "
+                             "an extension the paper does not have (A-46)")
     parser.add_argument("--gcn-hidden", type=int, nargs="+", default=None,
                         help="Output width of each graph layer (Table 4: 32 64 32)")
     parser.add_argument("--fc-hidden", type=int, default=None,
@@ -315,6 +325,12 @@ def main() -> int:
         )
     except ValueError as refused:
         parser.error(str(refused))
+    # ASSUMPTION A-46: the labels belong to the 41 connections of Table 3 between
+    # the paper's 14 sensors, so the labelled graph layers run on nothing else.
+    if model_config.spatial == "rgcn":
+        refusal = rgcn_refusal(preprocessing.graph, preprocessing.sensor_set)
+        if refusal:
+            parser.error(refusal)
     # Everything a seed does not change. Built once, so the settings written
     # beside the results are the ones every seed used.
     training_template = TrainingConfig(
@@ -382,6 +398,7 @@ def main() -> int:
             model_config,
             window_size=prepared.config.window_size,
             rul_max=prepared.config.rul_max,
+            sensor_symbols=prepared.sensor_symbols,
         )
         history = train(
             model, prepared.train, prepared.validation, training,
@@ -492,6 +509,8 @@ def main() -> int:
         "the same size and A-42's reading of what was removed; --spatial none\n"
         "without the recurrent stage removes two parts, and no row applies.\n"
         "Any other stage is not in the paper, and no row above applies to it.\n"
+        "Nor does any apply with --spatial rgcn: the paper's connections carry no\n"
+        "labels, and graph layers with a weight matrix per label are A-46's.\n"
         "See docs/assumptions/ for every way this pipeline differs from the\n"
         "paper."
     )
@@ -593,6 +612,8 @@ def main() -> int:
         # ASSUMPTION A-42: no graph layers, nothing in their place. Marked after
         # the temporal stage; the default (Table 4's graph layers) stays silent.
         + ("_nogcn" if arguments.spatial == "none" else "")
+        # ASSUMPTION A-46: graph layers with labelled connections, marked the same way.
+        + ("_rgcn" if arguments.spatial == "rgcn" else "")
         + ("_noearlystop" if arguments.no_early_stopping else "")
         + ("" if arguments.lr_schedule == "step" else f"_{arguments.lr_schedule}")
         + ("" if model_config == default_model else f"_net{model_config.digest()}")
@@ -667,14 +688,21 @@ def main() -> int:
                 # window and label ceiling were only in preprocessing_config.yaml.
                 "preprocessing": settings_without_notes(preprocessing.to_dict()),
                 "model": model_config.to_dict(),
+                # The label of every connection the labelled graph layers used, by
+                # sensor name, with where it comes from: "paper" for a pair the
+                # paper names as an example of that step, "A-46" for this project's.
+                **({"edge_labels": edge_label_record(artefacts[0]["sensors"])}
+                   if model_config.spatial == "rgcn" else {}),
                 "training": {**training_settings, "lr_schedule": arguments.lr_schedule},
                 # How many numbers the network learns, in all and in its
                 # temporal stage, so networks of different kinds can be set
                 # side by side at matched size; added 2026-11-14 with the TCN.
                 "learned_parameters": {
+                    # The graph and the connection labels are kept with the
+                    # weights but are not learned, so neither is counted.
                     "total": sum(
                         value.numel() for key, value in artefacts[0]["state"].items()
-                        if key != "adjacency"
+                        if key != "adjacency" and not key.endswith(".relations")
                     ),
                     "temporal": sum(
                         value.numel() for key, value in artefacts[0]["state"].items()

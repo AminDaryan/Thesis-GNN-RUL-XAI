@@ -444,8 +444,11 @@
 
   // A stored run's Graph column: its graph, or "w/o GCN" for a network with
   // no graph layers, which never used the graph its data were prepared with.
+  // Graph layers with labelled connections add "R-GCN" (assumption A-46).
   function runGraphName(run) {
-    return run.spatial === REMOVED.spatial ? "w/o GCN" : graphName(run.graph, run.adjacency_normalization);
+    if (run.spatial === REMOVED.spatial) { return "w/o GCN"; }
+    var name = graphName(run.graph, run.adjacency_normalization);
+    return run.spatial === "rgcn" ? [name, "R-GCN"].filter(Boolean).join(" · ") : name;
   }
 
   function statusWord(status) { return STATUS[status] || status; }
@@ -2169,7 +2172,7 @@
       var name = temporalName(s.temporal);
       return name.indexOf("w/o") === 0 ? name : capitalise(name);
     }
-    if (group === "graph") { return "GCN"; }
+    if (group === "graph") { return s.spatial === "rgcn" ? "R-GCN" : "GCN"; }
     return groupLabel(group);
   }
 
@@ -2577,9 +2580,9 @@
   }
 
   // What the pipeline calls a part with a given value: "LSTM", "Physics prior",
-  // "GCN" for the graph layers, as their box names them.
+  // "GCN" or "R-GCN" for the graph layers, as their box names them.
   function partName(part, value) {
-    if (part === "spatial") { return "GCN"; }
+    if (part === "spatial") { return value === "rgcn" ? "R-GCN" : "GCN"; }
     return part === "temporal" ? capitalise(temporalName(value)) : (PRIOR[value] || choiceLabel(part, value));
   }
 
@@ -3000,7 +3003,8 @@
     var active = box.contains(document.activeElement) ? document.activeElement : null;
     var had = active && (active.matches(".pg-train") ? ".pg-train" : null);
     var summary = [S.settings.subset, stageName(S.settings.temporal, S.settings.temporal_hidden),
-      graphLayersOut() ? "w/o GCN: no graph layers" : graphName(S.settings.graph, S.settings.adjacency_normalization) + " graph",
+      graphLayersOut() ? "w/o GCN: no graph layers" : graphName(S.settings.graph, S.settings.adjacency_normalization) + " graph" +
+        (S.settings.spatial === "rgcn" ? " · R-GCN: labelled connections" : ""),
       S.settings.window_size + " cycles per window"].join(" · ");
     box.innerHTML = '<div class="pg-section-head"><span class="pg-section-picture">' + PICTURES.dense +
       '</span><h3 class="pg-section-name">Run summary</h3></div><p class="pg-run-summary">' + esc(summary) +
@@ -3759,7 +3763,10 @@
       auto: "Automatic device selection", cpu: "CPU", cuda: "CUDA graphics processor"
     };
     // "none" already names a split; for the graph layers it means there are none.
-    if (key === "spatial") { names = { gcn: "Three graph layers", none: "No graph layers (w/o GCN)" }; }
+    if (key === "spatial") {
+      names = { gcn: "Three graph layers", none: "No graph layers (w/o GCN)",
+        rgcn: "Three graph layers with labelled connections (R-GCN)" };
+    }
     var namedChoice = ["normalization", "graph", "adjacency_normalization", "temporal", "optimizer",
       "loss", "lr_schedule", "split", "reported_weights", "device", "spatial"].indexOf(key) >= 0;
     return namedChoice && Object.prototype.hasOwnProperty.call(names, value)
@@ -4224,7 +4231,8 @@
   function explainRunLabel(run) {
     var graph = graphName(run.graph, run.adjacency_normalization);
     return [when(run.finished), run.subset, stageName(run.temporal, run.temporal_hidden),
-      run.spatial === REMOVED.spatial ? "w/o GCN" : graph ? graph + " graph" : "", plural(run.seeds, "seed")]
+      run.spatial === REMOVED.spatial ? "w/o GCN" : graph ? graph + " graph" + (run.spatial === "rgcn" ? " · R-GCN" : "") : "",
+      plural(run.seeds, "seed")]
       .filter(Boolean).join(" · ");
   }
 
@@ -4242,9 +4250,13 @@
     var seedChoices = seeds.map(function (s) { return { value: s, label: s }; });
     var forEngine = e.scope === "engine";
     // Walks follow the sensor graph through the graph layers, so a network
-    // without them offers only the two methods that vary the input.
+    // without them offers only the two methods that vary the input; so does
+    // one whose graph layers have multipliers for each kind of connection,
+    // which the split into walks has no rule for (assumption A-46).
     var layered = hasGraphLayers(run);
-    if (!layered && e.method === "walks") { e.method = "shap"; }
+    var labelled = !!run && run.spatial === "rgcn";
+    var walkable = layered && !labelled;
+    if (!walkable && e.method === "walks") { e.method = "shap"; }
     return '<section class="pg-block"><div class="pg-fields">' +
       cell({ id: "pg-e-run", label: "Trained run", size: "wide",
         control: selectField("pg-e-run", choices, e.run, 'data-explain="run"') +
@@ -4266,10 +4278,14 @@
             " GNN-LRP of Schnake et al. (2022) (" + refLink("A-29") + "). " +
             "Their node-flipping check is stored with every explanation (" + refLink("A-33") +
             "). Identical graph outputs are grouped where routes end (" + refLink("F-18") + ")." }
-        ].filter(function (option) { return layered || option.value !== "walks"; }),
+        ].filter(function (option) { return walkable || option.value !== "walks"; }),
         e.method, 'data-explain="method"', explainNote, nameIds("pg-e-method")) +
-          (layered ? "" : '<p class="pg-faint" data-no-walks>Walks through the sensor graph are not offered: this ' +
-            "run's network has no graph layers, so no sensor's numbers travel along a connection.</p>") }) +
+          (walkable ? "" : labelled
+            ? '<p class="pg-faint" data-no-walks>Walks through the sensor graph are not offered: this run\'s graph ' +
+              "layers give each kind of connection its own multipliers, and the split into walks has no rule " +
+              "for them (" + refLink("A-46") + ").</p>"
+            : '<p class="pg-faint" data-no-walks>Walks through the sensor graph are not offered: this ' +
+              "run's network has no graph layers, so no sensor's numbers travel along a connection.</p>") }) +
       // The walk rule's setting, for walks only; the server takes its name,
       // never numbers, and every name gives the first graph layer 0.
       cell({ key: "pg-e-gamma", label: "How walk shares are divided (γ)", size: "wide", hidden: e.method !== "walks",

@@ -42,6 +42,10 @@ def validate_explain(payload: Mapping[str, Any], root: Path) -> dict[str, Any]:
     if method == "walks" and _spatial_of(run) == "none":
         raise SettingsError("This run's network has no graph layers, so there are no walks through the "
                             "sensor graph to explain; Shapley values and occlusion still apply.")
+    if method == "walks" and _spatial_of(run) == "rgcn":
+        raise SettingsError("This run's graph layers give each kind of connection its own multipliers "
+                            "(assumption A-46), and the split into walks has no rule for them; Shapley "
+                            "values and occlusion still apply.")
     if not (run / f"seed_{seed}" / "model.pt").is_file():
         raise SettingsError(
             f"This run saved no weights for seed {seed}. Runs made before 2026-09-14 "
@@ -72,7 +76,7 @@ def validate_explain(payload: Mapping[str, Any], root: Path) -> dict[str, Any]:
 
 
 def _spatial(summary: Mapping[str, Any], model: Mapping[str, Any] | None) -> str:
-    """Whether a stored run's network had graph layers: "gcn", or "none" when they were left out."""
+    """Whether a stored run's network had graph layers: "gcn", "rgcn" when their connections carried labels, or "none" when they were left out."""
     # No line means graph layers: the record leaves that default out, as every
     # run stored before the choice existed did too.
     return str((model or {}).get("spatial") or summary.get("spatial") or "gcn")

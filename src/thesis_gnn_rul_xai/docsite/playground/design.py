@@ -55,6 +55,11 @@ def caveats(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         add("info", "A-42", "Without graph layers, each sensor's numbers from the temporal stage are laid end to "
             "end and go straight into the first fully connected layer, so the sensor graph is not used. The "
             "paper reports a w/o GCN model but never says what replaced its graph layers.")
+    if settings.get("spatial") == "rgcn":
+        add("info", "A-46", "The paper's connections carry no labels. The labels, 17 taken from the paper's "
+            "examples and 24 of our reading, and the graph layers with multipliers for each label are this "
+            "project's extension, so no row of the paper applies, and walks through the sensor graph are not "
+            "offered for these layers.")
     if (layers and list(settings.get("gcn_hidden") or [32, 64, 32]) != [32, 64, 32]) or \
             int(settings.get("fc_hidden") or 128) != 128:
         add("info", "Table 4", "The layer widths differ from Table 4.")
@@ -169,6 +174,7 @@ class _NoTorch(Exception):
 def _network(settings: Mapping[str, Any], matrix: Any = None) -> Any:
     """The network these settings build, for real, on the given sensor graph or one that stands in for it."""
     try:
+        from ...data.sensors import PAPER_SENSOR_SYMBOLS
         from ...graph.adjacency import (
             build_fully_connected_adjacency,
             build_physics_adjacency,
@@ -193,6 +199,9 @@ def _network(settings: Mapping[str, Any], matrix: Any = None) -> Any:
         _model_config(settings, ModelConfig),
         window_size=int(settings["window_size"]),
         rul_max=int(settings["rul_max"]),
+        # The playground offers the paper's 14 sensors only; the labelled graph
+        # layers look up each connection's label by these names (A-46).
+        sensor_symbols=PAPER_SENSOR_SYMBOLS,
     )
 
 
@@ -205,9 +214,11 @@ def _model_config(settings: Mapping[str, Any], factory: Any) -> Any:
     extra: dict[str, Any] = {}
     if spatial != "gcn":
         if "spatial" not in getattr(factory, "__dataclass_fields__", {}):
-            raise ValueError("This version of the network code cannot leave the graph layers out.")
+            raise ValueError("This version of the network code cannot leave the graph layers out."
+                             if spatial == "none" else
+                             "This version of the network code cannot label the connections.")
         extra["spatial"] = spatial
-    else:
+    if spatial != "none":
         # With no graph layers their widths and offsets describe nothing, and
         # are left at the defaults, as the training command leaves them.
         extra.update(gcn_hidden=tuple(settings["gcn_hidden"]), gcn_bias=bool(settings["gcn_bias"]))
@@ -1064,6 +1075,13 @@ def _graph_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         if graph == "complete":
             extra += (" Rescaling then gives every sensor the same average, so all sensor positions have "
                       "identical numbers after the first graph layer.")
+        elif groups and settings.get("spatial") == "rgcn":
+            # With labelled connections a sensor's tie to itself is a kind of
+            # its own, so identical rows no longer give identical outputs (A-46).
+            named = "; ".join(", ".join(g[:-1]) + " and " + g[-1] for g in groups)
+            extra += (f" Some rescaled rows are identical ({named}), but each sensor's tie to itself has a "
+                      "label of its own, so the graph layers with labelled connections can tell these sensors "
+                      "apart.")
         elif groups:
             named = "; ".join(", ".join(g[:-1]) + " and " + g[-1] for g in groups)
             extra += (f" Identical rescaled rows ({named}) make these sensor positions produce identical "
@@ -1105,6 +1123,30 @@ def _graph_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         + sums + (f" {note}" if note else ""),
         parts=[(_label_of("adjacency_normalization", rescaling).lower(), "adjacency_normalization")],
         shape=f"({nodes}, {nodes})", source=tag, picture="table"))
+    labelled = settings.get("spatial") == "rgcn"
+    if labelled:
+        from collections import Counter
+
+        from ...graph.relations import EDGE_LABELS, RELATIONS
+
+        # ASSUMPTION A-46: each connection's label is the construction step of
+        # Wen et al. (2026, Section 2.3.1) that joins the pair.
+        counts = Counter(relation for relation, _ in EDGE_LABELS.values())
+        named = sum(1 for _, source in EDGE_LABELS.values() if source == "paper")
+        words = {"same_station": "same engine station", "speed_correction": "speed correction",
+                 "thermodynamic_process": "thermodynamic process",
+                 "combustion_control": "combustion and control", "cooling": "cooling"}
+        listed = ", ".join(f"{words[name]} {counts[name]}" for name in RELATIONS)
+        label_tag, _ = _decided("spatial", "rgcn")
+        graph_steps.append(_step(
+            "Label the connections",
+            "Give each connection the label of the step of the paper's construction that joins its two sensors "
+            f"({listed}). {named} labels follow the pairs the paper names as examples of a step (Wen et al., "
+            f"2026, Section 2.3.1); the other {len(EDGE_LABELS) - named} are our reading. A sensor's tie to "
+            "itself is a sixth kind. The rescaled table is split by kind into six tables that add up to it, "
+            "one for each set of learned multipliers.",
+            parts=[(f"{len(RELATIONS)} labels · {len(EDGE_LABELS)} pairs", "spatial")],
+            shape=f"({nodes}, {nodes})", source=label_tag, picture="graph"))
     # The graph is a second input of the first graph layer, beside the windows.
     steps = [_edge("From the temporal stage, B windows at a time", f"(B, {nodes}, {k})", icon="temporal"),
              _branch(*graph_steps)]
@@ -1113,8 +1155,9 @@ def _graph_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
     defaults = _BY_KEY["gcn_hidden"]["default"]
     width_out = str(k)
     index = 1
-    while f"GCN-{index}" in layers:
-        row = layers[f"GCN-{index}"]
+    kind = "R-GCN" if labelled else "GCN"
+    while f"{kind}-{index}" in layers:
+        row = layers[f"{kind}-{index}"]
         width_in = row["in"].split(",")[-1].strip(" )")
         width_out = row["out"].split(",")[-1].strip(" )")
         reach = {1: " An output can depend on the sensor itself and its immediate neighbours.",
@@ -1129,6 +1172,26 @@ def _graph_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         width_note = (f' "Graph layer widths" was changed from its default for this layer, {defaults[index - 1]} '
                       "(the paper's Table 4)." if index <= len(defaults) and int(width_out) != defaults[index - 1]
                       else "")
+        if labelled:
+            # ASSUMPTION A-46: one set of learned multipliers per kind of connection.
+            steps.append(_step(
+                f"Labelled graph layer {index}",
+                f"First combine connected sensors' {_plural(int(width_in), 'number')} using the graph's fixed "
+                "weights, separately for each of the six kinds of connection. Each kind's own learned "
+                f"multipliers then make {_plural(int(width_out), 'weighted sum')} per sensor, and the six "
+                "results are added"
+                + (", with learned offsets (our extension, assumption A-12)" if bias else ", with no added offset")
+                + ". Negative results become zero, an operation called ReLU. All sensors share each kind's "
+                "multipliers, so this layer learns six times as many multipliers as a graph layer of the paper."
+                + reach
+                + width_note,
+                parts=[(f"{_plural(int(width_out), 'number')} per sensor", "gcn_hidden", index - 1),
+                       ("6 kinds of connection", "spatial"),
+                       ("offset" if bias else "no offset", "gcn_bias")],
+                shape=row["out"], learned=int(row["parameters"]), source=label_tag,
+                picture="gcn"))
+            index += 1
+            continue
         steps.append(_step(
             f"Graph layer {index}",
             f"First combine connected sensors' {_plural(int(width_in), 'number')} using the graph's fixed "

@@ -18,6 +18,7 @@ import torch
 from ..config import PreprocessingConfig, load_config, settings_without_notes
 from ..data.pipeline import PreparedData, run_preprocessing
 from ..graph.adjacency import connections_of
+from ..graph.relations import RELATIONS, SELF_RELATION
 from ..models import ESTGNN, ModelConfig, build_model, load_model_config
 from ..utils.paths import reports_dir
 
@@ -202,6 +203,31 @@ def _check_graph(run: StoredRun, seed: int, prepared: PreparedData, saved: dict[
                          f"to {gap:.3g}, so it was rescaled differently." + advice)
 
 
+def _check_labels(run: StoredRun, seed: int, model: ESTGNN, saved: dict[str, Any],
+                  symbols: list[str]) -> None:
+    """Refuse connection labels that differ from the ones this seed's labelled network was trained with."""
+    # ASSUMPTION A-46: loading the weights would put the trained labels back in
+    # whatever graph/relations.py says now, so a change there is caught here.
+    for key, rebuilt in model.state_dict().items():
+        if not key.endswith(".relations") or key not in saved:
+            continue
+        held = saved[key].detach().cpu()
+        rebuilt = rebuilt.detach().cpu()
+        same_shape = held.shape == rebuilt.shape
+        if not same_shape or not bool((held == rebuilt).all()):
+            names = ("self", *RELATIONS)
+            changed = [f"{symbols[i]}-{symbols[j]} {names[int(held[i, j])]} -> {names[int(rebuilt[i, j])]}"
+                       for i, j in torch.nonzero(torch.triu(held != rebuilt, diagonal=1)).tolist()
+                       if int(held[i, j]) >= SELF_RELATION and int(rebuilt[i, j]) >= SELF_RELATION
+                       ] if same_shape else []
+            raise ValueError(
+                f"{run.name}, seed {seed}: the connection labels in graph/relations.py are not the ones "
+                f"this network was trained with ({'; '.join(changed) or 'the labelled pairs differ'}). "
+                "Rebuild it from a checkout of the run's commit, "
+                f"{run.summary.get('commit', 'unknown')}, or train the configuration again."
+            )
+
+
 def load_seed(
     run: StoredRun,
     seed: int,
@@ -243,7 +269,9 @@ def load_seed(
         run.model_config,
         window_size=preprocessing.window_size,
         rul_max=preprocessing.rul_max,
+        sensor_symbols=prepared.sensor_symbols,
     )
+    _check_labels(run, seed, model, saved, [str(symbol) for symbol in prepared.sensor_symbols])
     model.load_state_dict(saved)
     model.eval()
     return model, prepared

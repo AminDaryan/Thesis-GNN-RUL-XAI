@@ -7,7 +7,7 @@ Read README.md in this folder. It explains everything these files do.
 
 from .config import SPATIAL_STAGES, ModelConfig, build_model, load_model_config
 from .estgnn import ESTGNN
-from .layers import GraphConvolution
+from .layers import GraphConvolution, RelationalGraphConvolution
 from .temporal import (
     LastCycle,
     LSTMStage,
@@ -29,6 +29,7 @@ __all__ = [
     "MeanWindow",
     "ModelConfig",
     "RawWindow",
+    "RelationalGraphConvolution",
     "TCNStage",
     "TemporalStage",
     "WindowSummary",

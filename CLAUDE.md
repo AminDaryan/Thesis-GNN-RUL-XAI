@@ -156,10 +156,16 @@ produced it**, and a run records that in its directory name and in
   **"ESTGNN w/o GCN"** (16.42), under the same two warnings as the line above;
   with `last_cycle` two parts are gone and no row applies. Its error moves with
   network size as well as with the connections (61,729 → 2,049 numbers).
+- `--spatial rgcn` keeps the graph layers and gives each kind of connection
+  its own multipliers, the paper's 41 connections labelled by its five
+  construction steps, 24 of them by this project's reading (A-46; `_rgcn` in
+  the name). The paper has no such network, so no row applies. Its error moves
+  with network size as well as with the labels (61,729 → 82,369 numbers).
 
 None is a reproduction. The first omits a stage the paper has; the second
 fills in numbers the paper does not give; the third adds a reading of what the
-paper removed that it never describes.
+paper removed that it never describes; the fourth adds a part the paper does
+not have.
 
 ### 6. Correct errors plainly, including your own
 

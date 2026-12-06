@@ -9,6 +9,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, get_args
@@ -16,6 +17,7 @@ from typing import Any, get_args
 import numpy as np
 import yaml
 
+from ..graph.relations import relation_table
 from .estgnn import ESTGNN, FC_HIDDEN_SIZE, GCN_HIDDEN_SIZES, SPATIAL_STAGES
 from .temporal import TemporalStageName, build_temporal_stage
 
@@ -42,6 +44,9 @@ class ModelConfig:
     # ASSUMPTION A-42: "none" removes the graph layers and nothing replaces them;
     # the temporal stage's (B, 14, F) is flattened straight into FC-1. Section 4.3
     # names "ESTGNN w/o GCN" and never says what its layers were.
+    # ASSUMPTION A-46: "rgcn" keeps the three graph layers and gives each kind of
+    # connection, labelled in graph/relations.py, a weight matrix of its own.
+    # The paper has no such network; its connections carry no labels.
     spatial: str = "gcn"
     # ASSUMPTION A-43: the TCN stage's kernel and number of blocks; kernel 2 and
     # four blocks let its last output see 31 cycles, just covering the window.
@@ -145,8 +150,19 @@ def build_model(
     *,
     window_size: int,
     rul_max: int,
+    sensor_symbols: Sequence[str] | None = None,
 ) -> ESTGNN:
-    """Build the network these settings describe, on the graph given."""
+    """Build the network these settings describe, on the graph given; sensor_symbols names its rows, needed only for labelled connections."""
+    relations = None
+    if config.spatial == "rgcn":
+        if sensor_symbols is None:
+            raise ValueError(
+                "spatial='rgcn' looks up each connection's label by sensor name, so "
+                "build_model needs sensor_symbols, the name of each row of the graph."
+            )
+        # ASSUMPTION A-46: each connection's label is the construction step of
+        # Wen et al. (2026, Section 2.3.1) that joins the pair, from graph/relations.py.
+        relations = relation_table(sensor_symbols)
     return ESTGNN(
         adjacency,
         temporal=build_temporal_stage(
@@ -168,4 +184,5 @@ def build_model(
         # ASSUMPTION A-28: the window summary hands the first graph layer three
         # numbers made from the cycles, so its weights mix time; named, not hidden.
         allow_time_in_the_graph_layer=config.temporal in ("raw_window", "window_summary"),
+        relations=relations,
     )

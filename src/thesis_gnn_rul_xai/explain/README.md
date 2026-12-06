@@ -1235,7 +1235,9 @@ rescaled graph, under row and symmetric rescaling alike: P15, Nf, NRf and BPR;
 P30 and Ps30; Nc and W31. Each member of a group is joined to exactly the same
 sensors as the others, itself and the others in the group included.
 `indistinguishable_sensors` finds such groups for whatever graph a network was
-built on; the correlation-based graph has different ones.
+built on; the correlation-based graph has different ones, and a network with
+labelled graph layers has none ([Graph layers with labelled
+connections](#graph-layers-with-labelled-connections)).
 
 A graph layer gives sensor `i` a mix of its row of neighbours, so two sensors
 with the same row get the same mix. From the first graph layer on, every member
@@ -1377,6 +1379,38 @@ error saying so, rather than returning shares that would all be zero or empty
 and look like a finding about the engine. `scripts/explain.py --method walks`
 refuses such a run the same way before it computes anything.
 
+## Graph layers with labelled connections
+
+A network trained with `--spatial rgcn` keeps its three graph layers but gives
+each kind of connection its own table of multipliers: each of the paper's 41
+connections is labelled with the step of its construction that joins the pair
+(assumption A-46; `models/README.md`, under "Graph layers with labelled
+connections"). The methods of this folder split into the same two kinds as
+above, with one difference.
+
+**Shapley values and occlusion work unchanged.** They only swap sensors'
+readings and read the prediction. `_after_stage` in `shap.py` calls each graph
+layer with the network's graph, as it does for the paper's layers; a labelled
+layer carries its labels itself, so it is called the same way.
+
+**The removal of one connection works too.** It takes the connection out of
+the graph, rescales it and reruns the network (assumption A-30). The removed
+connection's share disappears from whichever kind's part of the graph it was
+in; its label stays in the layer, with nothing left to weigh.
+
+**Walks refuse it.** The split into walks, and the node flipping and the walks
+through time built on it, are written for graph layers with one table of
+multipliers each; no rule for labelled layers is built here. `walk_relevance`,
+`cycle_relevance`, `node_flipping` and `subgraph_scores` raise an error with
+the sentence `LABELLED_GRAPH_LAYERS`, and `scripts/explain.py --method walks`
+and `scripts/measure_walks.py` refuse such a run before computing anything.
+
+**No sensors the graph cannot tell apart.** `indistinguishable_sensors`
+compares each sensor's row of labels as well as its row of the rescaled graph.
+Every sensor's tie to itself has a label of its own, so no two rows match, and
+it returns no groups for such a network: the labelled layers can give the
+members of the paper's three groups different numbers.
+
 ## Judgement calls made in this folder
 
 - **What "a sensor not considered" means.** Equation 15 needs a prediction with
@@ -1485,8 +1519,9 @@ Everything the files listed at the top offer.
 | `connection_removal(model, features, raw_adjacency, symbols, method=...)` | From `connections.py`. One column per connection of the raw graph, named `T24-T30`: the prediction with the graph as trained minus the prediction with that connection removed and the graph rescaled, in cycles. `method` is the run's own rescaling. |
 | `connections_of(raw_adjacency)` | Defined beside the graph inspection tools in `graph/adjacency.py` and re-exported here for existing explanation code. Every connection of the raw graph once, as pairs of sensor positions. |
 | `top_walks(result, symbols, count=20, pool=())` | The walks that carried the most across the windows given, named by sensor. `pool` takes groups of sensors, usually from `indistinguishable_sensors`, and adds together walks that differ only by which member of a group they pass through or end at. The columns are listed below. |
-| `indistinguishable_sensors(model, symbols)` | Groups of sensors whose rows of the network's rescaled graph are identical, so the graph layers give every member the same numbers. A list of tuples of names; on the paper's graph, three groups. Read the trap above before reading walks that end in one. |
+| `indistinguishable_sensors(model, symbols)` | Groups of sensors whose rows of the network's rescaled graph are identical, so the graph layers give every member the same numbers. A list of tuples of names; on the paper's graph, three groups, and none for a network with labelled graph layers, whose rows of labels all differ. Read the trap above before reading walks that end in one. |
 | `refuse_without_graph_layers(model)` | From `walks.py`. Raises an error saying the network has no graph layers when `model.has_graph_layers` is `False`, and does nothing otherwise. Every explanation of the graph above calls it first; `NO_GRAPH_LAYERS` is the sentence it raises. |
+| `LABELLED_GRAPH_LAYERS` | From `walks.py`. The sentence the walks, the walks through time and the node flipping raise for a network with labelled graph layers (assumption A-46), and that `scripts/explain.py` and `scripts/measure_walks.py` print when they refuse one. |
 | `MAX_WALKS_PER_EXAMPLE` | One million. Every walk is stored, so a network with more graph layers than this allows is refused rather than sampled. |
 
 `dynamic_shap` returns these columns, in cycle order:

@@ -19,8 +19,9 @@ import numpy as np
 import torch
 from torch import Tensor, nn
 
+from ..graph.relations import SELF_RELATION
 from ..utils.logging_setup import get_logger
-from .layers import GraphConvolution
+from .layers import GraphConvolution, RelationalGraphConvolution
 from .temporal import LastCycle, TemporalStage
 
 __all__ = ["ESTGNN", "SPATIAL_STAGES"]
@@ -34,8 +35,9 @@ GCN_HIDDEN_SIZES: tuple[int, int, int] = (32, 64, 32)
 FC_HIDDEN_SIZE: int = 128
 
 # What may sit between the temporal stage and the dense layers: Table 4's graph
-# layers ("gcn"), or nothing at all ("none", assumption A-42).
-SPATIAL_STAGES: tuple[str, ...] = ("gcn", "none")
+# layers ("gcn"), nothing at all ("none", assumption A-42), or Table 4's graph
+# layers with a weight matrix per kind of connection ("rgcn", assumption A-46).
+SPATIAL_STAGES: tuple[str, ...] = ("gcn", "none", "rgcn")
 
 
 class ESTGNN(nn.Module):
@@ -58,6 +60,7 @@ class ESTGNN(nn.Module):
         gcn_bias: bool = False,
         spatial: str = "gcn",
         allow_time_in_the_graph_layer: bool = False,
+        relations: np.ndarray | Tensor | None = None,
     ) -> None:
         super().__init__()
 
@@ -80,12 +83,19 @@ class ESTGNN(nn.Module):
             raise ValueError(
                 f"spatial must be one of {list(SPATIAL_STAGES)}, got {spatial!r}."
             )
-        if spatial == "gcn" and len(gcn_hidden) < 1:
+        if spatial != "none" and len(gcn_hidden) < 1:
             raise ValueError("at least one graph convolution layer is required.")
         if spatial == "none" and gcn_bias:
             raise ValueError(
                 "gcn_bias gives the graph layers an offset, and with spatial='none' "
                 "there are no graph layers to give one to."
+            )
+        if spatial == "rgcn":
+            table = _labels_for(relations, matrix)
+        elif relations is not None:
+            raise ValueError(
+                "relations label the connections for the graph layers of spatial='rgcn'; "
+                f"with spatial={spatial!r} nothing would read them."
             )
 
         # Kept even with spatial="none", so a stored network's saved weights,
@@ -123,7 +133,7 @@ class ESTGNN(nn.Module):
                 f"the first graph weight matrix becomes ({self.in_features}, "
                 f"{int(gcn_hidden[0])}). Those are multipliers learned over time "
                 "and shared across sensors"
-                if spatial == "gcn"
+                if spatial != "none"
                 else "with no graph layers the first fully connected weight matrix "
                 f"becomes ({self.n_nodes * self.in_features}, {int(fc_hidden)}). "
                 "Those are multipliers learned over time for every sensor"
@@ -142,11 +152,21 @@ class ESTGNN(nn.Module):
         # in their place, so the temporal stage's (B, 14, F) goes straight to
         # the flatten and FC-1. The paper's "ESTGNN w/o GCN" (Table 11) never
         # says what its layers were. Written up in docs/assumptions/A-42.md.
-        widths = [self.in_features, *(int(w) for w in gcn_hidden)] if spatial == "gcn" else [self.in_features]
-        self.graph_layers = nn.ModuleList(
-            GraphConvolution(widths[i], widths[i + 1], bias=gcn_bias)
-            for i in range(len(widths) - 1)
-        )
+        widths = [self.in_features, *(int(w) for w in gcn_hidden)] if spatial != "none" else [self.in_features]
+        if spatial == "rgcn":
+            # ASSUMPTION A-46: Table 4's widths, each graph layer with one weight
+            # matrix per kind of connection (graph/relations.py), as in the R-GCN
+            # of Schlichtkrull et al. (2018). Not in the paper.
+            layers: list[nn.Module] = [
+                RelationalGraphConvolution(widths[i], widths[i + 1], table, bias=gcn_bias)
+                for i in range(len(widths) - 1)
+            ]
+        else:
+            layers = [
+                GraphConvolution(widths[i], widths[i + 1], bias=gcn_bias)
+                for i in range(len(widths) - 1)
+            ]
+        self.graph_layers = nn.ModuleList(layers)
 
         # Flatten turns (batch, nodes, last_width) into (batch, nodes*last_width).
         # For Table 4 that is 14 * 32 = 448; with no graph layers, 14 * F.
@@ -220,11 +240,13 @@ class ESTGNN(nn.Module):
                 "activation": "-",
             }
         )
+        # Labelled graph layers are named apart wherever the table is shown (A-46).
+        kind = "R-GCN" if self.spatial == "rgcn" else "GCN"
         for index, layer in enumerate(self.graph_layers, start=1):
             rows.append(
                 {
-                    "layer": f"GCN-{index}",
-                    "type": "GCN",
+                    "layer": f"{kind}-{index}",
+                    "type": kind,
                     "in": f"(B, {self.n_nodes}, {layer.in_features})",
                     "out": f"(B, {self.n_nodes}, {layer.out_features})",
                     "parameters": sum(p.numel() for p in layer.parameters()),
@@ -269,3 +291,27 @@ class ESTGNN(nn.Module):
             f"nodes={self.n_nodes}, temporal={type(self.temporal).__name__}, "
             f"spatial={self.spatial}, in_features={self.in_features}, rul_max={self.rul_max}"
         )
+
+
+def _labels_for(relations: np.ndarray | Tensor | None, adjacency: Tensor) -> Tensor:
+    """The label table, checked to label exactly the connections the graph has."""
+    if relations is None:
+        raise ValueError(
+            "spatial='rgcn' needs a label for every connection: pass "
+            "relations=relation_table(symbols) from graph/relations.py."
+        )
+    table = torch.as_tensor(np.asarray(relations), dtype=torch.int64)
+    if table.shape != adjacency.shape:
+        raise ValueError(
+            f"relations is {tuple(table.shape)} but the graph is {tuple(adjacency.shape)}."
+        )
+    joined = adjacency != 0
+    joined.fill_diagonal_(False)
+    if not torch.equal(joined, table > SELF_RELATION):
+        disagree = torch.nonzero(torch.triu(joined ^ (table > SELF_RELATION), diagonal=1)).tolist()
+        raise ValueError(
+            "the labels and the graph disagree at sensor position(s) "
+            f"{[tuple(pair) for pair in disagree]}: the graph layers with labelled connections "
+            "need a label on exactly the connections the graph has."
+        )
+    return table

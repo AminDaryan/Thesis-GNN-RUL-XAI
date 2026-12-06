@@ -364,7 +364,7 @@ below explains how.
 |---|---|
 | `find_runs(preprocessing=None, seeds=None, with_weights=False, root=None, **summary_fields)` | Every run in `reports/` (or `root`) whose saved settings match, oldest first. `preprocessing` compares every setting except `notes`, the sensor set and NRc's wiring included although a settings file leaves them out at their defaults (assumption A-44); `seeds` the number of seeds; any other keyword a field of the run's `summary.json`, such as `temporal_stage="last_cycle"`; `with_weights=True` keeps only runs that saved a network for every seed. A folder that is not a finished run, or whose settings file no longer loads, is skipped. |
 | `read_run(path)` | One run, as a `StoredRun`: its folder, its `summary.json`, its preprocessing and model settings, and its per-seed results table. Refuses a folder missing any of those files. |
-| `load_seed(run, seed, data_dir=None)` | The trained network of one seed, switched to evaluation, and the `PreparedData` rebuilt as that network saw it. Refuses a seed the run never trained, a run from before weights were saved, and, since 2026-10-03, a rebuilt sensor graph that is not the one the network was trained on ([below](#the-graph-a-reload-rebuilds-must-be-the-one-the-network-was-trained-on)). |
+| `load_seed(run, seed, data_dir=None)` | The trained network of one seed, switched to evaluation, and the `PreparedData` rebuilt as that network saw it. Refuses a seed the run never trained, a run from before weights were saved, and, since 2026-10-03, a rebuilt sensor graph that is not the one the network was trained on ([below](#the-graph-a-reload-rebuilds-must-be-the-one-the-network-was-trained-on)); since 2026-12-05 also connection labels that are not the ones a network with labelled graph layers was trained with ([below](#the-labels-a-reload-rebuilds-must-be-the-ones-the-network-was-trained-with)). |
 | `StoredRun` | What `read_run` returns. `seeds` lists the seeds in training order, `weights(seed)` is where one seed's weights live, and `has_weights()` says whether every seed saved them. |
 
 #### Everything a run folder holds
@@ -376,7 +376,7 @@ older runs lack it, and nothing reads it as required.
 |---|---|
 | `summary.json` | The commit, the settings' digest, when it finished, the mean and spread of the four measures, and every setting that changes the number. Since 2026-10-03 also the mean and spread of `n_early`, and `null` for a mean or spread that is undefined, such as an ASUE when a seed predicted no engine early (assumption A-39). |
 | `results.csv` | One row per seed: the four measures, the best pass, the held-back error, how many passes ran, how many test engines were predicted late (`n_late`) and, since 2026-10-03, early (`n_early`, the count ASUE averages over; for an older run it is `n_engines` minus `n_late`). |
-| `preprocessing_config.yaml`, `model_config.yaml` | The data and network settings in full. A network without graph layers has the line `spatial: none` in `model_config.yaml`, and `"spatial": "none"` under `summary.json`'s `model`; for a network with them the line is left out, as it was before the setting existed on 2026-11-13, and a missing line reads as the graph layers (`models/README.md`, under "The ten settings"). A `tcn` network also has `temporal_kernel` and `temporal_levels` there (assumption A-43). |
+| `preprocessing_config.yaml`, `model_config.yaml` | The data and network settings in full. A network without graph layers has the line `spatial: none` in `model_config.yaml`, and `"spatial": "none"` under `summary.json`'s `model`; for a network with them the line is left out, as it was before the setting existed on 2026-11-13, and a missing line reads as the graph layers (`models/README.md`, under "The ten settings"). A `tcn` network also has `temporal_kernel` and `temporal_levels` there (assumption A-43). A network with labelled graph layers has `spatial: rgcn`, and its `summary.json` also lists, under `edge_labels`, every connection with its label and where that label comes from, `"paper"` or `"A-46"` (assumption A-46). |
 | `seed_N/model.pt` | That seed's trained weights. |
 | `seed_N/training_history.csv`, `seed_N/training_config.yaml` | The error after every pass, and the training settings. |
 | `seed_N/test_predictions.csv` | One row per test engine: its number, last cycle, label and prediction. |
@@ -404,7 +404,8 @@ with the seed (`varsplit`, `fixedsplit` or, since 2026-10-03, `nosplit`; the
 next section), a mark for each network or training choice away from its
 default (such as `_lstm32` for the recurrent stage of hidden size 32, or,
 since 2026-11-13, `_nogcn` after it for a network with its graph layers removed,
-assumption A-42), then
+assumption A-42, and since 2026-12-05 `_rgcn` in the same place for graph
+layers with labelled connections, assumption A-46), then
 `cfg` and six characters, then the commit and the time it finished. The six
 characters are the digest of the preprocessing settings, a short code that
 changes whenever any setting does; the package's own `README.md`, one folder
@@ -641,6 +642,26 @@ day, so for now the second comparison is the one that runs.
 five-network run was written to `reports/`, so it left out a run the count of
 25 runs in the next section includes. A reviewer found the difference by
 counting the folders again; the comparison was then run again over all 469.)
+
+#### The labels a reload rebuilds must be the ones the network was trained with
+
+A network with labelled graph layers (`spatial: rgcn`, assumption A-46) holds,
+in each of those layers, the label of every connection: which of the paper's
+five construction steps joins the pair. The grid of labels is saved in
+`model.pt` with the learned numbers, as a fixed table named `relations` that
+training never changes, and each layer's learned tables are tied to it: the
+table for speed correction learned what it did from the pairs labelled speed
+correction. `load_seed` builds the network again from the labels
+`graph/relations.py` gives now, so a label changed there since the run was
+trained would be overwritten by the saved one, without an error, while
+everything that reads the labels from the code would describe others.
+
+So before it loads the weights, `load_seed` compares each labelled layer's
+saved grid with the rebuilt one and refuses to go on when they differ, naming
+each pair whose label changed and the change, such as `T50-W31 cooling ->
+thermodynamic_process`, and advising a checkout of the run's commit.
+`tests/test_relations.py` saves such a network, changes one label in the code
+and checks the refusal.
 
 #### A stored run must still reproduce
 

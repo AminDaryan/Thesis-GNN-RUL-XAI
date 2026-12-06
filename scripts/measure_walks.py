@@ -261,6 +261,10 @@ def main() -> int:
         from thesis_gnn_rul_xai.explain import NO_GRAPH_LAYERS
 
         raise SystemExit(f"{stored.name}: {NO_GRAPH_LAYERS}")
+    if stored.model_config.spatial == "rgcn":
+        from thesis_gnn_rul_xai.explain import LABELLED_GRAPH_LAYERS
+
+        raise SystemExit(f"{stored.name}: {LABELLED_GRAPH_LAYERS}")
 
     rows, connection_rows = [], []
     flows_by_seed: dict[int, pd.Series] = {}

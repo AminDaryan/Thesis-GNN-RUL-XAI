@@ -297,6 +297,25 @@ https://doi.org/10.1038/s43586-024-00294-7
 > the publisher's PDF (13 pages). Subscription article: through a university
 > library.
 
+**Schlichtkrull, M., Kipf, T. N., Bloem, P., van den Berg, R., Titov, I., &
+Welling, M. (2018).** Modeling relational data with graph convolutional
+networks. In *The Semantic Web: 15th International Conference, ESWC 2018*
+(Lecture Notes in Computer Science, Vol. 10843, pp. 593–607). Springer.
+https://doi.org/10.1007/978-3-319-93417-4_38
+
+> The relational graph convolutional network (R-GCN): a graph layer with one
+> weight matrix per kind of connection, and a node's own representation passed
+> through a matrix of its own (Section 2.1, Eq. 2). The optional graph layers
+> with labelled connections, which are not part of Wen et al.'s model, follow
+> it with the changes listed in assumption A-46. The section and equation cited
+> were read in arXiv version 4 (arXiv:1703.06103v4, 26 October 2017), the
+> authors' version before publication; the publication details above are those
+> of the publisher's record, checked on 2026-12-05.
+>
+> Not held: arXiv's version 4 is free at https://arxiv.org/abs/1703.06103v4.
+> No copy is kept in `docs/references/` yet; the section and equation cited
+> are that version's.
+
 ---
 
 ## Explainability

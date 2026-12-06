@@ -21,8 +21,8 @@ pip install -e ".[model]"
 
 | File | What it is |
 |------|------------|
-| `layers.py` | `GraphConvolution`, one graph convolution layer. |
-| `estgnn.py` | `ESTGNN`, the whole network: a temporal stage, three graph convolutions, a flatten, two dense layers. Built with `spatial="none"` it has no graph convolutions at all ([A network without graph layers](#a-network-without-graph-layers)). |
+| `layers.py` | `GraphConvolution`, one graph convolution layer; and `RelationalGraphConvolution`, one with a table of multipliers for each kind of connection, which is not in the paper ([Graph layers with labelled connections](#graph-layers-with-labelled-connections)). |
+| `estgnn.py` | `ESTGNN`, the whole network: a temporal stage, three graph convolutions, a flatten, two dense layers. Built with `spatial="none"` it has no graph convolutions at all ([A network without graph layers](#a-network-without-graph-layers)); built with `spatial="rgcn"` its graph convolutions are labelled ones ([Graph layers with labelled connections](#graph-layers-with-labelled-connections)). |
 | `temporal/` | The temporal stages, each a different way of turning one sensor's 30-cycle window into what the graph layers read. That folder has its own README. |
 | `config.py` | `ModelConfig`, the ten settings that decide the network's shape, kept in one record a run can save; and `build_model`, which builds the network such a record describes. Explained under [Writing down which network a run used](#writing-down-which-network-a-run-used). |
 | `__init__.py` | Re-exports the names above, so `from thesis_gnn_rul_xai.models import ModelConfig` works. |
@@ -290,6 +290,11 @@ With **`last_cycle` and `spatial="none"`**, two parts of the paper's network are
 gone, the recurrent stage and the graph layers. Table 11 has no row that
 removes both, so no published number applies.
 
+With **`spatial="rgcn"`**, with any temporal stage, the graph layers are ones
+the paper does not have: its connections carry no labels, and none of its rows
+has a table of multipliers per kind of connection, so no published number
+applies (assumption A-46).
+
 With **`gru`** or **`tcn`** the temporal stage is one the paper does not have
 (assumptions A-36 and A-43), so no published row applies either. The paper's
 rows "GRU [55]" and "TCN [53]" in Tables 7 to 10 are other published networks,
@@ -403,6 +408,147 @@ sensor ever receives a neighbour's numbers. That graph is not built here
   and read the prediction, so they explain it as they explain any other
   network.
 
+## Graph layers with labelled connections
+
+### Why it exists
+
+A graph layer of the paper mixes each sensor's numbers with its neighbours'
+and multiplies the result by one table of learned multipliers, the same for
+every connection. In the paper's graph every connection is the same 1
+(Table 3), yet the paper says its connections come from five different steps:
+sensors at one station, a speed and its corrected counterpart, the gas path,
+combustion and control, and cooling (Wen et al., 2026, Section 2.3.1). The
+layer cannot treat a neighbour joined by speed correction differently from one
+joined along the gas path. It also gives the same output to sensors that are
+joined to exactly the same sensors, whatever it learns: `P15`, `Nf`, `NRf` and
+`BPR` are such a group.
+
+This option labels each connection with the step that joins it
+(`graph/README.md`, "Labels for the connections") and gives every label its
+own table of multipliers. A graph layer of this kind is a relational graph
+convolutional network, R-GCN, from Schlichtkrull et al. (2018). It is not in
+the paper, and 24 of the 41 labels are this project's reading (assumption
+A-46). `ModelConfig(spatial="rgcn")`, or `scripts/train.py --spatial rgcn`,
+builds it.
+
+### What it computes
+
+```
+H' = ReLU( sum over r = 0, 1, ..., 5 of  (A_hat * M_r) @ H @ W_r )
+```
+
+- `H` is the current numbers of the 14 sensors, shaped
+  `(batch, nodes, features_in)`, as in the paper's layer.
+- `A_hat` is the rescaled graph, the same one the paper's layer uses. It is not
+  learned.
+- `r` is a kind of connection: 0 is a sensor's tie to itself, and 1 to 5 are
+  the paper's five steps in its order (same station, speed correction,
+  thermodynamic process, combustion and control, cooling).
+- `M_r` is a 14-by-14 grid holding 1 where kind `r` joins two sensors and 0
+  elsewhere; for `r = 0` it is the diagonal. It comes from
+  `graph/relations.py` and is not learned.
+- `*` multiplies two grids entry by entry, so `A_hat * M_r` keeps the rescaled
+  graph's numbers on kind `r`'s connections and zero everywhere else.
+- `W_r` is the learned table of multipliers for kind `r`, shaped
+  `(features_in, features_out)`.
+- ReLU sets every negative result to zero, as after the paper's layers.
+
+In words: each sensor's new numbers are, as in the paper's layer, a weighted
+sum over itself and its neighbours, with the weights the rescaled graph gives;
+but each neighbour's numbers are first multiplied by the table of the kind of
+connection they came along, and the sensor's own numbers by the table of the
+tie to itself. Because every connection has exactly one kind, the six grids
+`A_hat * M_r` add up to `A_hat`. So if the six tables were equal, the sum
+would be `A_hat @ H @ W`, the paper's layer, number for number; the network
+can only differ from the paper's where it learns different tables.
+
+The formula is Schlichtkrull et al.'s Eq. 2 (2018, Section 2.1) with one
+change: where they divide each kind's sum by a number chosen for the problem
+and add a node's own term undivided, the rescaled graph's entry is used for
+both, so the paper's rescaling (assumption A-21) is kept.
+
+Three such layers stand where the paper's three stand, with the same widths,
+32, 64 and 32, so everything after them, the flatten to `(B, 448)` and the two
+dense layers, is unchanged. `layer_summary()` names them `R-GCN-1` to
+`R-GCN-3`, of type `R-GCN`, so a table of the network shows which kind it has.
+
+### A worked example on a real window
+
+`tests/test_examples_torch.py` builds this network (untrained, starting values
+drawn after `torch.manual_seed(0)`) with the default stage and follows the
+last window of test engine 1 into the first labelled graph layer. `P15` and
+`Nf` are joined to the same sensors, `T24`, `NRf`, `BPR` and each other, so
+after rescaling by row both rows of the graph hold 0.2 in the same five places.
+The default stage hands on each sensor's latest reading:
+
+```text
+P15 0.2280   Nf -0.2107   NRf -0.3687   BPR -0.9152   T24 -0.4272
+```
+
+The first of the layer's 32 outputs reads the first number of three tables:
+-0.0032 for the tie to itself, 0.2341 for speed correction and 0.2129 for the
+thermodynamic process. `P15` is joined to its four neighbours by the
+thermodynamic process; `Nf` is joined to `NRf` by speed correction and to the
+other three by the thermodynamic process:
+
+```text
+P15: 0.2 x ( 0.2280 x -0.0032  +  (-0.4272 - 0.2107 - 0.3687 - 0.9152) x 0.2129 )
+   = 0.2 x ( -0.0007 - 0.4092 )                    = -0.0820
+Nf:  0.2 x ( -0.2107 x -0.0032  +  (-0.4272 + 0.2280 - 0.9152) x 0.2129
+                                +  -0.3687 x 0.2341 )
+   = 0.2 x ( 0.0007 - 0.2373 - 0.0863 )            = -0.0646
+```
+
+The two differ. A graph layer of the paper, with one table whose first number
+is `w`, would give both 0.2 × (0.2280 − 0.2107 − 0.3687 − 0.9152 − 0.4272) ×
+`w` = 0.2 × (−1.6938) × `w`, the same number for each, whatever `w` is. Both
+results here are negative, so ReLU then sets this first output to 0 for both
+sensors; over all 32 outputs the two sensors differ in every one before ReLU
+and in 21 after it. The test repeats the calculation with NumPy, checks it
+against the network, and checks that with all six tables made equal the two
+sensors get the same outputs again, those of the paper's layer.
+
+### How much it learns, and why that matters
+
+| Temporal stage | The paper's graph layers | Labelled graph layers |
+|---|---|---|
+| `last_cycle`, the default | 61,729 | 82,369 |
+| `lstm`, at the size this project chose (assumption A-26) | 124,482 | 145,122 |
+
+The three graph layers hold six tables each instead of one: 6 × (1 × 32 +
+32 × 64 + 64 × 32) = 6 × 4,128 = 24,768 numbers instead of 4,128, so every
+stage gains 20,640. That is 192, 12,288 and 12,288 in the three layers'
+rows of `layer_summary()`.
+
+So, as with the network without graph layers, a difference in error between
+this network and the paper's is a difference in two things at once: the labels
+and the number of multipliers. The comparison alone cannot say which caused it.
+Separating them needs a network of the same size whose labels mean nothing, the
+same layers with the 41 labels shuffled among the connections; that is not
+built here (assumption A-46).
+
+### What stays the same, and what refuses it
+
+- **The labels are carried by the network, never trained.** Each labelled
+  graph layer keeps its grid of labels in `relations`, the way the network
+  keeps `adjacency`: saved with the weights, moved with them, and never
+  changed by training. Loading a stored run checks that grid against the one
+  `graph/relations.py` gives now, and refuses the run with the pairs whose
+  label changed if they differ.
+- **Only the paper's graph and sensors.** `build_model` needs
+  `sensor_symbols`, the name of each row, because labels are looked up by
+  sensor name; `ESTGNN` refuses a label grid that does not label exactly the
+  connections the graph has. The common sensor set and the other graphs are
+  refused by `scripts/train.py` and by the playground, with a sentence saying
+  why.
+- **The explanations that split a prediction into walks refuse it.** The walks
+  through the sensor graph, and the node flipping and the walks through time
+  built on them, in `explain/`, assume one table per graph layer, so they
+  refuse this network with a message saying so. The removal of one connection
+  still works, since it only changes the graph. Shapley values and occlusion
+  only swap sensors' readings and read the prediction, so they explain this
+  network as they explain any other.
+
 ## Writing down which network a run used
 
 ### The problem
@@ -431,7 +577,7 @@ runs in `training/stored.py` all go through both.
 | `gcn_hidden` | `(32, 64, 32)` | Table 4: GCN-1, GCN-2 and GCN-3 output 32, 64 and 32 numbers per sensor. |
 | `fc_hidden` | `128` | Table 4: FC-1 outputs 128. |
 | `gcn_bias` | `False` | Our choice: Table 4 lists only a weight matrix for each graph layer (assumption A-12). |
-| `spatial` | `"gcn"` | What sits between the temporal stage and the dense layers. `"gcn"` is Table 4's three graph layers; `"none"` removes them and puts nothing in their place, which is how this project reads the paper's "ESTGNN w/o GCN" (assumption A-42). Explained under [A network without graph layers](#a-network-without-graph-layers). |
+| `spatial` | `"gcn"` | What sits between the temporal stage and the dense layers. `"gcn"` is Table 4's three graph layers; `"none"` removes them and puts nothing in their place, which is how this project reads the paper's "ESTGNN w/o GCN" (assumption A-42), explained under [A network without graph layers](#a-network-without-graph-layers); `"rgcn"` keeps Table 4's three graph layers and gives each kind of connection its own table of multipliers, which the paper does not have (assumption A-46), explained under [Graph layers with labelled connections](#graph-layers-with-labelled-connections). |
 | `temporal_kernel` | `2` | `tcn` only: how many cycles each of its convolutions along the cycles reads (assumption A-43). |
 | `temporal_levels` | `4` | `tcn` only: how many blocks it stacks, spaced 1, 2, 4, … cycles apart; with kernel 2 and four blocks the last output can be influenced by 31 positions, the window's 30 cycles and one zero put before the first (assumption A-43). |
 
@@ -444,7 +590,7 @@ ModelConfig(temporal="transformer")
 ModelConfig(fc_hidden=0)
   -> ValueError: fc_hidden must be at least 1, got 0.
 ModelConfig(spatial="gat")
-  -> ValueError: spatial must be one of ['gcn', 'none'], got 'gat'.
+  -> ValueError: spatial must be one of ['gcn', 'none', 'rgcn'], got 'gat'.
 ModelConfig(spatial="none", gcn_hidden=(16,))
   -> ValueError: gcn_hidden and gcn_bias describe the graph layers, and with spatial='none' there are none; leave both at their defaults.
 ModelConfig(temporal="lstm", temporal_kernel=3)
@@ -546,8 +692,9 @@ nothing in common with the first.
 into a run's folder name in words — nothing for `last_cycle`, the default, and
 `_lstm32` for an LSTM of hidden size 32 — so the stage and its size do not
 count as a difference. Nor does `spatial`, which is written in words too:
-nothing for `"gcn"`, and `_nogcn` after the temporal stage's mark for
-`"none"`, so `fd001_physics_row_cap_5seed_varsplit_lstm32_nogcn_cfg818b40_...`. Any other setting that differs from the default adds
+nothing for `"gcn"`, `_nogcn` after the temporal stage's mark for
+`"none"`, so `fd001_physics_row_cap_5seed_varsplit_lstm32_nogcn_cfg818b40_...`,
+and `_rgcn` in the same place for `"rgcn"`. Any other setting that differs from the default adds
 `_net<digest>`, so a run with `fc_hidden` at 64 carries `_netf98ee3`. Six
 characters allow 16 million different names, which makes two different
 networks sharing one unlikely but not impossible, and that is why the full
@@ -564,7 +711,10 @@ temporal stage the record names, then the `ESTGNN` around it. What it takes:
 - `adjacency`, the sensor graph, already rescaled by `normalize_adjacency()`;
 - `config`, the `ModelConfig`;
 - `window_size`, how many cycles each sensor's window holds (30 by default);
-- `rul_max`, the label ceiling (125 by default).
+- `rul_max`, the label ceiling (125 by default);
+- `sensor_symbols`, the name of each row of the graph, read only with
+  `spatial="rgcn"`, where each connection's label is looked up by the two
+  sensors' names; without it that setting is refused.
 
 It returns the network, not yet trained. Built on the paper's graph with a
 window of 30, the stages give these sizes, from `count_parameters()`:
@@ -580,7 +730,11 @@ window of 30, the stages give these sizes, from `count_parameters()`:
 With `spatial="none"` the same stages give 2,049 (`last_cycle` and
 `mean_window`), 5,633 (`window_summary`), 64,802 (`lstm`) and 54,017
 (`raw_window`); [A network without graph layers](#a-network-without-graph-layers)
-works the first and the fourth out.
+works the first and the fourth out. With `spatial="rgcn"` they give 82,369
+(`last_cycle` and `mean_window`), 82,753 (`window_summary`), 145,122 (`lstm`)
+and 87,937 (`raw_window`): six tables in each graph layer instead of one;
+[Graph layers with labelled connections](#graph-layers-with-labelled-connections)
+works out the first.
 
 The first two match because neither stage learns anything: one keeps the last
 reading and the other averages the thirty, and both hand over one number per
@@ -641,6 +795,12 @@ named after the code given in parentheses.
   steady size as something the rule delivers here, without the caveat about
   ReLU. Found when the cited papers were collected into `docs/references/` and
   checked against the places that cite them.
+- **The labelled graph layers, and their labels.** An option, never the
+  default: the paper's 41 connections each get one of its five construction
+  steps, 17 as its own examples name them and 24 by this project's reading,
+  and each graph layer gets a table of multipliers per step and one for each
+  sensor's tie to itself, after Schlichtkrull et al. (2018), with the rescaled
+  graph's entries in place of their divisor. Explained above (assumption A-46).
 - **The LSTM stage is off by default** (assumption A-11), and when it is off
   **each node carries the last cycle of its window** (assumption A-07) — both
   explained above. Its size, when it is on, is a choice too (assumption A-26).
@@ -667,6 +827,12 @@ Kipf, T. N., & Welling, M. (2017). Semi-supervised classification with graph
 convolutional networks. *International Conference on Learning Representations
 (ICLR)*. https://arxiv.org/abs/1609.02907
 
+Schlichtkrull, M., Kipf, T. N., Bloem, P., van den Berg, R., Titov, I., &
+Welling, M. (2018). Modeling relational data with graph convolutional networks.
+In *The Semantic Web: 15th International Conference, ESWC 2018* (Lecture Notes
+in Computer Science, Vol. 10843, pp. 593–607). Springer.
+https://doi.org/10.1007/978-3-319-93417-4_38
+
 Wen, J.-R., Liang, C.-J., Choy, Y.-S., Fei, C.-W., Li, J., & Keshtegar, B.
 (2026). Explainable spatiotemporal graph neutral network with dynamic SHAP
 enhancement for aeroengine RUL prediction. *Aerospace Science and Technology*,
@@ -686,7 +852,8 @@ enhancement for aeroengine RUL prediction. *Aerospace Science and Technology*,
 | `gcn_hidden` | How wide each graph convolution is. Defaults to Table 4's `(32, 64, 32)`. |
 | `fc_hidden` | How wide the first fully connected layer is. Table 4 gives 128. |
 | `gcn_bias` | Whether the graph convolutions carry a bias. Defaults to `False`, as explained above (assumption A-12). |
-| `spatial` | `"gcn"`, the default, builds the graph convolutions; `"none"` builds none and flattens the temporal stage's output straight into the first dense layer (assumption A-42). `gcn_hidden` is then not read, and `gcn_bias=True` is refused. |
+| `spatial` | `"gcn"`, the default, builds the graph convolutions; `"none"` builds none and flattens the temporal stage's output straight into the first dense layer (assumption A-42). `gcn_hidden` is then not read, and `gcn_bias=True` is refused. `"rgcn"` builds labelled graph convolutions, `RelationalGraphConvolution`, at the same widths (assumption A-46). |
+| `relations` | With `spatial="rgcn"` only, and then required: the label of every pair of sensors, a grid shaped like `adjacency`, as `relation_table` in `graph/relations.py` makes it. Refused if it does not label exactly the connections `adjacency` has, and refused with any other `spatial`. |
 
 | Method | What it does |
 |---|---|
@@ -720,3 +887,27 @@ The layer holds `weight`, the matrix `W`, and `bias`, which is `None` unless
 you asked for one. It does **not** hold the graph: that is passed in on every
 call, which is why all three layers can share one and it can be swapped without
 rebuilding the network.
+
+### `RelationalGraphConvolution(in_features, out_features, relations, bias=False)`
+
+Not in the paper (assumption A-46). Explained under
+[Graph layers with labelled connections](#graph-layers-with-labelled-connections).
+
+| Argument | What it is |
+|---|---|
+| `in_features`, `out_features` | As for `GraphConvolution`. |
+| `relations` | The label of every pair of sensors, as `relation_table` in `graph/relations.py` makes it: 0 on the diagonal, 1 to 5 for the five steps, -1 where two sensors are not joined. It must be square and symmetric, with 0 on the diagonal. |
+| `bias` | As for `GraphConvolution`: one learned offset per output, shared by every kind of connection, only when asked for (assumption A-12). |
+
+`forward(features, adjacency)` takes and returns the same shapes as
+`GraphConvolution.forward`, and also refuses a graph that joins two sensors
+whose label is -1, since such a connection has no table. `reset_parameters()`
+re-draws each of the six tables with Glorot's rule, separately (assumption
+A-14).
+
+The layer holds `weight`, the six tables stacked into one grid shaped
+`(6, in_features, out_features)`, the first for the tie to itself; `bias`; and
+`relations`, the grid of labels, kept the way the network keeps `adjacency`:
+saved with the weights and never changed by training. Unlike the graph, the
+labels belong to the layer, so a stored network brings back the labels it was
+trained with.

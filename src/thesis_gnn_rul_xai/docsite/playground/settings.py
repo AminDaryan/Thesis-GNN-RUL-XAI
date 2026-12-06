@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from ...evaluation.published import SUBSETS, TRAINING_SETTINGS, published_row
+from ...graph.relations import rgcn_refusal
 
 # Fewer seeds than this is marked as exploratory everywhere it appears.
 # CLAUDE.md rule 3: one seed is not a result, and five is the floor.
@@ -239,10 +240,23 @@ FIELDS: tuple[dict[str, Any], ...] = (
                     "layers."),
           "source": _choice("A-42", "the paper reports this model but never says what replaced the graph "
                                     "layers")},
+         # ASSUMPTION A-46: the paper's 41 connections, each labelled with the
+         # construction step that joins it, and one set of multipliers per label.
+         {"value": "rgcn", "label": "Three graph layers with labelled connections (R-GCN)",
+          "about": ("Keeps the three graph layers and labels each of the paper's 41 connections with the step "
+                    "of its construction that joins the pair: same engine station, speed correction, "
+                    "thermodynamic process, combustion and control, or cooling. Each label, and each sensor's "
+                    "tie to itself, has its own learned multipliers, so a sensor weighs what it receives by the "
+                    "kind of connection it came along. The paper names example pairs for each step but labels "
+                    "no connection; 17 labels follow its examples and 24 are our reading. Runs only on the "
+                    "paper's physics graph. 'R-GCN' means relational graph convolutional network."),
+          "source": _choice("A-46", "the paper's connections carry no labels; the labels and this layer are "
+                                    "our extension")},
      ],
-     "about": ("Decides whether the network has graph layers at all. With them, sensors exchange numbers "
-               "along the connections of the sensor graph. Without them, the fully connected layers are the "
-               "only place where different sensors' numbers meet."),
+     "about": ("Decides whether the network has graph layers, and whether their connections carry labels. With "
+               "graph layers, sensors exchange numbers along the connections of the sensor graph; with labelled "
+               "connections, each kind of connection has its own learned multipliers. Without graph layers, the "
+               "fully connected layers are the only place where different sensors' numbers meet."),
      "source": None},
     {"key": "graph", "group": "graph", "label": "Sensor graph", "kind": "choice",
      "default": "physics",
@@ -533,6 +547,7 @@ _READ_MORE: dict[str, tuple[str, str]] = {
     "shared_across_sensors": ("docs/learn/09_temporal.md", "One LSTM for all sensors"),
     "spatial": (_MODEL, "1 — Graph layer 1"),
     "spatial=none": ("entry", "A-42"),
+    "spatial=rgcn": ("entry", "A-46"),
     "graph": (_GRAPHS, "1 — Sensor graph"),
     "graph=physics": ("src/thesis_gnn_rul_xai/graph/README.md", "Where this graph comes from"),
     "graph=complete": ("entry", "A-19"),
@@ -575,6 +590,10 @@ _STEP_DOCUMENTS = {
     **dict.fromkeys(("Sensor graph", "Rescale the graph"), _GRAPHS),
     **dict.fromkeys(("Graph layer 1", "Graph layer 2", "Graph layer 3", "Flatten", "Fully connected",
                      "Predicted life fraction", "Scale to cycles"), _MODEL),
+    # ASSUMPTION A-46: the steps of the graph layers with labelled connections.
+    "Label the connections": "src/thesis_gnn_rul_xai/graph/README.md",
+    **dict.fromkeys(("Labelled graph layer 1", "Labelled graph layer 2", "Labelled graph layer 3"),
+                    "src/thesis_gnn_rul_xai/models/README.md"),
 }
 
 _STEP_HEADINGS = {
@@ -599,6 +618,9 @@ _STEP_HEADINGS = {
     "Fully connected": "5 — Fully connected",
     "Predicted life fraction": "6 — Predicted life fraction",
     "Scale to cycles": "7 — Scale to cycles",
+    "Label the connections": "Labels for the connections",
+    **dict.fromkeys(("Labelled graph layer 1", "Labelled graph layer 2", "Labelled graph layer 3"),
+                    "Graph layers with labelled connections"),
 }
 _READ_MORE.update({f"operation={name}": (path, _STEP_HEADINGS.get(name, name))
                    for name, path in _STEP_DOCUMENTS.items()})
@@ -679,6 +701,12 @@ def validate_settings(payload: Mapping[str, Any]) -> dict[str, Any]:
     refusal = fixed_graph_refusal(settings)
     if refusal:
         raise SettingsError(refusal)
+    # ASSUMPTION A-46: the labels belong to the physics graph's 41 connections,
+    # so the training script refuses labelled graph layers on any other graph.
+    if settings["spatial"] == "rgcn":
+        refusal = rgcn_refusal(settings["graph"])
+        if refusal:
+            raise SettingsError(refusal)
     return settings
 
 
@@ -713,6 +741,10 @@ def paper_row_for(
             return None, ("Two parts are removed at once: the graph layers, and the paper's LSTM stage; "
                           "Table 11 removes one at a time.")
         return _row("without_gcn", subset), ""
+    if spatial == "rgcn":
+        # ASSUMPTION A-46: no row of the paper has labelled connections.
+        return None, ("The paper's connections carry no labels, and none of its rows has graph layers with "
+                      "a set of multipliers for each kind of connection, so no row describes this run.")
     if graph == "correlation":
         # ASSUMPTION A-19: only every sensor joined is set beside the w/o Physics
         # prior row. The paper describes no graph built from correlations for its

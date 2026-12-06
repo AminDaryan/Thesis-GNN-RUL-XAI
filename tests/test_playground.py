@@ -979,7 +979,7 @@ def test_the_graph_layers_can_be_left_out_and_say_where_that_choice_comes_from()
     spec = next(f for f in playground.FIELDS if f["key"] == "spatial")
     assert (spec["group"], spec["kind"], spec["default"]) == ("graph", "choice", "gcn")
     choices = {c["value"]: c for c in spec["choices"]}
-    assert set(choices) == {"gcn", "none"}
+    assert set(choices) == {"gcn", "none", "rgcn"}
     assert choices["gcn"]["source"]["kind"] == "paper"
     assert (choices["none"]["source"]["kind"], choices["none"]["source"]["ref"]) == ("assumption", "A-42")
     assert playground.read_more("spatial=none") == "#/entry/A-42"
@@ -1075,7 +1075,8 @@ def test_a_network_without_graph_layers_is_offered_no_walks(tmp_path: Path):
     assert (detail["graph_layers"], detail["graph_edges"]) == (False, [])
     # The page leaves walks out of the method list for such a run, and says why.
     script = (ROOT / "src/thesis_gnn_rul_xai/docsite/assets/playground.js").read_text(encoding="utf-8")
-    assert 'return layered || option.value !== "walks";' in script
+    assert "var walkable = layered && !labelled;" in script
+    assert 'return walkable || option.value !== "walks";' in script
     assert "Walks through the sensor graph are not offered" in script
     # Its explanation is drawn on the engine panel, which is handed the stored connections: none for such a run.
     assert "edges: data.graph_edges === undefined ? null : data.graph_edges" in script

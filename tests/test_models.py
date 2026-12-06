@@ -406,7 +406,7 @@ def test_the_spatial_setting_is_checked_and_its_default_changes_no_record():
     """Every stored name and digest was made before the setting existed, so the default must not move them."""
     from thesis_gnn_rul_xai.models import ModelConfig
 
-    with pytest.raises(ValueError, match=r"spatial must be one of \['gcn', 'none'\], got 'gat'"):
+    with pytest.raises(ValueError, match=r"spatial must be one of \['gcn', 'none', 'rgcn'\], got 'gat'"):
         ModelConfig(spatial="gat")
     with pytest.raises(ValueError, match="there are none"):
         ModelConfig(spatial="none", gcn_hidden=(16,))

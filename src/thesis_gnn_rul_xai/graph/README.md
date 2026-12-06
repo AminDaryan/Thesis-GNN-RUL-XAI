@@ -25,6 +25,10 @@ sensors the model may exchange information between directly.
 - `published.py` — two graphs other turbofan studies draw from engine
   physics, rebuilt on this project's sensors. See
   [Two other studies' physical graphs](#two-other-studies-physical-graphs).
+- `relations.py` — a label on each of the paper's 41 connections, naming the
+  step of its construction that joins the pair, with where each label comes
+  from. Not in the paper. See
+  [Labels for the connections](#labels-for-the-connections).
 
 ## The vocabulary, in one place
 
@@ -520,6 +524,109 @@ has 8 neighbours under Table 3 and under Zhou's rules, so it keeps 1/9 =
 `T24`, `W31` and `htBleed`. Table 3 alone adds `T50`, `phi` and `Ps30`;
 Zhou's rules alone add `Nf`, `NRf` and `W32`. Under Ren's pairs it has 7 and keeps 1/8 = 0.125.
 
+## Labels for the connections
+
+The paper builds its graph in five steps, but the matrix it prints is only
+zeros and ones (Wen et al., 2026, Section 2.3.1, p. 5, and Table 3). From it
+nobody can tell whether `T24` and `Nf` are joined because they sit at one
+station, because one is corrected by the other, or for another of the five
+reasons, and the network cannot tell either: every connection is the same 1.
+`relations.py` writes one of the five steps on each of the 41 connections, so
+that the graph layers with labelled connections in `models/` can treat each
+kind of connection differently (`models/README.md`, "Graph layers with
+labelled connections"). The labelling is this project's addition, and so are
+24 of the 41 labels (assumption A-46).
+
+### Where each label comes from
+
+Seventeen connections are pairs the paper itself gives as an example of a
+step, and they get that step. The other 24 have no example; this project chose
+their step, for the reason given beside each group. Where a sensor is measured
+is taken from the paper's Table 2 and the dataset paper's Table 2 (Saxena et
+al., 2008, p. 3).
+
+| Step | Connections | Where the label comes from |
+|---|---|---|
+| 1. Same station | `P30`–`Ps30` | The paper's example: both at the high-pressure compressor (HPC) outlet (Wen et al., 2026, Section 2.3.1). |
+| 1. Same station | `T30`–`P30`, `T30`–`Ps30` | This project: `T30` is measured at the HPC outlet too (assumption A-46). |
+| 2. Speed correction | `Nf`–`NRf` | The paper's example: `NRf` is derived from `Nf` and the inlet temperature. |
+| 3. Thermodynamic process | `T24`–`T30`, `T30`–`T50` | The paper's example: the temperature chain `T24`, `T30`, `T50`. |
+| 3. Thermodynamic process | `P15`–`Nf`, `P15`–`NRf`, `P15`–`BPR`, `Nf`–`BPR`, `NRf`–`BPR` | The paper's example: pressure connections between `P15`, `Nf`, `NRf` and `BPR`. |
+| 3. Thermodynamic process | `T24` with `P15`, `Nf`, `NRf`, `BPR`, `P30`, `Ps30` | This project: `T24` is read at the outlet of the low-pressure compressor (LPC), which turns on one shaft with the fan and delivers its air to the HPC (Saxena et al., 2008, Figs. 1 and 2, p. 2) (assumption A-46). |
+| 3. Thermodynamic process | `Nc` with `T30`, `P30`, `Ps30`, `T50` | This project: `Nc` is the speed of the shaft carrying the HPC and the high-pressure turbine (HPT) (Saxena et al., 2008, Fig. 1, p. 2); `T30`, `P30` and `Ps30` are read at that compressor's outlet, `T50` downstream of the HPT (assumption A-46). |
+| 3. Thermodynamic process | `Nc` with `htBleed`, `W31`, `W32` | This project: the bleed and the coolant flows are air taken from the HPC (Zhou et al., 2027, p. 6) (assumption A-46). |
+| 4. Combustion and control | `phi` with `T30`, `P30`, `Ps30`, `htBleed`, `W31` | The paper's example: `phi` influences `T30`, `P30` and `Ps30` and, after them, `htBleed`, `W31` and `W32`. |
+| 4. Combustion and control | `Nc`–`phi` | This project: the fuel burnt drives the HPT (Saxena et al., 2008, Fig. 2, p. 2), and with it the shaft whose speed is `Nc` (assumption A-46). |
+| 4. Combustion and control | `T30`, `P30`, `Ps30` each with `htBleed` and `W31` | This project: the second link of the paper's example, from the three sensors `phi` acts on to the bleed and the coolant flow; Zhou et al. (2027, Eq. 16, p. 6) join the bleed variables to exactly these three (assumption A-46). |
+| 5. Cooling | `htBleed`–`W31`, `htBleed`–`W32`, `W31`–`W32` | The paper's example: the three keep the turbine section's temperature managed. |
+| 5. Cooling | `T50`–`W31`, `T50`–`W32` | This project: `T50` is read at the outlet of the low-pressure turbine, in that turbine section; `W31` and `W32` are the coolant bleeds of the two turbines (Saxena et al., 2008, Table 2, p. 3) (assumption A-46). |
+
+Three cases needed a rule:
+
+- **A pair named under two steps.** `Nf`–`NRf` is the example of speed
+  correction and is also among the pressure connections of the thermodynamic
+  process. It takes the earlier step, which names it on its own.
+- **A pair the paper names but does not join.** The fourth step's example
+  also names `phi`–`W32`, which is 0 in Table 3 (finding F-07). With no
+  connection there is nothing to label, and none is added.
+- **A wider reading of the first step.** The check of the paper's rules
+  against its matrix also counts `P15`–`BPR` and `W31`–`W32` as pairs at one
+  station (finding F-07). The paper names them under the third and the fifth
+  step, and they keep those.
+
+Counted by step: same station 3, speed correction 1, thermodynamic process 20,
+combustion and control 12, cooling 5. Each of these 41 is written in
+`EDGE_LABELS` with its step and with `"paper"` or `"A-46"` as its source, and
+`relations.py` checks, each time it is loaded, that the labels cover exactly
+the connections of Table 3, once each.
+
+### A sensor's tie to itself
+
+The rescaling above adds each sensor's own numbers to what it receives (the 1
+put on the diagonal). That tie gets a label of its own, as Schlichtkrull et
+al. (2018, Section 2.1) give a node's own representation a weight matrix of
+its own. A label is stored as a number: 0 for the tie to itself, 1 to 5 for
+the five steps in the paper's order (1 same station, 2 speed correction, 3
+thermodynamic process, 4 combustion and control, 5 cooling), and -1 for a pair
+the graph does not join.
+
+### A worked example: `P15` and `Nf`
+
+`relation_table(PAPER_SENSOR_SYMBOLS)` gives the label of every pair as a
+14-by-14 grid. `P15` and `Nf` are joined to the same sensors, `T24`, `NRf`,
+`BPR` and each other, so after rescaling by row both rows hold 0.2 in the same
+five places. Their rows of labels, in those five places:
+
+```text
+            T24   P15   Nf   NRf   BPR      every other column
+P15          3     0     3     3     3      -1
+Nf           3     3     0     2     3      -1
+```
+
+`P15` is joined to all four by the thermodynamic process (3) and to itself
+(0). `Nf` is joined to `NRf` by speed correction (2), the paper's own example,
+to `P15`, `T24` and `BPR` by the thermodynamic process, and to itself. The
+rows of the rescaled graph are the same; the rows of labels are not, and that
+is what lets a labelled graph layer give the two sensors different outputs.
+`models/README.md` follows these two rows through the first layer with real
+numbers.
+
+### What a run records, and what refuses the labels
+
+- **A run with labelled graph layers lists every label.** `summary.json` holds
+  `edge_labels`, one entry per connection, such as
+  `["P30", "Ps30", "same_station", "paper"]`, written by `edge_label_record`.
+- **The labels are saved with the network.** Each labelled graph layer keeps
+  its grid of labels inside the network, so the grid is stored with the
+  learned numbers. Loading a stored run compares that grid with the one
+  `relations.py` gives now and refuses the run, naming the pairs whose label
+  changed, if they differ (`training/stored.py`).
+- **Only the paper's sensors and the paper's graph.** The labels belong to the
+  connections of Table 3. The common sensor set has `NRc`, which Table 3 has
+  no row for, and every other graph joins pairs Table 3 does not, so
+  `rgcn_refusal` returns a sentence saying which, and `scripts/train.py` and
+  the playground refuse the run with it.
+
 ## Traps
 - **The transcription is checked when the module is imported.** The bottom of
   `adjacency.py` asserts that the matrix is 14-by-14, symmetric, zero on the
@@ -542,7 +649,12 @@ Zhou's rules alone add `Nf`, `NRf` and `W32`. Under Ren's pairs it has 7 and kee
 
 ## Judgement calls made in this folder
 
-All six are recorded in full in `docs/assumptions/`.
+All seven are recorded in full in `docs/assumptions/`.
+
+- **Which step joins each connection.** The paper gives an example for each of
+  its five steps and labels no connection. The 17 connections its examples
+  name get that step; the other 24 get the step this project reads as joining
+  them, each with its reason, argued above (assumption A-46).
 
 - **How two other studies' physical graphs are read.** Zhou et al.'s rules
   are applied to the sensors C-MAPSS records, with the shaft speeds joined to
@@ -599,6 +711,15 @@ All six are recorded in full in `docs/assumptions/`.
   knowledge-enhanced spatiotemporal framework for remaining useful life
   prediction of aero-engines. *Applied Sciences*, 16(15), 7419.
   https://doi.org/10.3390/app16157419
+- Saxena, A., Goebel, K., Simon, D., & Eklund, N. (2008). Damage propagation
+  modeling for aircraft engine run-to-failure simulation. In *2008
+  International Conference on Prognostics and Health Management* (pp. 1–9).
+  IEEE. https://doi.org/10.1109/PHM.2008.4711414
+- Schlichtkrull, M., Kipf, T. N., Bloem, P., van den Berg, R., Titov, I., &
+  Welling, M. (2018). Modeling relational data with graph convolutional
+  networks. In *The Semantic Web: 15th International Conference, ESWC 2018*
+  (Lecture Notes in Computer Science, Vol. 10843, pp. 593–607). Springer.
+  https://doi.org/10.1007/978-3-319-93417-4_38
 - Wen, J.-R., Liang, C.-J., Choy, Y.-S., Fei, C.-W., Li, J., & Keshtegar, B.
   (2026). Explainable spatiotemporal graph neutral network with dynamic SHAP
   enhancement for aeroengine RUL prediction. *Aerospace Science and Technology*,
@@ -610,7 +731,7 @@ All six are recorded in full in `docs/assumptions/`.
 
 ## What each name means
 
-Everything `adjacency.py`, `controls.py` and `published.py` offer.
+Everything `adjacency.py`, `controls.py`, `published.py` and `relations.py` offer.
 
 | Name | What it is |
 |---|---|
@@ -634,6 +755,12 @@ Everything `adjacency.py`, `controls.py` and `published.py` offer.
 | `build_ren_prior_adjacency(sensor_set="paper")` | In `published.py`. The pairs Ren et al.'s Fig. 2 weights up, as connections: 55 for the paper's set, 61 for the usual one. Same pair of return values. |
 | `ZHOU_SHAFT_SPEEDS`, `ZHOU_COUPLINGS` | In `published.py`. The four shaft speeds of Zhou et al.'s Eq. 5, and the rest of their coupling sets cut down to the sensors C-MAPSS records. |
 | `REN_PRIOR_ROWS` | In `published.py`. Ren et al.'s Fig. 2 for the fifteen sensors either set can hold, one row per sensor, 1 for a dark cell. |
+| `EDGE_LABELS` | In `relations.py`. Each of Table 3's 41 connections, written as its two sensors in sensor order, with its step and the source of that label, `"paper"` or `"A-46"`, as listed above. |
+| `RELATIONS` | In `relations.py`. The names of the five steps in the paper's order: `"same_station"`, `"speed_correction"`, `"thermodynamic_process"`, `"combustion_control"`, `"cooling"`. A step's label number is its place in this list plus one. |
+| `SELF_RELATION`, `NO_RELATION`, `RELATION_TYPES` | In `relations.py`. The label number of a sensor's tie to itself (0), of a pair the graph does not join (-1), and how many kinds a labelled graph layer holds a table of multipliers for (6: the five steps and the tie to itself). |
+| `relation_table(symbols)` | In `relations.py`. The label number of every pair of the sensors given, in that order, as a square grid of whole numbers. Refuses a sensor Table 3 has no row for, and a sensor named twice. |
+| `edge_label_record(symbols)` | In `relations.py`. Every labelled connection among the sensors given, as `[sensor, sensor, step, source]`, the form a run writes into `summary.json`. |
+| `rgcn_refusal(graph, sensor_set="paper")` | In `relations.py`. The sentence explaining why the labelled graph layers cannot run on that graph or sensor set, or an empty string when they can. |
 
 The graph builders all return the same pair — the grid of numbers, then the
 sensor names in row order — so they can be swapped for one another anywhere.
