@@ -112,6 +112,7 @@ _CHECKS_BEFORE: tuple[_Entry, ...] = (
     ("docs/findings/README.md", "Findings", "reference", 0),
     ("docs/PAPER_TO_CODE.md", "Paper-to-code table", "reference", 0),
     ("docs/LITERATURE_BASIS.md", "Published basis for each choice", "reference", 0),
+    ("docs/ALTERNATIVES_NOT_USED.md", "Alternatives not used", "reference", 0),
     ("docs/PENDING.md", "Open work", "reference", 0),
     ("docs/EXPERIMENT_A-07_mean_window.md", "Planned experiment: last cycle or mean", "reference", 0),
     ("docs/DESIGN_swappable_stages.md", "Design of the swappable stages", "reference", 0),
