@@ -323,13 +323,12 @@ def stage_detail(stage: str, settings: Mapping[str, Any]) -> dict[str, Any]:
 
 def _step(name: str, does: str, *, parts: list[tuple[Any, ...]] | None = None, shape: str = "",
           learned: int | None = None, source: Mapping[str, str] | None = None,
-          picture: str = "", summary: str = "", outputs: list[dict[str, str]] | None = None) -> dict[str, Any]:
+          picture: str = "", outputs: list[dict[str, str]] | None = None) -> dict[str, Any]:
     """One step of a box's flowchart: its name, the values that decide it, what it hands on and its picture."""
     return {"name": name, "does": " ".join(does.split()), "shape": shape, "learned": learned,
             "parts": [{"text": part[0], "setting": part[1], "index": part[2] if len(part) > 2 else None}
                       for part in (parts or [])],
-            "source": dict(source) if source else None, "picture": picture, "summary": summary,
-            "outputs": outputs or []}
+            "source": dict(source) if source else None, "picture": picture, "outputs": outputs or []}
 
 
 def _edge(name: str, shape: str = "", icon: str = "") -> dict[str, Any]:
@@ -465,12 +464,8 @@ def _file_counts(subset: str) -> dict[str, Any]:
                               "test_unit": first_test,
                               "test_last": int(test.loc[test[UNIT_COL] == first_test, CYCLE_COL].max()),
                               "test_answer": float(answers.iloc[0])},
-            "train_history": {"shortest": int(train_lengths.min()),
-                              "median": float(train_lengths.median()),
-                              "longest": int(train_lengths.max())},
-            "test_history": {"shortest": int(test_lengths.min()),
-                             "median": float(test_lengths.median()),
-                             "longest": int(test_lengths.max())},
+            "train_history": {"shortest": int(train_lengths.min()), "longest": int(train_lengths.max())},
+            "test_history": {"shortest": int(test_lengths.min()), "longest": int(test_lengths.max())},
             "sample": {"source": f"train_{subset}.txt", "columns": sample_columns,
                        "rows": [{key: (int(row[key]) if key in (UNIT_COL, CYCLE_COL)
                                        else float(row[key])) for key in sample_keys}
@@ -563,26 +558,25 @@ def _data_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         "settings. Each engine is followed to its final recorded cycle, so its remaining life can be calculated. "
         "Whole engines may be set aside to check training progress.",
         parts=[(f"train_{subset}.txt", None)], shape=raw[0]["shape"], picture="file", source=tag,
-        outputs=[raw[0]], summary="Readings continue until each engine's final cycle.")
+        outputs=[raw[0]])
     test = _step(
         "Test engines",
         "These are different engines from those in the training file. Recording stops before failure. "
         "The model predicts life left from each engine's last complete window, a sequence of consecutive "
         "readings. A separate answer file checks those predictions after training; its values are never sensor inputs.",
         parts=[(f"test_{subset}.txt", None)], shape=raw[1]["shape"], picture="file", source=tag,
-        outputs=[raw[1]], summary="Readings stop before the engine fails.")
+        outputs=[raw[1]])
     train_labels = _step(
         "Calculate training labels",
         "For each row, subtract its cycle from the same engine's final recorded cycle. The result is its "
         "label: the known remaining life used to teach the model. Preprocessing then limits these answers "
         "to the selected ceiling. They never become sensor inputs.",
-        picture="life", outputs=[labelled[0]], summary="Subtract the current cycle from the engine's final cycle.")
+        picture="life", outputs=[labelled[0]])
     selection = _step(
         "Select 14 sensor columns for model inputs",
         "Choose which sensor readings the model receives. Engine number, cycle, operating settings and "
         "remaining-life answers stay available for preparing the data, but do not become sensor inputs.",
-        picture="select", source=_cite("Table 3"), outputs=labelled,
-        summary="The selected sensors supply the model's readings.")
+        picture="select", source=_cite("Table 3"), outputs=labelled)
     if facts:
         ex = facts["label_example"]
         for step, kind, engine in ((training, "train", ex["train_unit"]), (test, "test", ex["test_unit"])):
@@ -737,7 +731,6 @@ def _preprocessing_story(steps: list[dict[str, Any]], settings: Mapping[str, Any
     opening["name"] = "Engine histories and remaining-life answers"
     opening["outputs"] = _table_outputs(facts, 27)
     opening["handoff_outputs"] = opening["outputs"]
-    opening["summary"] = ""
     opening["columns"] = "1 engine number + 1 cycle + 3 operating settings + 21 sensor readings + 1 uncapped remaining-life label."
     opening["handoff"] = (
         f"{facts['train_rows']:,} rows · 27 columns" if facts else "Rows · 27 columns"
@@ -753,26 +746,11 @@ def _preprocessing_story(steps: list[dict[str, Any]], settings: Mapping[str, Any
             columns = 27 if picture == "hold" else 28
             step["outputs"] = [{"label": label, "shape": f"({_count(n) if n is not None else 'rows'}, {columns})",
                                 "axes": "rows, columns"} for label, n in groups]
-        if picture == "cap":
-            step["summary"] = "Limit remaining-life answers to the selected ceiling."
-        elif picture == "smooth":
-            step["summary"] = "Blend each reading with earlier readings from the same engine."
-        elif picture == "hold":
-            step["summary"] = (("Assign whole engines to training or validation. "
-                                if settings["validation_fraction"] else "Keep all training-file engines for learning. ")
-                               + "Chosen in Training → Procedure; applied here before rescaling.")
-        elif picture == "conditions":
-            step["summary"] = "Group rows with similar operating settings."
-        elif picture == "rescale":
-            step["summary"] = "Use the training engines to set each sensor's scale."
-        elif picture == "window":
-            step["summary"] = "Group consecutive readings; each window keeps its engine's assigned group."
+        if picture == "window":
             step["outputs"] = _window_outputs(run, window, with_validation=bool(settings["validation_fraction"]))
-            step["aside"] = "Training-file engines supply overlapping windows. Each test engine supplies only its last complete window."
         step["handoff_outputs"] = step["outputs"]
     steps[-1]["name"] = "To the temporal stage"
     steps[-1]["outputs"] = [{"label": "Model inputs", "shape": f"(B, 14, {window})", "axes": "windows, sensors, cycles"}]
-    steps[-1]["summary"] = f"B counts windows processed together (at most {int(settings['batch_size']):,})."
     if run:
         row = run["example_rows"][1]
         capped = min(row["life"], int(settings["rul_max"]))
@@ -1222,7 +1200,6 @@ def _output_steps(settings: Mapping[str, Any], layers: Mapping[str, Any],
               "squeeze(-1) removes the one-value axis, leaving shape (B,). The comma marks a shape "
               "with one dimension; no prediction is removed.",
               parts=[("0 to 1 of the life ceiling", None)], shape="(B,)", learned=int(fc2["parameters"]),
-              summary="One fraction per window. (B,) means B values in one dimension.",
               source=_cite("Eq. 13"), picture="sigmoid"),
         _step("Scale to cycles",
               "The fraction times the ceiling gives remaining life in flight cycles, so no prediction can exceed "

@@ -159,7 +159,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 .brand { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; min-width: 0; }
-.brand-mark { width: 24px; height: 24px; flex: 0 0 auto; }
+.brand-mark { width: 28px; height: 28px; flex: 0 0 auto; }
 .brand-text { font-size: 13px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
 
 .search { position: relative; flex: 1 1 0; min-width: 0; max-width: 520px; margin: 0 auto; }
@@ -1156,8 +1156,6 @@ button.pg-vstep-value:hover { text-decoration: underline; }
 .pg-transfer-output code { color: var(--ink-soft); font-size: 12px; }
 .pg-transfer-axes { display: block; margin-top: 4px; font-size: 11px; color: var(--ink-faint); }
 .pg-procedure-note { margin: 0 0 16px; color: var(--ink-soft); font-size: 13px; line-height: 1.55; }
-.pg-story-summary, .pg-story-aside { margin: 4px 0 0; max-width: min(100%, var(--flow-w)); color: var(--ink-soft); text-align: center; font-size: 13px; line-height: 20px; }
-.pg-story-aside { margin-top: 12px; }
 .pg-example-table { width: min(100%, var(--flow-w)); margin: 12px 0 0; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .pg-example-table caption { caption-side: bottom; padding-top: 4px; text-align: left; color: var(--ink-soft); }
 .pg-example-table th, .pg-example-table td { padding: 4px; text-align: right; }
@@ -1236,7 +1234,7 @@ button.pg-vstep-value:hover { text-decoration: underline; }
    screen readers; on the narrowest phones, where even that row does not
    fit, every tab shows only its number (is-numbers), the chosen one filled
    in and underlined. A dot on a number says that step has a setting away
-   from its default; on the chosen tab the Resets in view say it instead.
+   from its default; on the chosen tab the arrows beside those settings' names say it instead.
    Reset all stands at the lower left of the card, under whichever step shows,
    and is available only while a setting differs from its default. */
 .pg-settings { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 0; margin-bottom: 0; container: pg-settings / inline-size; }
@@ -1303,7 +1301,6 @@ button.pg-vstep-value:hover { text-decoration: underline; }
 .pg-field-label { align-self: end; min-height: 20px; }
 .pg-field-name { font-size: 13px; font-weight: 600; line-height: 20px; }
 .pg-field-name label { cursor: default; }
-.pg-field-label .pg-reset-slot:not(:empty) { margin-left: 8px; }
 /* A switch has its name beside it, on the controls' line, and a click on
    the name turns it, as with any switch. A name longer than the room left
    beside the switch wraps there, rather than drop whole under the switch. */
@@ -1314,14 +1311,11 @@ button.pg-vstep-value:hover { text-decoration: underline; }
 /* The controls of a row stand on its bottom line, so an input beside the
    graph layer widths, whose boxes carry their own names above them, lines
    up with theirs; a switch, shorter than a field, keeps a field's height so
-   it stays level with the fields beside it. An empty Reset slot takes no
-   room. */
+   it stays level with the fields beside it. */
 .pg-field-control { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-end; gap: 8px 12px; min-width: 0; }
 .pg-tabpanel[data-group="training"] .pg-field-control { align-items: flex-start; align-content: flex-start; }
 .pg-field-control > .switch { margin-block: calc((var(--control-h) - 24px) / 2); }
-.pg-field-control > .pg-reset-slot:empty { display: none; }
-/* A list its step's tab names has no first line; its Reset goes under the
-   options, where it moves only what the choice itself moves. */
+/* A list its group names has no first line of its own. */
 .pg-field--bare { grid-row: span 1; grid-template-rows: auto; }
 .pg-field--bare > .pg-field-label { display: none; }
 /* The inputs only the chosen procedure shows, set in under its options,
@@ -1339,7 +1333,7 @@ button.pg-vstep-value:hover { text-decoration: underline; }
 .pg-section .opt:hover { background: var(--panel-2); }
 /* A group's switch stands in its top right corner. Switched off, the group's
    settings fade and cannot be used; the switch and the name stay clear. */
-.pg-section-switch { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+.pg-section-switch { display: flex; align-items: center; margin-left: auto; }
 .pg-section.is-off > .pg-fields { opacity: .45; }
 .pg-section-head { display: flex; align-items: center; gap: 12px; min-height: 32px; }
 .pg-section-picture { flex: 0 0 auto; color: var(--ink-soft); line-height: 0; }
@@ -1391,18 +1385,28 @@ button.pg-vstep-value:hover { text-decoration: underline; }
   flex: 0 0 auto; padding: 4px 8px; border-radius: 999px; background: var(--panel);
   color: var(--ink-soft); font-size: 12px; white-space: nowrap;
 }
-.pg-data-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; background: var(--panel); }
-.pg-data-metrics > div { padding: 12px 20px; border-right: 1px solid var(--line); }
-.pg-data-metrics > div:last-child { border-right: 0; }
-.pg-data-metrics dt { color: var(--ink-soft); font-size: 12px; line-height: 1.35; }
-.pg-data-metrics dd { margin: 2px 0 0; color: var(--ink); font-size: 20px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+/* The sub-datasets, chosen from a table of all four: a row is one option.
+   Every cell is a label of the row's radio button, so the whole row takes
+   the click, 44 pixels tall; the chosen row is tinted as a chosen option is
+   elsewhere. On a narrow screen the table scrolls sideways in its box. */
+.pg-pick-wrap { flex: 1 1 100%; min-width: 0; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--page); }
+.pg-pick { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.pg-pick th, .pg-pick td { padding: 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; }
+.pg-pick thead th { padding: 8px 12px; font-size: 12px; font-weight: 600; color: var(--ink-soft); }
+.pg-pick tbody tr:last-child > * { border-bottom: 0; }
+.pg-pick label { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; cursor: pointer; }
+.pg-pick tbody th label { font-weight: 600; }
+.pg-pick input { flex: 0 0 auto; margin: 0; width: 16px; height: 16px; accent-color: var(--accent); }
+.pg-pick tbody tr:hover { background: var(--panel); }
+.pg-pick tbody tr:has(input:checked) { background: var(--accent-soft); }
+.pg-pick tbody tr:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pg-pick input:focus-visible { outline: none; }
 .pg-data-detail-body { padding: 20px; }
 .pg-data-detail-body h4 { margin: 0; font-size: 14px; line-height: 20px; }
 .pg-data-files { min-width: 760px; }
 .pg-data-files td:nth-last-child(n + 2):nth-last-child(-n + 4) { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pg-data-files td:nth-last-child(5) { min-width: 190px; }
 .pg-data-testing { background: var(--panel); border-top: 1px solid var(--line); }
-.pg-data-pair { display: block; margin-top: 4px; color: var(--ink-soft); font-size: 11px; font-weight: 400; }
 .pg-data-file { min-width: 0; padding: 10px 16px; border-right: 1px solid var(--line); }
 .pg-data-file:first-child { padding-left: 0; }
 .pg-data-file:last-child { padding-right: 0; border-right: 0; }
@@ -1455,17 +1459,26 @@ button.pg-vstep-value:hover { text-decoration: underline; }
 @container pg-settings (max-width: 540px) {
   .pg-data-detail-head { padding: 14px 16px; }
   .pg-data-detail-body { padding: 16px; }
-  .pg-data-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pg-data-metrics > div:nth-child(2) { border-right: 0; }
-  .pg-data-metrics > div:nth-child(-n + 2) { border-bottom: 1px solid var(--line); }
 }
 @container pg-settings (max-width: 340px) {
   .pg-data-detail-head { flex-direction: column; }
 }
 /* The padding enlarges what can be clicked to 24 pixels and more; the equal
    negative margin keeps the words exactly where they were. */
-.pg-reset, .pg-link { display: inline-block; font-size: 12px; border: 0; background: none; color: var(--accent); cursor: pointer; padding: 4px 8px; margin: -4px -8px; border-radius: 6px; }
-.pg-reset:hover, .pg-link:hover { text-decoration: underline; }
+.pg-link { display: inline-block; font-size: 12px; border: 0; background: none; color: var(--accent); cursor: pointer; padding: 4px 8px; margin: -4px -8px; border-radius: 6px; }
+.pg-link:hover { text-decoration: underline; }
+/* The way back to a setting's default: an arrow turning back, directly
+   after the setting's name and its i, drawn only while the setting is away
+   from its default. It has the i's size and room, so the two read as one
+   group; its slot is empty, and takes no room, the rest of the time. */
+.pg-reset-slot { display: inline-flex; vertical-align: middle; }
+.pg-reset-slot:not(:empty) { margin-left: 4px; }
+.pg-reset {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; margin: -8px -4px; padding: 0;
+  border: 0; border-radius: 50%; background: none; color: var(--accent); cursor: pointer;
+}
+.pg-reset svg { width: 16px; height: 16px; }
+.pg-reset:hover { background: var(--accent-soft); }
 /* The three graph layer widths share one cell, each field a third of it up
    to 72 pixels. */
 .pg-widths { display: grid; grid-template-columns: repeat(3, minmax(0, 72px)); gap: 8px; width: 100%; }
@@ -1722,34 +1735,20 @@ button.pg-vstep-value:hover { text-decoration: underline; }
 .pg-filter-chip button:focus-visible { outline: none; box-shadow: var(--focus); }
 .pg-filter-chip svg { width: 12px; height: 12px; }
 .pg-filterbar-count { margin: 0 0 0 auto; font-size: 13px; line-height: 20px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-/* The filters for every parameter: one row for each group of the design
-   form, its name on the left and its menus beside it. */
+/* The filters "More filters" puts away: one row for each group, its name
+   on the left and its filters beside it. */
 .pg-more {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; overflow: hidden;
+  overflow: hidden;
   margin: 0 0 16px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
 }
-.pg-more[hidden] { display: none; }
-.pg-more > * { grid-column: 1 / -1; }
-.pg-more > .pg-more-half { grid-column: auto; }
 /* The rule over each group is drawn one pixel above it, and the panel cuts
-   off what leaves it: so no rule stands over the first line, whichever
-   groups share it. */
+   off what leaves it: so no rule stands over the first group. */
 .pg-more-group { display: grid; grid-template-columns: 136px minmax(0, 1fr); column-gap: 24px; align-content: start; padding: 12px 0 16px; margin-top: -1px; border-top: 1px solid var(--line); }
 .pg-more-group h4 { margin: 0; font-size: 13px; font-weight: 600; line-height: 20px; color: var(--ink); }
 /* Wide enough for the longest names on one line, and no wider than a menu
    needs: a group of two does not stretch across the panel. */
 .pg-more .pg-filters { margin: 0; grid-template-columns: repeat(auto-fit, minmax(208px, 264px)); }
 .pg-more .pg-filter > span { font-weight: 400; color: var(--ink-soft); }
-.pg-more > .pg-hint { margin: 12px 0; }
-.pg-more-same { padding: 12px 0; margin-top: -1px; border-top: 1px solid var(--line); font-size: 12px; line-height: 20px; color: var(--ink-soft); }
-.pg-more-same p { margin: 0 0 4px; }
-.pg-more-same dl { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 0; }
-.pg-more-same dl div { display: flex; gap: 8px; }
-.pg-more-same dd { margin: 0; font-weight: 600; color: var(--ink); }
-@container pg-panel (width < 1240px) {
-  .pg-more { grid-template-columns: minmax(0, 1fr); }
-  .pg-more > .pg-more-half { grid-column: 1 / -1; }
-}
 @container pg-panel (width < 760px) {
   .pg-more-group { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
   .pg-more .pg-filters { grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); }

@@ -100,14 +100,28 @@ They still open their own flowchart, and their tab carries their picture where
 the others carry a number. The steps are then numbered from 1, Preprocessing.
 The author asked for this on 2026-09-26.
 
-Below the four sub-dataset choices, the Data tab describes the selected data
-instead of leaving the rest of the tab empty. Its first row carries the four
+The sub-dataset is chosen from a table (since 2026-11-16, at the author's
+request). Its four rows are FD001 to FD004, and its four columns are the
 counts transcribed from the paper's Table 5: training engines, test engines,
-operating conditions and fault modes. The files beneath are measured from the
-three real files in `data/raw/`: their row and column counts, engine counts and
-the shortest, middle and longest history. The sensor catalogue then lists all
-21 sensors with their file column, measurement, unit, location and whether the
-paper uses them. Under it, the row section explains the 26-column structure and
+operating conditions and fault modes. All four sub-datasets can therefore be
+compared before one is chosen. Until then four buttons chose the sub-dataset,
+and the counts of the chosen one alone stood in a strip under them, so
+comparing two meant choosing each in turn. A row of the table is the choice.
+Each row holds a radio button, the kind of button of which only one in its
+group can be on, and every cell of the row is a label of that button, so a
+click anywhere in the row chooses it. The chosen row is tinted, and the arrow
+keys move the choice from row to row, as in any group of radio buttons. A row
+is 44 pixels high.
+
+Below the table, the Data tab describes the selected data instead of leaving
+the rest of the tab empty. The files are measured from the three real files in
+`data/raw/`: their row and column counts, engine counts and the shortest and
+the longest history, "128–362 cycles" for FD001's training engines. The middle
+length stood between the two until 2026-11-16, when the author had it taken
+out as redundant, together with the words "Used together" beside the two test
+files. The table of engine sensors then lists all 21 sensors. A row starts
+with the sensor's symbol, gives its file column, measurement, unit and
+location, and ends with whether the paper uses it. Under it, the row section explains the 26-column structure and
 shows ten consecutive rows measured from the selected training file: engine,
 cycle, all three operating settings and the first three sensor inputs. Changing
 FD001–FD004 updates the facts and sample in place. When the files are not
@@ -151,7 +165,7 @@ so both figures differ there.
 
 A tab carries a small dot on its number while any of its step's settings
 differs from its default. The chosen tab does not, because there every such
-setting shows its own Reset. Reset all stands at the foot of the settings card,
+setting shows its own way back, an arrow beside its name. Reset all stands at the foot of the settings card,
 under whichever step is shown; with no heading above the card, it starts level
 with the pipeline's card beside it.
 
@@ -306,19 +320,28 @@ the row of the two rates it joins; it took three rows of options on a row of
 its own, and made Training the tallest step and every step that tall. A list
 whose options come from different places keeps its options in view, each with
 its own i. The graph layer widths share one cell, each of their three fields a
-third of it up to 72 pixels. The sub-dataset takes a row of its own, its four
-choices under its name like every other setting's control. Inside a step, the
+third of it up to 72 pixels. The sub-dataset takes a row of its own, a table of
+its four choices under its name (see "The playground" above). Inside a step, the
 lists about what the step is for come first: the temporal stage, the sensor graph and its rescaling. The
 small settings follow, and a list about something else, the sensor scaling,
 follows them on a row of its own; `FIELDS` in `settings.py` holds that order.
 
-Reset, which appears once a setting differs from its default, is put where it
-can appear without moving what the pointer is on: beside a small setting's
-control, beside a list's name or its group's switch, and under a list that its
-group names. Choosing
-it leaves the keyboard's focus on the setting's control, and Reset all leaves
-it on Reset all; neither draws the form again, so the page does not move. Two
-settings have no Reset of their own, the sub-dataset and the graph layers in
+A setting that differs from its default shows a symbol straight after its
+name: an arrow turning back, which puts that one setting back. Where one
+setting names a whole group, by its switch or as the group's one list, the
+symbol follows the group's name and its i instead; the training procedure's
+follows "Procedure". Resting the pointer on it says what the default is,
+"Back to default: 125" for the label ceiling, and a screen reader hears the
+setting's name and its default. The symbol is a button 32 pixels across around
+a drawing of 16, the size of the i beside it. Its place is kept, empty, while
+the setting is at its default, so it comes and goes without the form being
+drawn again, and no control moves when it does. Until 2026-11-16 a button
+with the word Reset did this, and stood beside a small setting's control,
+beside a list's name or under a list, a different place for each kind of
+setting; the author asked for one symbol next to each name in its place.
+Choosing it leaves the keyboard's focus on the setting's control, and Reset
+all leaves it on Reset all. Two
+settings have no symbol of their own, the sub-dataset and the graph layers in
 the network: each is a short list whose first option is the default, so the
 default is one click away, and Reset all still returns both (the graph layers'
 own Reset was removed on 2026-11-14 at the author's request). The
@@ -364,7 +387,11 @@ A box of the pipeline stands for several steps of the code, and its flowchart
 shows them, top to bottom, in the order the code runs them. Each step is a box
 of centred words: its name, the values that decide it and how many numbers it
 learns; what it does, in a sentence or two, and, under a thin line, where it
-comes from are behind its i. Each value a setting decides is a link to that
+comes from are behind its i. Until 2026-11-16 most steps also carried a line
+of their own under the name, such as "Use the training engines to set each
+sensor's scale." Each said in fewer words what the card behind the i already
+says, and the author had them all taken out, so a step is now its picture,
+its name and its values. Each value a setting decides is a link to that
 setting, so a step decided by two settings, such as the window's length and its
 spacing, carries two links.
 
@@ -375,9 +402,8 @@ into windows, a few sensors joined by lines for the sensor graph, a table for
 its rescaling, arrows from connected sensors into a filled sensor for a graph
 layer, an S-shaped curve for **Predicted life fraction**. That step produces
 one fraction of the life ceiling per window; **Scale to cycles** converts it
-to remaining flight cycles. Its visible caption explains that `(B,)` contains
-B values in one dimension, and its information card explains that B counts
-windows processed together. The last layer initially gives `(B, 1)`;
+to remaining flight cycles. Its information card explains that `(B,)` holds
+B values in one dimension and that B counts the windows processed together. The last layer initially gives `(B, 1)`;
 `squeeze(-1)` removes the one-value axis without removing any predictions.
 The server names each step's drawing (its `picture`),
 and the groups of the form that decide a step carry the same drawing. The
@@ -455,7 +481,7 @@ are joined, and the arrow out of it carries the same shape rescaled. Each shape
 is written once: the words that open a flowchart put theirs on the arrow under
 them, and the words that close it show their own only when it differs from the
 one on the arrow above them. Preprocessing also names the quantities at its
-entrance and explains `B` at its exit.
+entrance, and the card behind the i of its last arrow explains `B`.
 Steps that work side by side on the same input, such as the three files of a
 sub-dataset, share one row, and each shows its own shape inside its box, since
 no one arrow could carry three. In a shape, `B` is the number of windows the
@@ -1061,16 +1087,30 @@ FD001 training run and check missing, disabled and differing settings in the UI.
 
 Each list shows ten rows a page, with the way to the page before and the page
 after and which rows are on show, "11–20 of 34". Its filters stand above it,
-each a name over a menu that starts at "All": for the training runs, the
-sub-dataset, the temporal stage and the sensor graph, from the values the
-stored runs hold, where the weights were taken from, the best pass or the
-final one, and the state, finished, running or waiting, or failed or stopped,
-with two switches for five seeds or more and for runs that kept their weights;
-for the explanations, the method, what was explained, the sub-dataset and the
-state. A job's own settings are not kept with it, so a job row answers only
+each a name over a menu that starts at "All". The first row of the training
+runs asks what a run is, in the order of the pipeline: the sub-dataset, the
+sensor scaling, the temporal stage, whether the network has graph layers, and
+the sensor graph. After these come where the weights were taken from, the best
+pass or the final one, and a switch for five seeds or more. The explanations'
+first row asks for the method and for what was explained, and then repeats
+those five menus for the network the explanation is of, under the same names
+and in the same order. A menu offers the values the stored rows hold. Two
+offer every choice of the form instead, the sub-dataset and the graph layers,
+so a network without graph layers can be asked for, although none of the 144
+runs stored on 2026-11-16 was trained without them and that choice lists
+nothing. A job's own settings are not kept with it, so a job row answers only
 to the state. Changing a filter goes back to the first page and leaves the
 focus on the filter. A row of the explanations opens that explanation in the
 Explain predictions tab.
+
+The first rows were rebuilt on 2026-11-16 at the author's request. Until then
+the runs' first row held the sub-dataset, the temporal stage, the sensor
+graph, the weights, the state and two switches, and the explanations' held the
+method, what was explained, the sub-dataset and the state, with no More
+filters under it. The sensor scaling moved up from More filters, and the graph
+layers got a menu, because no menu could ask for a network without them. The
+state and the switch for runs that kept their weights moved down, under More
+filters: both ask about the stored record, not about what was trained.
 
 **Correction, 2026-11-14.** The State menu could not be set back. Its "All"
 wrote the value `all`, while both lists asked whether the state was `any`, the
@@ -1079,9 +1119,9 @@ lists empty until the page was loaded anew. A browser check that sets every
 menu and sets it back found it. The menu and the lists now share the one
 value, and a test sets the state and returns to "All".
 
-#### More filters: one for every setting a run recorded
+#### More filters: one for every setting the rows differ in
 
-The first row filters by four of a run's settings. A run records many more,
+The first row filters by six of a run's settings. A run records many more,
 on how the data was prepared, how the network was built and how it was
 trained: up to 36 in one run, in the example below. Under the first row
 stands a button, **More filters** (since 2026-11-14), which opens a panel
@@ -1096,9 +1136,9 @@ panel follows four rules.
    form as it is now, not the run as it was trained.
 2. **A menu only where there is something to choose.** A setting gets a menu
    when the runs that recorded it hold two values or more. A setting with the
-   same value in every run that recorded it is not given a menu holding one
-   choice; it is listed at the foot of the panel with that value, so the reader
-   still sees that it was looked at and what it is.
+   same value in every run that recorded it gets none. Until 2026-11-16 such
+   settings were listed at the foot of the panel with their value; the author
+   had the list taken out, so the panel now holds filters and nothing else.
 3. **"Not recorded" is a choice.** Where some runs recorded nothing for a
    setting, its menu ends with "Not recorded", which leaves exactly those runs.
    Without it the older runs would vanish under any choice and could not be
@@ -1108,32 +1148,32 @@ panel follows four rules.
    ("Off" for smoothing left empty, "32 · 64 · 32" for the three graph layers'
    sizes), and the menus stand in the form's groups, in the form's order. A
    setting the form has no control for takes the name a run's Settings part
-   gives it, such as "Parameter update rule". The four settings of the first
-   row are not repeated. The commit that made a run has no menu: it is part
+   gives it, such as "Parameter update rule". The settings the first row asks
+   for are not repeated. The commit that made a run has no menu: it is part
    of the run's record, not a setting, and the group "Run record" that held
    it for an hour on 2026-11-14 was taken out the same day at the author's
    request. The list's last column still shows each run's commit.
 
-A worked example, on the 139 runs in the `reports/` folder this was built
-against on 2026-11-14. That folder is not committed, so another copy holds
+A worked example, on the 144 runs in the `reports/` folder this was measured
+against on 2026-11-16. That folder is not committed, so another copy holds
 other runs and shows other menus. One run recorded between 18 and 36
-settings, its commit among them. Besides the commit and the four of the
-first row, the runs recorded 32 between them. Of these, 19 hold two values
-or more and have a menu,
-and 13 hold one value and are listed with it: the window of 30 cycles in all
-139 runs, for instance, and the update rule `adam` in the 97 that recorded
-one. The first learning rate is 0.001 in 89 runs, 0.0001 in 4 and 0.01 in 4,
-and 42 runs recorded none, which makes 139. Its menu therefore reads:
+settings, its commit among them. Besides the commit and the six the first row
+asks for, the runs recorded 30 between them. Of these, 18 hold two values or
+more and have a menu, and 12 hold one value and have none: the window of 30
+cycles in all 144 runs, for instance, and the update rule `adam` in the 102
+that recorded one. The first learning rate is 0.001 in 94 runs, 0.0001 in 4
+and 0.01 in 4, and 42 runs recorded none, which makes 144. Its menu therefore
+reads:
 
 ```
 First learning rate:   All | 0.0001 | 0.001 | 0.01 | Not recorded
-                              4        89      4      42 runs
+                              4        94      4      42 runs
 ```
 
 Choosing 0.01 leaves 4 rows, and the line beside the button changes from
-"139 runs" to "4 of 139 runs". Choosing "Not recorded" leaves the 42 runs
+"144 runs" to "4 of 144 runs". Choosing "Not recorded" leaves the 42 runs
 whose files hold no training settings. Each of them finished on or before
-2026-09-09, and each of the other 97 on or after 2026-09-14.
+2026-09-09, and each of the other 102 on or after 2026-09-14.
 
 How a choice is compared: the page writes each recorded value as JSON text,
 so the number `0.01` becomes `0.01`, the word `zscore` becomes `"zscore"`
@@ -1152,9 +1192,30 @@ closed panel never narrows the list unseen. **Clear filters** takes off every
 filter of both rows and leaves the panel as it is, open or closed. If the runs
 change so that no run holds a chosen value any more, that filter is taken
 away, because its menu would otherwise show "All" while the list was still
-narrowed. A group of up to three menus takes half the panel's width, so two
-such groups share a line; in a panel narrower than 1240 pixels every group
-has a line of its own.
+narrowed.
+
+Every group has a row of its own, its name on the left and its menus beside
+it. Until 2026-11-16 a group of up to three menus took half the panel's width
+in a panel at least 1240 pixels wide, which left a short group, the graph
+layers' two menus for one, in the middle of the panel beside another. The last
+group asks about the row itself and not about a setting: **Run** holds the
+state, finished, running or waiting, or failed or stopped, and the switch for
+runs that kept their weights. Both are named beside the button like any other
+filter while the panel is closed.
+
+The explanations' panel is drawn by the same code (since 2026-11-16). Its
+menus are the settings of the Explain predictions form an explanation was made
+with, under the form's names and in its order: the seed, how walk shares are
+divided, the engine number and the step between the windows explained. Then
+come the run it explains, named as the list's last column names it, and that
+run's hidden size; the last group, **Explanation**, holds the state. Rule 2
+holds here too. Where a setting does not apply to an explanation, its menu ends
+with "Does not apply", which leaves exactly those explanations: the engine
+number of an explanation of every test engine, or the walk rule of one made
+with Shapley values. On the 22 explanations in the same folder: all 22 were
+made with seed 42, so the seed has no menu, and the engine number is 5 in 17 of
+them, 69 in one and absent from the 4 that cover every test engine, so its
+menu reads "All | 5 | 69 | Does not apply".
 
 The list of runs gives, after when each finished, its RMSE and the paper's,
 then the settings that produced it, and last the commit; a narrow panel leaves

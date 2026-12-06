@@ -399,6 +399,199 @@ def test_design_controls_and_information_cards_keep_the_requested_layout():
     assert "resetAll.disabled = !settingsChanged()" in script
 
 
+_FORM_HARNESS = r"""
+const fs = require('fs'), vm = require('vm'), assert = require('node:assert/strict');
+const payload = JSON.parse(fs.readFileSync(0, 'utf8'));
+const context = {window: {}};
+vm.createContext(context);
+const source = fs.readFileSync('src/thesis_gnn_rul_xai/docsite/assets/playground.js', 'utf8');
+vm.runInContext(source.replace('window.thesisPlayground = start;', `
+  window.test = {S, SECTIONS, sectionHtml, dataDetailsHtml, setup: function (helpers) { T = helpers; }};`), context);
+const P = context.window.test;
+const escapeHtml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+P.setup({escapeHtml, fixed: (x, n) => Number(x).toFixed(n)});
+P.S.infos = 0; P.S.restore = {}; P.S.options = payload.options;
+P.S.fields = Object.fromEntries(payload.options.fields.map(f => [f.key, f]));
+// The whole form under one set of settings, one piece of HTML for each group of settings.
+const form = settings => {
+  P.S.settings = settings;
+  return Object.entries(P.SECTIONS).flatMap(([group, sections]) =>
+    sections.map((section, index) => P.sectionHtml(section, index, group)));
+};
+"""
+
+
+def _form_script(checks, payload):
+    """Run checks, written in JavaScript, against the design form drawn by the page's own script."""
+    import shutil
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is needed to draw the design form.")
+    done = subprocess.run([node, "-e", _FORM_HARNESS + checks], cwd=ROOT, input=json.dumps(payload), text=True,
+                          encoding="utf-8", capture_output=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+
+
+def test_the_sub_dataset_is_chosen_from_a_table_of_all_four():
+    """The Sub-dataset box lists the four figures of every sub-dataset, one row of it chosen, and no strip repeats them."""
+    options = playground.options()
+    assert list(options["dataset"]) == ["FD001", "FD002", "FD003", "FD004"]
+    payload = {"options": options, "settings": playground.validate_settings({"subset": "FD003"})}
+    _form_script(r"""
+const box = form(payload.settings)[0];
+assert.equal(box.split('<table class="pg-pick">').length - 1, 1);
+assert.ok(box.includes('<div class="pg-pick-wrap" role="radiogroup" aria-labelledby="'));
+// The four figures, named once, above their columns.
+const head = box.slice(box.indexOf('<thead>'), box.indexOf('</thead>'));
+assert.deepEqual([...head.matchAll(/<th scope="col">([^<]+)<\/th>/g)].map(m => m[1]),
+  ['Training engines', 'Test engines', 'Operating conditions', 'Fault modes']);
+// One row for each sub-dataset, in order, holding what the server sent for it.
+const rows = box.slice(box.indexOf('<tbody>'), box.indexOf('</tbody>')).split('<tr>').slice(1);
+assert.deepEqual(rows.map(row => row.match(/ value="([^"]+)"/)[1]), Object.keys(payload.options.dataset));
+rows.forEach(row => {
+  const subset = row.match(/ value="([^"]+)"/)[1], of = payload.options.dataset[subset];
+  assert.deepEqual([...row.matchAll(/<td><label for="[^"]+">([^<]*)<\/label><\/td>/g)].map(m => m[1]),
+    [of.train_engines, of.test_engines, of.conditions, of.fault_modes].map(String), subset);
+  // The row is the choice: a radio button of the form's sub-dataset setting, and every cell is its label.
+  const id = row.match(/<input type="radio" id="([^"]+)"/)[1];
+  assert.ok(row.includes('data-field="subset"'), subset);
+  assert.equal(row.split('<label for="' + id + '">').length - 1, 5, subset);
+  assert.equal(/ value="[^"]+" checked /.test(row), subset === payload.settings.subset, subset);
+});
+// Nothing else in the box chooses the sub-dataset, and it has no way back of its own.
+assert.ok(!box.includes('class="pg-seg') && !box.includes('<select') && !box.includes('pg-reset'));
+// The card under the box opens on the files: the strip of the chosen sub-dataset's four figures is gone.
+const details = P.dataDetailsHtml(null);
+assert.ok(!details.includes('pg-data-metrics') && !details.includes('Operating conditions'));
+""", payload)
+    assets = ROOT / "src/thesis_gnn_rul_xai/docsite/assets"
+    css = (assets / "app.css").read_text(encoding="utf-8")
+    assert ".pg-pick tbody tr:has(input:checked) { background: var(--accent-soft); }" in css
+    assert ".pg-pick label {" in css and "min-height: 44px" in css.split(".pg-pick label {", 1)[1].split("}", 1)[0]
+    assert "pg-data-metrics" not in css
+
+
+def test_the_data_tab_names_the_engine_sensors_and_ends_their_table_on_the_paper_s_use():
+    """The files table has no "Used together" and no median, and the sensor table is "Engine sensors", "Paper input" last."""
+    payload = {"options": playground.options(), "settings": playground.validate_settings({})}
+    _form_script(r"""
+P.S.settings = payload.settings;
+const history = {shortest: 128, longest: 362};
+const details = P.dataDetailsHtml({files: {train_rows: 1, test_rows: 1, labels: 1, train_engines: 1, test_engines: 1,
+  train_history: history, test_history: history}});
+assert.ok(details.includes('<h4 id="pg-data-sensors-title">Engine sensors</h4>') && !details.includes('Sensor columns'));
+assert.ok(!details.includes('Used together') && !details.includes('median'));
+assert.ok(details.includes('128\u2013362 cycles'));
+// The sensor table: the symbol leads each row, and whether the paper uses the sensor ends it.
+const sensors = details.slice(details.indexOf('pg-data-sensors-title'), details.indexOf('pg-data-columns-title'));
+assert.deepEqual([...sensors.slice(sensors.indexOf('<thead>'), sensors.indexOf('</thead>')).matchAll(/<th>([^<]+)<\/th>/g)]
+  .map(m => m[1]), ['Sensor', 'File column', 'Measurement', 'Unit', 'Location', 'Paper input']);
+const rows = sensors.slice(sensors.indexOf('<tbody>')).split('<tr ').slice(1);
+assert.equal(rows.length, payload.options.dataset_schema.sensors.length);
+rows.forEach((row, i) => {
+  const sensor = payload.options.dataset_schema.sensors[i];
+  assert.ok(row.includes('><th scope="row">' + escapeHtml(sensor.symbol) + '</th>'), sensor.symbol);
+  assert.ok(row.endsWith('<td><span class="pg-data-use">' + (sensor.used ? 'Used' : 'Not used') + '</span></td></tr>') ||
+    row.includes('<td><span class="pg-data-use">' + (sensor.used ? 'Used' : 'Not used') + '</span></td></tr></tbody>'), sensor.symbol);
+});
+""", payload)
+
+
+@pytest.mark.parametrize("changes", [
+    {"rul_max": 130, "smoothing_alpha": 0.25, "normalization": "minmax_global", "graph": "correlation", "epochs": 100},
+    {"subset": "FD003", "spatial": "none", "window_size": 25, "learning_rate": 0.01, "seeds": 3},
+])
+def test_a_changed_setting_shows_one_symbol_beside_its_name_that_puts_it_back(changes):
+    """A setting away from its default has an arrow straight after its name, saying the default; no other single reset exists."""
+    options = playground.options()
+    defaults = playground.validate_settings({})
+    settings = playground.validate_settings(changes)
+    # The sub-dataset and the graph layers have no symbol of their own; Reset all returns them.
+    expected = sorted(key for key in changes if settings[key] != defaults[key] and key not in ("subset", "spatial"))
+    assert expected and all(key in settings for key in changes)
+    payload = {"options": options, "settings": settings, "defaults": defaults, "expected": expected}
+    _form_script(r"""
+const slot = /<span class="pg-reset-slot" data-for="([a-z_]+)">(<button[^>]*>)?/g;
+// Every setting at its default: each has its place, and no place is filled.
+const untouched = form(payload.defaults).join('');
+assert.ok(!untouched.includes('class="pg-reset"'));
+assert.ok([...untouched.matchAll(slot)].length > payload.expected.length);
+const html = form(payload.settings).join('');
+const drawn = [...html.matchAll(slot)].filter(m => m[2]);
+assert.deepEqual(drawn.map(m => m[1]).filter(key => key !== 'procedure').sort(), payload.expected);
+drawn.forEach(m => {
+  const key = m[1], button = m[2];
+  assert.ok(button.includes('class="pg-reset" data-reset="' + key + '" title="Back to default: '), key);
+  assert.match(button, / aria-label="Put [^"]+ back to its default, [^"]+"/, key);
+  // An arrow and no word: the button holds a drawing only.
+  const inside = html.slice(m.index + m[0].length, html.indexOf('</button>', m.index));
+  assert.match(inside, /^<svg [^>]*aria-hidden="true"[^>]*>.*<\/svg>$/, key);
+  if (key === 'procedure') return;
+  // It stands with the name, ahead of the control it puts back.
+  assert.ok(m.index < html.indexOf('data-field="' + key + '"'), key);
+  // In a setting's own name it follows the name's last word; in a group's heading, the i.
+  const before = html.slice(0, m.index);
+  assert.ok(before.endsWith('</label>') || before.endsWith('</span></span>'), key + ': ' + before.slice(-60));
+});
+// Neither the sub-dataset nor the graph layers in the network has one, changed or not.
+assert.ok(!html.includes('data-reset="subset"') && !html.includes('data-reset="spatial"'));
+""", payload)
+    script = (ROOT / "src/thesis_gnn_rul_xai/docsite/assets/playground.js").read_text(encoding="utf-8")
+    css = (ROOT / "src/thesis_gnn_rul_xai/docsite/assets/app.css").read_text(encoding="utf-8")
+    # The word Reset is left to the one button that resets everything.
+    assert ">Reset</button>" not in script and script.count("Reset all</button>") == 1
+    # As large a target as the i beside it, and never a gap where no symbol is drawn.
+    rule = css.split(".pg-reset {", 1)[1].split("}", 1)[0]
+    assert "width: 32px; height: 32px;" in rule
+    assert ".pg-reset-slot:not(:empty) { margin-left: 4px; }" in css
+
+
+def test_a_flowchart_step_is_its_name_its_picture_and_its_value():
+    """No step of any flowchart carries a line of explanation under its name: what it does is behind its i."""
+    pytest.importorskip("torch")
+    settings = playground.validate_settings({})
+    for stage in playground.STAGES:
+        for step in playground.stage_detail(stage, settings)["steps"]:
+            assert "summary" not in step and "aside" not in step, (stage, step.get("name"))
+    script = (ROOT / "src/thesis_gnn_rul_xai/docsite/assets/playground.js").read_text(encoding="utf-8")
+    css = (ROOT / "src/thesis_gnn_rul_xai/docsite/assets/app.css").read_text(encoding="utf-8")
+    assert "storyHtml" not in script and "pg-story-summary" not in script + css and "pg-story-aside" not in script + css
+
+
+def test_the_page_and_its_tab_carry_the_same_mark():
+    """The logo in the top bar and the browser tab's icon are one drawing, in the accent colour of the settings."""
+    import re
+    from urllib.parse import unquote
+
+    assets = ROOT / "src/thesis_gnn_rul_xai/docsite/assets"
+    shell = (assets / "shell.html").read_text(encoding="utf-8")
+    css = (assets / "app.css").read_text(encoding="utf-8")
+    mark = re.search(r'<svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">(.*?)</svg>', shell, re.S).group(1)
+    icon = unquote(re.search(r'<link rel="icon" href="data:image/svg\+xml,([^"]+)">', shell).group(1))
+    assert "viewBox='0 0 28 28'" in icon
+    light = re.search(r":root\s*\{(.*?)\n\}", css, re.S).group(1)
+    accent = re.search(r"--accent:\s*(#[0-9a-f]{6});", light).group(1)
+    ink = re.search(r"--accent-ink:\s*(#[0-9a-f]{6});", light).group(1)
+    assert ink == "#ffffff"
+
+    def shapes(svg, colours):
+        found = []
+        for tag, attributes in re.findall(r"<(rect|path|circle)\s([^>]*?)/?>", svg):
+            pairs = dict(re.findall(r"([a-z-]+)=[\"']([^\"']*)[\"']", attributes))
+            found.append((tag, {name: colours.get(value, value) for name, value in pairs.items()}))
+        return found
+
+    # The tab's icon cannot read the page's settings, so it spells the light theme's two colours out.
+    in_page = shapes(mark, {"var(--accent)": accent, "var(--accent-ink)": "#fff"})
+    assert in_page == shapes(icon, {})
+    assert [tag for tag, _ in in_page] == ["rect", "path", "circle", "circle", "circle", "circle"]
+    # A tile with the corner of a control, drawn at the size the settings give it.
+    assert in_page[0][1] == {"width": "28", "height": "28", "rx": "6", "fill": accent}
+    assert ".brand-mark { width: 28px; height: 28px; flex: 0 0 auto; }" in css
+
+
 def test_the_run_summary_and_the_train_button_have_a_tab_of_their_own():
     """The form's sixth tab, Train model, holds the Run summary; Training config no longer does."""
     import re
@@ -569,7 +762,7 @@ def test_the_preprocessing_groups_start_at_the_engine_split_and_keep_their_membe
         (label, f"({playground.design._count(len(data))}, 14, 25)", f"({playground.design._count(len(data))},)")
         for label, data in groups]
     assert "no new split" in windows["does"]
-    assert "Training → Procedure" in _step(answer, "Hold engines back")["summary"]
+    assert "The Training procedure controls" in _step(answer, "Hold engines back")["does"]
     assert not any(step.get("picture") == "sets" for step in answer["steps"])
 
 
@@ -737,8 +930,10 @@ def test_the_preview_carries_only_what_the_design_tab_draws():
         assert files["train_engines"] == answer["dataset"]["table5"]["train_engines"]
         assert files["test_engines"] == answer["dataset"]["table5"]["test_engines"]
         assert files["labels"] == files["test_engines"]
-        assert files["train_history"]["shortest"] <= files["train_history"]["median"] <= files["train_history"]["longest"]
-        assert files["test_history"]["shortest"] <= files["test_history"]["median"] <= files["test_history"]["longest"]
+        # A history's length is shown as its range alone: the median was taken off the page on 2026-11-16.
+        assert set(files["train_history"]) == set(files["test_history"]) == {"shortest", "longest"}
+        assert files["train_history"]["shortest"] <= files["train_history"]["longest"]
+        assert files["test_history"]["shortest"] <= files["test_history"]["longest"]
         sample = files["sample"]
         assert sample["source"] == "train_FD001.txt"
         assert len(sample["rows"]) == 10
@@ -2297,7 +2492,7 @@ def test_an_explanation_opens_on_its_charts_with_one_control_for_each_thing():
     assert form.index('class="pg-form-actions"') < form.index('data-action="explain">Explain</button>')
     assert ".pg-form-actions {" in css
 
-    # The graph layers, like the sub-dataset, have no Reset of their own.
+    # The graph layers, like the sub-dataset, have no way back to the default of their own.
     assert 'if (f.key === "subset" || f.key === "spatial") { return ""; }' in script
 
 
@@ -2660,7 +2855,7 @@ def test_every_stored_run_lists_the_settings_its_own_files_hold():
 
 
 def test_the_run_list_has_a_filter_for_every_parameter_the_stored_runs_differ_in():
-    """More filters: a menu where the runs hold two values or more, the value itself where they agree, and Not recorded as a choice."""
+    """The first row filters by what a run is; More filters holds a menu for each setting the runs differ in, and the two filters on the run itself."""
     import shutil
 
     node = shutil.which("node")
@@ -2674,7 +2869,7 @@ vm.createContext(context);
 const source = fs.readFileSync('src/thesis_gnn_rul_xai/docsite/assets/playground.js', 'utf8');
 vm.runInContext(source.replace('window.thesisPlayground = start;', `
   window.test = {noFilters, runParameters, paramToken, runShown, tidyFilters, filtersInUse, filterBar, moreFilters,
-    runFilters, resultRows, setup: function (helpers, state) { T = helpers; S = state; }, state: function () { return S; }};`), context);
+    runFilters, resultRows, dropFilter, setup: function (helpers, state) { T = helpers; S = state; }, state: function () { return S; }};`), context);
 const P = context.window.test;
 const escapeHtml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const count = (text, part) => text.split(part).length - 1;
@@ -2683,19 +2878,21 @@ options.fields.forEach(f => { fields[f.key] = f; });
 
 // Four runs: three recorded their settings, the oldest only what its summary holds.
 const common = {'preprocessing.subset': 'FD001', 'preprocessing.graph': 'physics', 'preprocessing.window_size': 30,
-  'model.temporal': 'lstm', 'model.gcn_hidden': [32, 64, 32], 'training.optimizer': 'adam', 'commit': 'abc1234',
-  'reported_weights': 'best_validation_epoch', 'split': 'varies_with_seed', 'seeds': 5};
-const run = (name, extra) => ({name, subset: 'FD001', temporal: 'lstm', graph: 'physics', has_weights: true, exploratory: false,
-  reported_weights: 'best_validation_epoch', parameters: Object.assign({}, common, extra)});
+  'model.temporal': 'lstm', 'model.spatial': 'gcn', 'model.gcn_hidden': [32, 64, 32], 'training.optimizer': 'adam',
+  'commit': 'abc1234', 'reported_weights': 'best_validation_epoch', 'split': 'varies_with_seed', 'seeds': 5};
+const run = (name, extra) => ({name, subset: 'FD001', normalization: extra['preprocessing.normalization'], temporal: 'lstm',
+  spatial: 'gcn', graph: 'physics', has_weights: true, exploratory: false, reported_weights: 'best_validation_epoch',
+  parameters: Object.assign({}, common, extra)});
 const runs = [
   run('a', {'preprocessing.smoothing_alpha': 0.5, 'preprocessing.normalization': 'zscore', 'training.learning_rate': 0.001,
     'model.gcn_bias': false, 'training.early_stopping_patience': 20}),
   run('b', {'preprocessing.smoothing_alpha': null, 'preprocessing.normalization': 'zscore', 'training.learning_rate': 0.01,
-    'model.gcn_bias': true, 'training.early_stopping_patience': null}),
+    'model.gcn_bias': true, 'training.early_stopping_patience': null, 'model.gcn_hidden': [16, 32, 16]}),
   run('c', {'preprocessing.smoothing_alpha': 0.5, 'preprocessing.normalization': 'minmax_global', 'training.learning_rate': 0.0001,
     'model.gcn_bias': false, 'training.early_stopping_patience': 50, 'split': 'none', 'seeds': 2,
-    'preprocessing.node_feature_mode': 'window'}),
-  {name: 'old', subset: 'FD001', temporal: 'lstm', graph: 'physics', has_weights: false, exploratory: false,
+    'preprocessing.node_feature_mode': 'window', 'training.optimizer': 'sgd'}),
+  {name: 'old', subset: 'FD001', normalization: 'zscore', temporal: 'lstm', spatial: 'gcn', graph: 'physics', has_weights: false,
+    exploratory: false,
     parameters: {'preprocessing.subset': 'FD001', 'preprocessing.graph': 'physics', 'preprocessing.window_size': 30,
       'preprocessing.smoothing_alpha': 0.5, 'preprocessing.normalization': 'zscore', 'model.temporal': 'lstm',
       'commit': '0ldc0de-dirty', 'split': 'varies_with_seed', 'seeds': 5, 'reported_weights': 'best_validation_epoch'}}
@@ -2706,31 +2903,31 @@ const S = P.state();
 const params = P.runParameters(runs);
 const by = {};
 params.forEach(p => { by[p.key] = p; });
-// The first row's four are not repeated.
-for (const key of ['preprocessing.subset', 'preprocessing.graph', 'model.temporal', 'reported_weights']) assert.ok(!(key in by), key);
+// What the first row has a filter for is not repeated.
+for (const key of ['preprocessing.subset', 'preprocessing.normalization', 'model.temporal', 'model.spatial', 'preprocessing.graph',
+  'reported_weights']) assert.ok(!(key in by), key);
 // Named as the design form names them, or as a run's Settings part does where the form has no control.
 assert.equal(by['training.learning_rate'].label, fields.learning_rate.label);
 assert.equal(by['preprocessing.smoothing_alpha'].label, fields.smoothing_alpha.label);
 assert.equal(by['seeds'].label, fields.seeds.label);
 assert.equal(by['split'].label, 'Held-back engines');
 assert.equal(by['training.optimizer'].label, 'Parameter update rule');
-assert.equal(by['preprocessing.node_feature_mode'].label, 'Node feature mode');
 // In the form's groups and order: how the engines were split stands with the repeats, the commit with the record.
-assert.deepEqual([by['preprocessing.normalization'].group, by['model.gcn_bias'].group, by['training.learning_rate'].group,
+assert.deepEqual([by['preprocessing.smoothing_alpha'].group, by['model.gcn_bias'].group, by['training.learning_rate'].group,
   by['split'].group].join(' '), 'preprocessing graph training training');
 // What only a run's record holds, its commit, is given no filter.
 assert.ok(!('commit' in by));
 const order = params.map(p => p.key);
 assert.equal(order.indexOf('split'), order.indexOf('seeds') + 1);
-assert.ok(order.indexOf('preprocessing.normalization') < order.indexOf('model.gcn_bias'));
+assert.ok(order.indexOf('preprocessing.smoothing_alpha') < order.indexOf('model.gcn_bias'));
 assert.ok(order.indexOf('model.gcn_bias') < order.indexOf('training.learning_rate'));
 
-// A menu only where the runs that recorded the parameter hold two values or more.
-assert.deepEqual(params.filter(p => p.varies).map(p => p.key).sort().join(' '), ['model.gcn_bias',
-  'preprocessing.normalization', 'preprocessing.smoothing_alpha', 'seeds', 'split', 'training.early_stopping_patience',
-  'training.learning_rate'].sort().join(' '));
-assert.ok(!by['preprocessing.window_size'].varies && !by['model.gcn_hidden'].varies && !by['training.optimizer'].varies);
-assert.ok(!by['preprocessing.node_feature_mode'].varies);
+// A filter only where the runs that recorded the setting hold two values or more: the window length, which
+// every run agrees on, and the node feature mode, which one run alone recorded, have none.
+assert.deepEqual(params.map(p => p.key).sort().join(' '), ['model.gcn_bias', 'model.gcn_hidden',
+  'preprocessing.smoothing_alpha', 'seeds', 'split', 'training.early_stopping_patience', 'training.learning_rate',
+  'training.optimizer'].sort().join(' '));
+assert.ok(!('preprocessing.window_size' in by) && !('preprocessing.node_feature_mode' in by));
 // The choices, in the form's words, numbers in order, and Not recorded only where a run recorded nothing.
 const labels = key => by[key].choices.map(c => c.label).join(' | ');
 assert.equal(labels('training.learning_rate'), '0.0001 | 0.001 | 0.01 | Not recorded');
@@ -2738,9 +2935,7 @@ assert.equal(labels('preprocessing.smoothing_alpha'), '0.5 | Off');
 assert.equal(labels('model.gcn_bias'), 'Off | On | Not recorded');
 assert.equal(labels('training.early_stopping_patience'), '20 | 50 | Off | Not recorded');
 assert.equal(labels('split'), 'A different draw for every seed | None held back');
-assert.equal(labels('preprocessing.normalization'), [fields.normalization.choices.find(c => c.value === 'minmax_global').label,
-  fields.normalization.choices.find(c => c.value === 'zscore').label].sort((a, b) => a.localeCompare(b, 'en')).join(' | '));
-assert.equal(by['model.gcn_hidden'].choices[0].label, '32 · 64 · 32');
+assert.equal(labels('model.gcn_hidden'), '16 · 32 · 16 | 32 · 64 · 32 | Not recorded');
 
 // Which runs a filter leaves: the value itself, a value left empty, or nothing recorded.
 const shown = more => { S.filter = P.noFilters(true); Object.assign(S.filter.more, more); return runs.filter(P.runShown).map(r => r.name).join(''); };
@@ -2748,20 +2943,41 @@ assert.equal(shown({}), 'abcold');
 assert.equal(shown({'training.learning_rate': '0.01'}), 'b');
 assert.equal(shown({'preprocessing.smoothing_alpha': 'null'}), 'b');
 assert.equal(shown({'training.learning_rate': 'unrecorded'}), 'old');
-assert.equal(shown({'preprocessing.normalization': '"zscore"', 'model.gcn_bias': 'false'}), 'a');
+assert.equal(shown({'preprocessing.smoothing_alpha': '0.5', 'model.gcn_bias': 'false'}), 'ac');
 assert.equal(shown({'seeds': '2', 'split': '"none"'}), 'c');
-// With the first row as well.
-S.filter = P.noFilters(false); S.filter.files = true; S.filter.more['preprocessing.normalization'] = '"zscore"';
-assert.equal(runs.filter(P.runShown).map(r => r.name).join(''), 'ab');
-assert.deepEqual(JSON.parse(JSON.stringify(P.filtersInUse())), {first: 1, more: 1});
+
+// The first row: what a run is, in the pipeline's order, then which weights its figures come from and
+// whether it is a result. The state of a run and whether it kept its weights are not asked there.
+const first = P.runFilters();
+assert.equal([...first.matchAll(/data-filter="([a-z]+)"/g)].map(m => m[1]).join(' '),
+  'subset normalization temporal spatial graph pass results');
+assert.equal([...first.matchAll(/<span>([^<]+)<\/span><select/g)].map(m => m[1]).join(' | '),
+  'Sub-dataset | Sensor scaling | Temporal stage | Graph layers | Sensor graph | Weights from');
+// Sensor scaling offers what the stored runs hold, in the form's words.
+const scaling = value => escapeHtml(fields.normalization.choices.find(c => c.value === value).label);
+assert.ok(first.includes('<option value="zscore">' + scaling('zscore') + '</option>'));
+assert.ok(first.includes('<option value="minmax_global">' + scaling('minmax_global') + '</option>'));
+assert.ok(!first.includes('<option value="minmax_per_condition">'));
+// Graph layers offers both of the form's choices, although no run here was trained without them.
+for (const choice of fields.spatial.choices) {
+  assert.ok(first.includes('<option value="' + choice.value + '">' + escapeHtml(choice.label) + '</option>'), choice.value);
+}
+const row = change => { S.filter = Object.assign(P.noFilters(false), change); return runs.filter(P.runShown).map(r => r.name).join(''); };
+assert.equal(row({normalization: 'minmax_global'}), 'c');
+assert.equal(row({spatial: 'gcn'}), 'abcold');
+assert.equal(row({spatial: 'none'}), '');
+// The first row and More filters together.
+S.filter = P.noFilters(false); S.filter.normalization = 'zscore'; S.filter.files = true; S.filter.more['model.gcn_bias'] = 'false';
+assert.equal(runs.filter(P.runShown).map(r => r.name).join(''), 'a');
+assert.deepEqual(JSON.parse(JSON.stringify(P.filtersInUse())), {first: 1, more: 2});
 
 // The bar: put away, each filter in use is named and can be removed; the count says how many runs are left.
 const closed = P.filterBar(params, 2);
 assert.ok(closed.includes('aria-expanded="false"') && closed.includes('aria-controls="pg-more"'));
-assert.ok(closed.includes('<span class="pg-badge" title="1 filter in use here">1</span>'));
-assert.ok(closed.includes(escapeHtml(fields.normalization.label) + ': <strong>' +
-  escapeHtml(fields.normalization.choices.find(c => c.value === 'zscore').label) + '</strong>'));
-assert.ok(closed.includes('data-action="drop-filter" data-param="preprocessing.normalization"'));
+assert.ok(closed.includes('<span class="pg-badge" title="2 filters in use here">2</span>'));
+assert.ok(closed.includes(escapeHtml(fields.gcn_bias.label) + ': <strong>Off</strong>'));
+assert.ok(closed.includes('data-action="drop-filter" data-param="model.gcn_bias"'));
+assert.ok(closed.includes('<span>Kept their weights</span><button type="button" data-action="drop-filter" data-own="files"'));
 assert.ok(closed.includes('>2 of 4 runs</p>') && closed.includes('data-action="clear-filters"'));
 assert.ok(P.moreFilters(params).includes('id="pg-more" aria-label="More filters" hidden>'));
 // On show, the menus say it themselves, so no chip repeats them.
@@ -2769,15 +2985,31 @@ S.filter.open = true;
 const open = P.filterBar(params, 2), panel = P.moreFilters(params);
 assert.ok(open.includes('aria-expanded="true"') && !open.includes('pg-filter-chip'));
 assert.ok(!panel.includes(' hidden>'));
-assert.equal(count(panel, '<select '), params.filter(p => p.varies).length);
+// A menu for each setting the runs differ in, and one for the state of a run.
+assert.equal(count(panel, '<select '), params.length + 1);
 assert.equal(count(panel, 'class="pg-filter is-used"'), 1);
-assert.ok(panel.includes('<option value="&quot;zscore&quot;" selected>'));
+assert.ok(panel.includes('<option value="false" selected>'));
 assert.ok(panel.includes('<option value="unrecorded">Not recorded</option>'));
-// A parameter the runs agree on is named with its value, not given a menu.
-assert.ok(panel.includes('The same in every stored run that recorded it, so there is nothing to filter by:'));
-assert.ok(panel.includes('<dt>' + escapeHtml(fields.window_size.label) + '</dt><dd>30</dd>'));
-assert.ok(panel.includes('<dt>Parameter update rule</dt><dd>adam</dd>'));
-assert.ok(!panel.includes('data-param="preprocessing.window_size"'));
+// A setting the runs agree on is neither given a menu nor listed: the panel holds filters only.
+assert.ok(!panel.includes('data-param="preprocessing.window_size"') && !panel.includes(escapeHtml(fields.window_size.label)));
+assert.ok(!panel.includes('The same in every stored run') && !panel.includes('<dl>'));
+// Every group is a row of its own: the three groups of the form these runs differ in, then the run itself,
+// which holds the state and whether the weights were kept.
+assert.equal(count(panel, '<div class="pg-more-group" role="group"'), 4);
+assert.ok(!panel.includes('pg-more-half'));
+const last = panel.slice(panel.lastIndexOf('<div class="pg-more-group"'));
+assert.ok(last.includes('<h4 id="pg-more-run">Run</h4>'));
+assert.ok(last.includes('data-filter="state"') && last.includes('data-filter="files"') && last.includes('Kept their weights</label>'));
+// A filter on the run itself is named in the bar like any other while the panel is put away, and its cross takes it off.
+S.filter = P.noFilters(false); S.filter.state = 'done';
+const stated = P.filterBar(params, 4);
+assert.ok(stated.includes('State: <strong>Finished</strong>') && stated.includes('data-action="drop-filter" data-own="state"'));
+assert.deepEqual(JSON.parse(JSON.stringify(P.filtersInUse())), {first: 0, more: 1});
+P.dropFilter({getAttribute: name => name === 'data-own' ? 'state' : null});
+assert.equal(S.filter.state, 'all');
+S.filter.more['seeds'] = '2';
+P.dropFilter({getAttribute: name => name === 'data-param' ? 'seeds' : null});
+assert.deepEqual(JSON.parse(JSON.stringify(P.filtersInUse())), {first: 0, more: 0});
 // Nothing in use: every run counted, nothing to clear, no badge.
 S.filter = P.noFilters(false);
 const idle = P.filterBar(params, 4);
@@ -2807,6 +3039,154 @@ assert.equal(P.resultRows().length, 4);
     done = subprocess.run([node, "-e", script], input=json.dumps(playground.options()), text=True, encoding="utf-8",
                           capture_output=True, cwd=ROOT, timeout=120)
     assert done.returncode == 0, done.stderr
+
+
+def test_the_explanations_are_filtered_the_way_the_training_runs_are():
+    """The Explanations list has the runs' five menus for the network explained, a menu for each setting the
+    explanations differ in, and the same bar, count and way to clear."""
+    import shutil
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is needed to check the filters of the explanations list.")
+    script = r"""
+const fs = require('fs'), vm = require('vm'), assert = require('node:assert/strict');
+const options = JSON.parse(fs.readFileSync(0, 'utf8'));
+const context = {window: {location: {hash: ''}}};
+vm.createContext(context);
+const source = fs.readFileSync('src/thesis_gnn_rul_xai/docsite/assets/playground.js', 'utf8');
+vm.runInContext(source.replace('window.thesisPlayground = start;', `
+  window.test = {noFilters, explanationParameters, explanationShown, explanationFilters, tidyFilters, filtersInUse,
+    filterBar, moreFilters, resultRows, dropFilter, clearFilters,
+    setup: function (helpers, state) { T = helpers; S = state; },
+    state: function () { return S; }};`), context);
+const P = context.window.test;
+const escapeHtml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const count = (text, part) => text.split(part).length - 1;
+const plain = value => JSON.parse(JSON.stringify(value));
+const fields = {};
+options.fields.forEach(f => { fields[f.key] = f; });
+
+// Five explanations of two runs: three by Shapley values and two by walks, one of every test engine.
+const lstm = {run: 'run-lstm', run_subset: 'FD001', run_normalization: 'zscore', run_temporal: 'lstm', run_temporal_hidden: 32,
+  run_spatial: 'gcn', run_graph: 'physics', run_finished: '20261114T162054Z'};
+const last = {run: 'run-last', run_subset: 'FD001', run_normalization: 'minmax_global', run_temporal: 'last_cycle',
+  run_temporal_hidden: null, run_spatial: 'gcn', run_graph: 'physics', run_finished: '20261114T142019Z'};
+const one = {method: 'shap', scope: 'engine', source: 'validation', unit: 5, every: 1, seed: 42, windows: 240};
+const list = [
+  Object.assign({name: 'a'}, lstm, one),
+  Object.assign({name: 'b'}, lstm, one, {seed: 43, unit: 69, every: 20}),
+  Object.assign({name: 'c'}, lstm, one, {method: 'walks', gamma_setting: 'authors', gamma: [0, 1.5, 0]}),
+  Object.assign({name: 'd'}, last, one, {method: 'walks', gamma: [0, 0, 0]}),
+  Object.assign({name: 'e'}, last, one, {scope: 'test', source: 'test', unit: null, windows: 100})
+];
+P.setup({escapeHtml}, {options, fields, runs: [], explanations: list, jobs: [], resultsTab: 'explanations',
+  page: {runs: 0, explanations: 0}, filter: P.noFilters(false), xfilter: P.noFilters(false, 'explanations')});
+const S = P.state();
+
+// Nothing in use: a menu at "All" for the method, for what is explained and for the runs' five settings of
+// the network, and none of what only a run has.
+assert.deepEqual(Object.keys(plain(S.xfilter)).sort(), ['method', 'more', 'open', 'run_graph', 'run_normalization',
+  'run_spatial', 'run_subset', 'run_temporal', 'scope', 'state']);
+
+// The first row, in order, under the names the runs' first row uses for the same settings.
+const first = P.explanationFilters();
+assert.equal([...first.matchAll(/data-filter="([a-z_]+)"/g)].map(m => m[1]).join(' '),
+  'method scope run_subset run_normalization run_temporal run_spatial run_graph');
+assert.equal([...first.matchAll(/<span>([^<]+)<\/span><select/g)].map(m => m[1]).join(' | '),
+  'Method | What | Sub-dataset | Sensor scaling | Temporal stage | Graph layers | Sensor graph');
+const menu = key => { const from = first.indexOf('data-filter="' + key + '"'); return first.slice(from, first.indexOf('</select>', from)); };
+// The network's menus offer what the explained runs hold, in the form's words; the sub-dataset and the graph
+// layers offer every choice of the form, as they do for the runs.
+const scaling = value => escapeHtml(fields.normalization.choices.find(c => c.value === value).label);
+assert.equal(count(menu('run_normalization'), '<option '), 3);
+assert.ok(menu('run_normalization').includes('<option value="minmax_global">' + scaling('minmax_global') + '</option>'));
+assert.ok(menu('run_temporal').includes('<option value="last_cycle">w/o LSTM</option>'));
+assert.equal(count(menu('run_subset'), '<option '), 5);
+for (const choice of fields.spatial.choices) {
+  assert.ok(menu('run_spatial').includes('<option value="' + choice.value + '">' + escapeHtml(choice.label) + '</option>'));
+}
+
+// More filters: one menu for each setting of the Explain form the explanations differ in, then the run
+// explained. The hidden size, 32 in one run and absent from the other, holds one value and has no menu.
+const params = P.explanationParameters(list);
+assert.equal(params.map(p => p.key + ':' + p.group).join(' '), 'seed:settings gamma:settings unit:settings every:settings run:network');
+const by = {};
+params.forEach(p => { by[p.key] = p; });
+const labels = key => by[key].choices.map(c => c.label).join(' | ');
+const gamma = value => options.gamma_settings.find(s => s.value === value).label;
+assert.equal(labels('seed'), '42 | 43');
+assert.equal(labels('unit'), '5 | 69 | Does not apply');
+assert.equal(labels('every'), '1 | 20');
+assert.equal(labels('gamma'), [gamma('authors'), gamma('gnn-gi')].sort((a, b) => a.localeCompare(b, 'en')).join(' | ') +
+  ' | Does not apply');
+assert.equal(labels('run'), 'LSTM 32 · physics · 11-14 16:20 | w/o LSTM · physics · 11-14 14:20');
+assert.equal(by['gamma'].label, 'How walk shares are divided (\u03b3)');
+
+// Which explanations a filter leaves.
+const shown = (row, more) => {
+  S.xfilter = Object.assign(P.noFilters(true, 'explanations'), row);
+  Object.assign(S.xfilter.more, more);
+  return list.filter(P.explanationShown).map(x => x.name).join('');
+};
+assert.equal(shown({}, {}), 'abcde');
+assert.equal(shown({method: 'walks'}, {}), 'cd');
+assert.equal(shown({scope: 'test'}, {}), 'e');
+assert.equal(shown({run_temporal: 'last_cycle'}, {}), 'de');
+assert.equal(shown({run_normalization: 'zscore'}, {}), 'abc');
+assert.equal(shown({run_spatial: 'none'}, {}), '');
+assert.equal(shown({}, {seed: '43'}), 'b');
+assert.equal(shown({}, {unit: 'unrecorded'}), 'e');
+assert.equal(shown({}, {gamma: '"gnn-gi"'}), 'd');
+assert.equal(shown({}, {gamma: 'unrecorded'}), 'abe');
+assert.equal(shown({method: 'walks'}, {run: '"run-lstm"'}), 'c');
+
+// The bar and the panel are the runs' own, counting explanations.
+S.xfilter = Object.assign(P.noFilters(false, 'explanations'), {method: 'walks', state: 'done'});
+S.xfilter.more['gamma'] = '"gnn-gi"';
+assert.deepEqual(plain(P.filtersInUse()), {first: 1, more: 2});
+const closed = P.filterBar(params, 1);
+assert.ok(closed.includes('>1 of 5 explanations</p>') && closed.includes('data-action="clear-filters"'));
+assert.ok(closed.includes('How walk shares are divided (\u03b3): <strong>' + escapeHtml(gamma('gnn-gi')) + '</strong>'));
+assert.ok(closed.includes('State: <strong>Finished</strong>') && closed.includes('data-own="state"'));
+S.xfilter.open = true;
+const panel = P.moreFilters(params);
+assert.equal([...panel.matchAll(/<h4 id="pg-more-([a-z]+)">([^<]+)<\/h4>/g)].map(m => m[1] + '=' + m[2]).join(' '),
+  'settings=Settings network=Network explanation=Explanation');
+assert.equal(count(panel, '<select '), params.length + 1);
+assert.ok(panel.includes('data-filter="state"') && !panel.includes('Kept their weights'));
+// The stored explanations are listed while the state is "All" or "Finished", as the runs are.
+assert.equal(P.resultRows().length, 1);
+P.dropFilter({getAttribute: name => name === 'data-own' ? 'state' : null});
+P.dropFilter({getAttribute: name => name === 'data-param' ? 'gamma' : null});
+assert.deepEqual(plain(P.filtersInUse()), {first: 1, more: 0});
+assert.equal(P.resultRows().length, 2);
+// A filter on a value no explanation holds any more is taken away.
+Object.assign(S.xfilter.more, {seed: '99', every: '20', run_temporal_hidden: '32'});
+P.tidyFilters(params);
+assert.deepEqual(plain(S.xfilter.more), {every: '20'});
+// The two lists keep their filters apart: "Clear filters" empties the list in view, leaves its panel as it
+// was, and does not touch the other list's.
+assert.deepEqual(plain(S.filter), plain(P.noFilters(false)));
+S.filter.temporal = 'lstm';
+S.xfilter.open = true;
+P.clearFilters();
+assert.deepEqual(plain(S.xfilter), plain(P.noFilters(true, 'explanations')));
+assert.equal(S.filter.temporal, 'lstm');
+S.xfilter.method = 'walks';
+S.resultsTab = 'runs';
+P.clearFilters();
+assert.deepEqual(plain(S.filter), plain(P.noFilters(false)));
+assert.equal(S.xfilter.method, 'walks');
+"""
+    done = subprocess.run([node, "-e", script], input=json.dumps(playground.options()), text=True, encoding="utf-8",
+                          capture_output=True, cwd=ROOT, timeout=120)
+    assert done.returncode == 0, done.stderr
+    # Each explanation is listed with the scaling of the run it explains, which the page's menu asks for.
+    listed = playground.list_explanations(ROOT)
+    known = {run["name"]: run for run in playground.list_runs(ROOT)}
+    for explanation in listed:
+        assert explanation["run_normalization"] == known[explanation["run"]].get("normalization"), explanation["name"]
 
 
 def test_the_summary_plot_s_worked_example_is_what_the_stored_explanation_holds():

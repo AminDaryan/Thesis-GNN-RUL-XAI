@@ -355,7 +355,8 @@ def list_explanations(root: Path) -> list[dict[str, Any]]:
             except (OSError, json.JSONDecodeError):
                 continue
             found.append({**stored, "name": summary_path.parent.name, "run": run["name"],
-                          "run_subset": run.get("subset"), "run_temporal": run.get("temporal"),
+                          "run_subset": run.get("subset"), "run_normalization": run.get("normalization"),
+                          "run_temporal": run.get("temporal"),
                           "run_temporal_hidden": run.get("temporal_hidden"), "run_graph": run.get("graph"),
                           "run_spatial": run.get("spatial"),
                           "run_finished": run.get("finished")})

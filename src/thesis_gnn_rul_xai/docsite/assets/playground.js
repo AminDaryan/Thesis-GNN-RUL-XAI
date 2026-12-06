@@ -66,7 +66,7 @@
   // five that shares one source and sits beside the two rates it connects,
   // in a menu. Every other choice is a grid of options, each with the source
   // of its value.
-  var SEGMENTED = { subset: true, device: true };
+  var SEGMENTED = { device: true };
   var MENU = { lr_schedule: true };
   var SUBSETS = ["FD001", "FD002", "FD003", "FD004"];
   // The value that takes a part out of the pipeline. Each is the setting of a
@@ -115,6 +115,8 @@
       '4 4 6.3v2.2"/>'),
     train: icon('<path d="M8 5.5v13l10.5-6.5z"/>')
   };
+  // An arrow turning back: the way to a setting's default.
+  var BACK = icon('<path d="M4 5v5h5M4.5 10a8 8 0 1 1 .6 6"/>');
 
   // A small drawing of what one step of a box's flowchart does, so the step
   // is recognised and remembered by its shape as well as its name. The server
@@ -914,6 +916,32 @@
       }).join("") + "</div>";
   }
 
+  // What Table 5 lists for a sub-dataset, in the order the table of
+  // sub-datasets shows it.
+  var SUBSET_FACTS = [["train_engines", "Training engines"], ["test_engines", "Test engines"],
+    ["conditions", "Operating conditions"], ["fault_modes", "Fault modes"]];
+
+  // The sub-dataset is chosen from a table of all of them, so what each one
+  // holds is read before one is picked. A row is one option: its radio
+  // button carries the choice, and every cell is a label of that button, so
+  // a click anywhere on the row chooses it.
+  function subsetTable(name, choices, current, data, labelledBy) {
+    var facts = S.options.dataset || {};
+    var rows = choices.map(function (c, i) {
+      var id = name + "-" + i, of = facts[c.value] || {};
+      return '<tr><th scope="row"><label for="' + id + '"><input type="radio" id="' + id + '" name="' + name +
+        '" value="' + esc(c.value) + '"' + (c.value === current ? " checked" : "") + " " + data +
+        ' aria-labelledby="' + id + '-name"><span id="' + id + '-name">' + esc(c.label) + "</span></label></th>" +
+        SUBSET_FACTS.map(function (fact) {
+          return '<td><label for="' + id + '">' + count(of[fact[0]]) + "</label></td>";
+        }).join("") + "</tr>";
+    }).join("");
+    return '<div class="pg-pick-wrap" role="radiogroup"' + (labelledBy ? ' aria-labelledby="' + labelledBy + '"' : "") +
+      '><table class="pg-pick"><thead><tr><th scope="col"><span class="visually-hidden">Sub-dataset</span></th>' +
+      SUBSET_FACTS.map(function (fact) { return '<th scope="col">' + fact[1] + "</th>"; }).join("") +
+      "</tr></thead><tbody>" + rows + "</tbody></table></div>";
+  }
+
   // Where a setting comes from, or what an option does, behind an i beside
   // its name, so the form itself shows only names. It opens while the pointer
   // rests on the i, while the keyboard is on it, and once the i is chosen,
@@ -984,25 +1012,23 @@
   // line, as a switch has everywhere else.
   // Settings stand side by side in a grid of cells (.pg-fields); spec.size
   // "wide" takes the grid's whole width, for a list of options.
-  // Reset sits where it can appear without moving what the pointer is on:
-  // beside a narrow cell's control, on a wide cell's first line beside its
-  // name, or under a list its step's tab names, which has no name of its own.
+  // What follows a name is its i, then the symbol that puts the setting back
+  // to its default (spec.reset). A cell without a name of its own leaves that
+  // symbol to the group's name, which names the setting in its place.
   function cell(spec) {
     var about = info(spec.hint, spec.label || spec.infoName || "this setting");
-    var name = !spec.label ? "" : withInfo(spec.label, about, spec.id
+    var name = !spec.label ? "" : withInfo(spec.label, about + (spec.reset || ""), spec.id
       ? function (words, n) {
         return '<label for="' + spec.id + '"' + (n ? "" : ' id="' + spec.id + '-label"') + ">" + esc(words) + "</label>";
       }
       : function (words, n) { return '<span id="' + spec.key + (n ? "-label-end" : "-label") + '">' + esc(words) + "</span>"; });
     var named = name || about ? '<span class="pg-field-name">' + (name || about) + "</span>" : "";
     var inline = spec.inline && !!name;
-    var top = spec.size === "wide" && !!name;
     var size = !name && !about && !inline ? (spec.size ? spec.size + " pg-field--bare" : "bare") : spec.size;
     return '<div class="pg-field' + (size ? " pg-field--" + size : "") + '"' +
       (spec.key ? ' data-row="' + spec.key + '"' : "") + (spec.hidden ? " hidden" : "") + ">" +
-      '<div class="pg-field-label">' + (inline ? "" : named + (top ? spec.reset || "" : "")) + "</div>" +
-      '<div class="pg-field-control">' + spec.control + (inline ? named : "") + (top ? "" : spec.reset || "") +
-      "</div></div>";
+      '<div class="pg-field-label">' + (inline ? "" : named) + "</div>" +
+      '<div class="pg-field-control">' + spec.control + (inline ? named : "") + "</div></div>";
   }
 
   function chip(kind, label) { return T.chip(kind, label); }
@@ -1021,7 +1047,7 @@
       inside: null,
       compare: [], resultsTab: S.resultsTab || "runs", page: { runs: 0, explanations: 0 }, explanations: null,
       filter: noFilters(false),
-      xfilter: { method: "all", scope: "all", subset: "all", state: "all" },
+      xfilter: noFilters(false, "explanations"),
       explain: { run: null, detail: null, seed: null, method: "shap", scope: "engine", engine: "",
         every: 1, gamma: null, shown: null, values: null, index: 0, chart: "engine" } };
 
@@ -1229,9 +1255,9 @@
     },
     // The filters for every parameter, shown or put away; the ones in use
     // stay in use either way.
-    "more-filters": function () { S.filter.open = !S.filter.open; filtersChanged("pg-more-toggle", true); },
-    "drop-filter": function (button) { delete S.filter.more[button.getAttribute("data-param")]; filtersChanged("pg-more-toggle"); },
-    "clear-filters": function () { S.filter = noFilters(S.filter.open); filtersChanged("pg-more-toggle"); },
+    "more-filters": function () { openFilter().open = !openFilter().open; filtersChanged("pg-more-toggle", true); },
+    "drop-filter": function (button) { dropFilter(button); filtersChanged("pg-more-toggle"); },
+    "clear-filters": function () { clearFilters(); filtersChanged("pg-more-toggle"); },
     "again": function () { S.settings = settingsFromRun(S.detail); S.restore = {}; saveSettings(); showTab("design"); },
     "explain-this": function () {
       S.explain.run = S.detail.name; S.explain.detail = null; S.explain.shown = null; showTab("explain");
@@ -1265,17 +1291,15 @@
     }
     // A filter changed: the list goes back to its first page, and the
     // focus stays on the filter.
-    if (input.hasAttribute("data-filter") || input.hasAttribute("data-xfilter")) {
-      var runs = input.hasAttribute("data-filter");
-      var f = runs ? S.filter : S.xfilter, which = input.getAttribute(runs ? "data-filter" : "data-xfilter");
-      f[which] = input.type === "checkbox" ? input.checked : input.value;
+    if (input.hasAttribute("data-filter")) {
+      openFilter()[input.getAttribute("data-filter")] = input.type === "checkbox" ? input.checked : input.value;
       filtersChanged(input.id);
       return;
     }
     // One of the filters under "More filters": "All" takes it away again.
     if (input.hasAttribute("data-param")) {
-      var param = input.getAttribute("data-param");
-      if (input.value === "all") { delete S.filter.more[param]; } else { S.filter.more[param] = input.value; }
+      var param = input.getAttribute("data-param"), more = openFilter().more;
+      if (input.value === "all") { delete more[param]; } else { more[param] = input.value; }
       filtersChanged(input.id);
       return;
     }
@@ -1745,7 +1769,7 @@
   // The six tabs of the form share the available height and scroll within
   // it, so their pipeline stays steady. A tab carries a dot while any
   // setting of its step differs from its default and the step is not the
-  // one on show, where each such setting has its own Reset.
+  // one on show, where each such setting shows its own symbol for going back.
   function tabsHtml() {
     return '<div class="pg-tabs" role="tablist" aria-label="Steps of the run" id="pg-tabs">' +
       formTabs().map(function (g) {
@@ -1785,10 +1809,7 @@
   }
 
   function dataHistoryWords(history) {
-    if (!history) { return ""; }
-    var median = Number(history.median);
-    var middle = Number.isInteger(median) ? count(median) : number(median, 1);
-    return count(history.shortest) + "–" + count(history.longest) + " cycles; median " + middle;
+    return history ? count(history.shortest) + "–" + count(history.longest) + " cycles" : "";
   }
 
   function dataFileHtml(group, label, filename, role, rows, columns, engines, history) {
@@ -1805,7 +1826,6 @@
 
   function dataDetailsHtml(dataset) {
     var subset = S.settings.subset;
-    var table5 = (dataset && dataset.table5) || (S.options.dataset || {})[subset] || {};
     var files = dataset && dataset.files;
     var schema = S.options.dataset_schema || {};
     var sensors = schema.sensors || [];
@@ -1816,7 +1836,7 @@
       "Sensor readings from each engine's first recorded cycle through its last cycle before failure.",
       files && files.train_rows, schema.raw_column_count, files && files.train_engines, files && files.train_history) +
       '</tbody><tbody class="pg-data-testing">' +
-      dataFileHtml('<th scope="rowgroup" rowspan="2">Testing<span class="pg-data-pair">Used together</span></th>', "Test histories", "test_" + subset + ".txt",
+      dataFileHtml('<th scope="rowgroup" rowspan="2">Testing</th>', "Test histories", "test_" + subset + ".txt",
         "Readings stop before failure. The model uses these readings to predict life left.", files && files.test_rows, schema.raw_column_count,
         files && files.test_engines, files && files.test_history) +
       dataFileHtml('', "Test answers", "RUL_" + subset + ".txt",
@@ -1826,11 +1846,10 @@
         esc(group.columns) + "</span></dd></div>";
     }).join("");
     var sensorRows = sensors.map(function (sensor) {
-      return '<tr class="' + (sensor.used ? "is-used" : "is-unused") + '"><td><span class="pg-data-use">' +
-        (sensor.used ? "Used" : "Not used") + "</span>" +
-        '</td><th scope="row">' + esc(sensor.symbol) + '</th><td class="pg-data-code">' + esc(sensor.column) +
-        "</td><td>" + esc(sensor.description) + "</td><td>" + esc(sensor.unit === "-" ? "—" : sensor.unit) +
-        "</td><td>" + esc(sensor.station) + "</td></tr>";
+      return '<tr class="' + (sensor.used ? "is-used" : "is-unused") + '"><th scope="row">' + esc(sensor.symbol) +
+        '</th><td class="pg-data-code">' + esc(sensor.column) + "</td><td>" + esc(sensor.description) + "</td><td>" +
+        esc(sensor.unit === "-" ? "—" : sensor.unit) + "</td><td>" + esc(sensor.station) +
+        '</td><td><span class="pg-data-use">' + (sensor.used ? "Used" : "Not used") + "</span></td></tr>";
     }).join("");
     var sampleHead = sample ? sample.columns.map(function (column) {
       return '<th scope="col"><span>' + esc(column.label) + '</span><span class="pg-data-column-key">' +
@@ -1851,17 +1870,13 @@
     return '<section class="pg-data-detail" id="pg-data-detail" aria-labelledby="pg-data-detail-title" aria-live="polite" aria-busy="' +
       (!ready) + '"><header class="pg-data-detail-head"><div><h3 id="pg-data-detail-title">' + esc(subset) +
       '</h3></div>' +
-      (status ? '<span class="pg-data-status">' + esc(status) + '</span>' : '') + '</header><dl class="pg-data-metrics"><div><dt>Training engines</dt><dd>' +
-      count(table5.train_engines) + '</dd></div><div><dt>Test engines</dt><dd>' + count(table5.test_engines) +
-      '</dd></div><div><dt>Operating conditions</dt><dd>' + count(table5.conditions) +
-      '</dd></div><div><dt>Fault modes</dt><dd>' + count(table5.fault_modes) +
-      '</dd></div></dl><div class="pg-data-detail-body"><section aria-labelledby="pg-data-files-title"><h4 id="pg-data-files-title">Files</h4>' +
+      (status ? '<span class="pg-data-status">' + esc(status) + '</span>' : '') + '</header><div class="pg-data-detail-body"><section aria-labelledby="pg-data-files-title"><h4 id="pg-data-files-title">Files</h4>' +
       '<div class="pg-data-table-wrap" tabindex="0" role="region" aria-label="Dataset files"><table class="pg-data-table pg-data-files"><caption class="visually-hidden">Training file and complementary testing files</caption><thead><tr><th>Use</th><th>File</th><th>Purpose</th><th>Rows</th><th>Columns</th><th>Engines</th><th>Recorded cycles per engine</th></tr></thead><tbody>' + fileRows + "</tbody></table></div>" + unavailable + failed + "</section>" +
-      '<section class="pg-data-sensors" aria-labelledby="pg-data-sensors-title"><div class="pg-data-sensors-head"><div><h4 id="pg-data-sensors-title">Sensor columns</h4>' +
+      '<section class="pg-data-sensors" aria-labelledby="pg-data-sensors-title"><div class="pg-data-sensors-head"><div><h4 id="pg-data-sensors-title">Engine sensors</h4>' +
       '<p>The paper uses 14 of the 21 sensor readings as model inputs. The other seven stay in the raw files.</p></div></div>' +
       '<div class="pg-data-table-wrap"><table class="pg-data-table"><caption class="visually-hidden">Every sensor column in ' +
-      esc(subset) + ', its meaning, unit, location and whether the paper uses it</caption><thead><tr><th>Paper input</th><th>Sensor</th>' +
-      '<th>File column</th><th>Measurement</th><th>Unit</th><th>Location</th></tr></thead><tbody>' + sensorRows +
+      esc(subset) + ', its meaning, unit, location and whether the paper uses it</caption><thead><tr><th>Sensor</th>' +
+      '<th>File column</th><th>Measurement</th><th>Unit</th><th>Location</th><th>Paper input</th></tr></thead><tbody>' + sensorRows +
       '</tbody></table></div></section><section class="pg-data-rows" aria-labelledby="pg-data-columns-title"><h4 id="pg-data-columns-title">Each history row</h4>' +
       '<p class="pg-data-intro">Each row records one engine at one cycle. These ten consecutive rows from ' +
       esc(sample ? sample.source : "the training file") + ' show all ' + count(schema.raw_column_count) +
@@ -2002,6 +2017,9 @@
     var off = sectionOff(section);
     var body = cells(lone ? id : null) + (section.note ? sectionNote(section) : "");
     if (off) { body = body.replace(/<(input|select)\b/g, "<$1 disabled"); }
+    // The setting the group's name stands for: its switch, the procedure, or
+    // the one list it holds alone.
+    var reset = toggle ? resetHtml(toggle) : section.procedure ? procedureReset() : lone ? resetHtml(fields[0]) : "";
     return '<section class="pg-section' + (off ? " is-off" : "") + '" data-section="' + group + "-" + index +
       '" aria-labelledby="' + id + '"' + (hidden ? " hidden" : "") + '><div class="pg-section-head"' +
       (toggle ? ' data-row="' + toggle.key + '"' : "") + ">" +
@@ -2010,8 +2028,8 @@
       '<h3 class="pg-section-name pg-field-name">' + (group !== "training" && group !== "data"
         ? '<button type="button" class="pg-section-label pg-operation-link" id="' + id + '" data-action="locate-operation" data-group="' + group + '" data-operation="' + esc(name) + '">' + esc(name) + '</button>'
         : '<span class="pg-section-label" id="' + id + '">' + esc(name) + '</span>') +
-      info(sectionHelp(section), name) + "</h3>" +
-      (toggle ? '<span class="pg-section-switch">' + resetHtml(toggle) + switchControl("pg-" + toggle.key,
+      info(sectionHelp(section), name) + reset + "</h3>" +
+      (toggle ? '<span class="pg-section-switch">' + switchControl("pg-" + toggle.key,
         !!S.settings[toggle.key], 'data-field="' + toggle.key + '" aria-labelledby="' + id + '"') + "</span>" : "") +
       "</div>" + body + "</section>";
   }
@@ -2276,7 +2294,7 @@
       var own = item.shape && !(first && !last) && !(last && item.shape === handedOn(before));
       return '<span class="pg-vedge">' + (ICONS[item.icon] || "") + "<span>" + esc(item.name) + "</span></span>" +
         (item.handoff ? (last ? '<span class="pg-transfer">' + esc(item.handoff) + "</span>" : "") :
-          own ? shapeHtml(item.shape, outputInfo(item)) : "") + storyHtml(item);
+          own ? shapeHtml(item.shape, outputInfo(item)) : "");
     }
     if (item.kind === "group") {
       if (item.lanes) {
@@ -2324,15 +2342,9 @@
       '<span class="pg-vstep-name">' + (destination ? '<button type="button" class="pg-operation-link"' + destination + '>' + esc(step.name) + '</button>' + info(words, step.name)
         : withInfo(step.name, info(words, step.name), function (w) { return esc(w); })) +
       "</span>" + (values ? '<span class="pg-vstep-values">' + values + "</span>" : "") +
-      storyHtml(step) +
       (step.networks ? networksHtml(step.networks) : "") +
       (step.learned ? '<span class="pg-vstep-learned">' + count(step.learned) + " learned numbers</span>" : "") +
       (small && step.shape ? shapeHtml(step.shape, outputInfo(step)) : "") + part + "</div>";
-  }
-
-  // Keep the flow readable; full explanations belong in the step's help card.
-  function storyHtml(step) {
-    return step.summary ? '<p class="pg-story-summary">' + esc(step.summary) + "</p>" : "";
   }
 
   // The recurrent networks, one per sensor, each a button that opens it; or
@@ -2719,25 +2731,11 @@
 
   function procedureReset() {
     var back = defaultProcedure();
-    return '<span class="pg-reset-slot">' + (chosenProcedure() !== back || !followsProcedure()
-      ? '<button type="button" class="pg-reset" data-reset="procedure" title="Back to ' + esc(back.label) +
-        '" aria-label="Reset Procedure">Reset</button>'
-      : "") + "</span>";
+    return resetSlot("procedure", chosenProcedure() !== back || !followsProcedure(), "Procedure", back.label);
   }
 
-  // The words behind a setting's i: what it is for and, for the sub-dataset,
-  // what Table 5 says the chosen one holds; then where its default comes from.
-  function hintFor(f, more) {
-    var about = [f.about];
-    if (f.key === "subset") {
-      var t5 = (S.options.dataset || {})[S.settings.subset];
-      if (t5) {
-        about.push(S.settings.subset + ": " + count(t5.train_engines) + " training and " + count(t5.test_engines) +
-          " test engines, " + plural(t5.conditions, "operating condition") + ", " + plural(t5.fault_modes, "fault mode") + ".");
-      }
-    }
-    return infoCard(about.filter(Boolean).join("\n"), sourceNote(f.source), more || f.more);
-  }
+  // The words behind a setting's i: what it is for, then where its default comes from.
+  function hintFor(f, more) { return infoCard(f.about || "", sourceNote(f.source), more || f.more); }
 
   // The words behind one option's i, when the option has any of its own.
   function optionNote(c) { return c.about || c.source ? infoCard(c.about, sourceNote(c.source), c.more) : ""; }
@@ -2755,6 +2753,9 @@
     var size = "", control;
     if (f.kind === "bool") {
       control = switchControl(id, !!value, data);
+    } else if (f.key === "subset") {
+      control = subsetTable(id, f.choices, value, data, named || nameIds(f.key));
+      id = null;
     } else if (f.kind === "choice" && SEGMENTED[f.key]) {
       control = segmented(id, f.choices, value, data, named || nameIds(f.key));
       id = null;
@@ -2783,15 +2784,25 @@
     });
   }
 
-  // The sub-dataset and the graph layers have no Reset of their own: each is
+  // The symbol that puts one setting back to its default: an arrow turning
+  // back. It stands directly after the name of what it resets, a setting's
+  // own name or the name of the group that names it, and is drawn only while
+  // the setting is away from its default. Its slot stays in the page, empty,
+  // in between, so the symbol comes and goes without the page being drawn
+  // again. back is the default in words, shown while the pointer rests on it.
+  function resetSlot(key, changed, name, back) {
+    return '<span class="pg-reset-slot" data-for="' + key + '">' + (changed
+      ? '<button type="button" class="pg-reset" data-reset="' + key + '" title="' + esc("Back to default: " + back) +
+        '" aria-label="' + esc("Put " + name + " back to its default, " + back) + '">' + BACK + "</button>"
+      : "") + "</span>";
+  }
+
+  // The sub-dataset and the graph layers have no symbol of their own: each is
   // a short list whose first option is the default, one click away, and
   // Reset all still returns both.
   function resetHtml(f) {
     if (f.key === "subset" || f.key === "spatial") { return ""; }
-    return '<span class="pg-reset-slot">' + (isChanged(f)
-      ? '<button type="button" class="pg-reset" data-reset="' + f.key + '" title="Back to ' + esc(defaultText(f)) +
-        '" aria-label="' + esc("Reset " + splitUnit(f.label).label) + '">Reset</button>'
-      : "") + "</span>";
+    return resetSlot(f.key, isChanged(f), splitUnit(f.label).label, defaultText(f));
   }
 
   function defaultText(f) {
@@ -2814,7 +2825,7 @@
   // Resetting the procedure puts back both settings it decides. The
   // controls are set to match and the rest follows as for any other change,
   // so the page does not move; the focus goes to the setting's control,
-  // since the Reset that was pressed is gone.
+  // since the symbol that was pressed is gone.
   function resetField(key) {
     var keys = key === "procedure" ? ["validation_fraction", "early_stopping"] : [key];
     keys.forEach(function (k) {
@@ -2884,7 +2895,7 @@
     var f = S.fields[key];
     var box = $('[data-row="' + key + '"]');
     if (!box) { return; }
-    paintSlot(box, isChanged(f), resetHtml(f));
+    paintReset(key, isChanged(f), resetHtml(f));
     Array.prototype.forEach.call(box.querySelectorAll(".opt"), function (option) {
       option.classList.toggle("is-active", option.querySelector("input").checked);
     });
@@ -2896,10 +2907,10 @@
     }
   }
 
-  // A setting's Reset slot, written again only when Reset should appear or
-  // go: rewriting it at every change would replace a Reset being clicked.
-  function paintSlot(box, changed, html) {
-    var slot = box.querySelector(".pg-reset-slot");
+  // A setting's slot, written again only when its symbol should appear or
+  // go: rewriting it at every change would replace a symbol being clicked.
+  function paintReset(key, changed, html) {
+    var slot = $('.pg-reset-slot[data-for="' + key + '"]');
     if (slot && !!slot.firstChild !== changed) { slot.outerHTML = html; }
   }
 
@@ -2912,7 +2923,7 @@
       input.checked = input.value === chosen;
       option.classList.toggle("is-active", input.checked);
     });
-    paintSlot(box, chosenProcedure() !== defaultProcedure() || !followsProcedure(), procedureReset());
+    paintReset("procedure", chosenProcedure() !== defaultProcedure() || !followsProcedure(), procedureReset());
   }
 
   function refreshPreview() {
@@ -2928,7 +2939,7 @@
       }).catch(function (error) {
         if (asked !== JSON.stringify(S.settings)) { return; }
         drawRunCard(box, null, error.message);
-        paintDatasetDetails({ table5: (S.options.dataset || {})[S.settings.subset], error: error.message });
+        paintDatasetDetails({ error: error.message });
       });
     }, 220);
   }
@@ -3089,7 +3100,7 @@
   // state and then "All" again left both lists empty.
   function resultRows() {
     var which = S.resultsTab, kind = tabKind(which);
-    var f = which === "runs" ? S.filter : S.xfilter;
+    var f = openFilter();
     var jobs = orderedJobs().filter(function (job) {
       if (job.kind !== kind || job.status === "done") { return false; }
       var state = isLive(job) ? "live" : "ended";
@@ -3102,8 +3113,7 @@
 
   function runShown(r) {
     var f = S.filter;
-    return (f.subset === "all" || r.subset === f.subset) && (f.temporal === "all" || r.temporal === f.temporal) &&
-      (f.graph === "all" || r.graph === f.graph) &&
+    return FIRST_ROW.runs.every(function (menu) { return f[menu.key] === "all" || r[menu.key] === f[menu.key]; }) &&
       (f.pass === "all" || (f.pass === "final") === (r.reported_weights === "final_epoch")) &&
       (!f.results || !r.exploratory) && (!f.files || r.has_weights) &&
       Object.keys(f.more).every(function (key) { return paramToken(r, key) === f.more[key]; });
@@ -3111,8 +3121,8 @@
 
   function explanationShown(x) {
     var f = S.xfilter;
-    return (f.method === "all" || x.method === f.method) && (f.scope === "all" || x.scope === f.scope) &&
-      (f.subset === "all" || x.run_subset === f.subset);
+    return FIRST_ROW.explanations.every(function (menu) { return f[menu.key] === "all" || x[menu.key] === f[menu.key]; }) &&
+      Object.keys(f.more).every(function (key) { return explanationToken(x, key) === f.more[key]; });
   }
 
   // The filters, the comparison of two ticked runs, one page of rows and the
@@ -3121,8 +3131,8 @@
     var body = $("#pg-results-body");
     if (!body) { return; }
     var which = S.resultsTab;
-    var params = which === "runs" ? runParameters(S.runs || []) : [];
-    if (which === "runs") { tidyFilters(params); }
+    var params = which === "runs" ? runParameters(S.runs || []) : explanationParameters(S.explanations || []);
+    tidyFilters(params);
     var rows = resultRows();
     var stored = rows.filter(function (row) { return row.item; }).length;
     var pages = Math.max(1, Math.ceil(rows.length / PAGE_ROWS));
@@ -3131,7 +3141,7 @@
     var shown = rows.slice(first, first + PAGE_ROWS);
     var none = which === "runs" ? "No run matches these filters." : "No explanation matches these filters.";
     body.innerHTML = '<div class="pg-filters">' + (which === "runs" ? runFilters() : explanationFilters()) + "</div>" +
-      (which === "runs" ? filterBar(params, stored) + moreFilters(params) + '<div id="pg-compare"></div>' : "") +
+      filterBar(params, stored) + moreFilters(params) + (which === "runs" ? '<div id="pg-compare"></div>' : "") +
       (shown.length ? (which === "runs" ? runsTable(shown) : explanationsList(shown)) +
         pagerHtml(first, shown.length, rows.length) : '<div class="pg-empty">' + none + "</div>");
     S.jobRows = jobSignature();
@@ -3139,11 +3149,11 @@
     paintBanner();
   }
 
-  // A filter: a name above a menu of choices, "All" first.
-  function filterSelect(name, key, attr, choices, current) {
-    var id = "pg-" + attr + "-" + key;
+  // A filter of the list on show: a name above a menu of choices, "All" first.
+  function filterSelect(name, key, choices, current) {
+    var id = "pg-filter-" + key;
     return '<label class="pg-filter' + (current !== "all" ? " is-used" : "") + '" for="' + id + '"><span>' + name + "</span>" +
-      selectField(id, [{ value: "all", label: "All" }].concat(choices), current, attr + '="' + key + '"') + "</label>";
+      selectField(id, [{ value: "all", label: "All" }].concat(choices), current, 'data-filter="' + key + '"') + "</label>";
   }
 
   // The values a list holds for one key, in the words of the form.
@@ -3153,26 +3163,65 @@
     return Object.keys(seen).sort().map(function (v) { return { value: v, label: words(v) }; });
   }
 
-  function stateFilter(attr, current) {
-    return filterSelect("State", "state", attr, [{ value: "done", label: "Finished" },
-      { value: "live", label: "Running or waiting" }, { value: "ended", label: "Failed or stopped" }], current);
-  }
+  var STATES = [{ value: "done", label: "Finished" }, { value: "live", label: "Running or waiting" },
+    { value: "ended", label: "Failed or stopped" }];
 
-  // ---- a filter for every parameter
+  function stateFilter(current) { return filterSelect("State", "state", STATES, current); }
+
+  // ---- the filters of the two lists
   //
   // A stored run arrives with every setting it recorded (its "parameters"),
   // named as the comparison of two runs names them: "preprocessing.rul_max",
-  // "model.gcn_bias", "training.epochs", "seeds", "split", "commit".
+  // "model.gcn_bias", "training.epochs", "seeds", "split", "commit". A stored
+  // explanation arrives with its own settings and, under "run_" and a
+  // setting's name, those of the run whose network it explains.
 
-  // No filter in use. open says whether the filters under "More filters"
-  // are on show, which clearing the filters leaves as it is.
-  function noFilters(open) {
-    return { subset: "all", temporal: "all", graph: "all", pass: "all", state: "all", results: false, files: false,
-      more: {}, open: !!open };
+  // Where S keeps the filters of each list.
+  var FILTER_OF = { runs: "filter", explanations: "xfilter" };
+
+  // The filters of the list on show.
+  function openFilter() { return S[FILTER_OF[S.resultsTab]]; }
+
+  // No filter in use on a list, the training runs unless which says
+  // otherwise. open says whether the filters under "More filters" are on
+  // show, which clearing the filters leaves as it is.
+  function noFilters(open, which) {
+    var list = which || "runs";
+    var none = { state: "all", more: {}, open: !!open };
+    if (list === "runs") { none.pass = "all"; none.results = false; none.files = false; }
+    FIRST_ROW[list].forEach(function (menu) { none[menu.key] = "all"; });
+    return none;
   }
 
-  // The parameters the first row of filters already covers.
-  var FIRST_ROW = { "preprocessing.subset": true, "model.temporal": true, "preprocessing.graph": true, "reported_weights": true };
+  // The menus of each list's first row. key is the name a row gives the
+  // setting, field the form's name for it where that is another, and param
+  // the name a run's record gives it. A menu offers the values the stored
+  // rows hold, in the form's words or in those of words; with every, each
+  // choice of the form, also one no stored row holds yet; with choices,
+  // those choices.
+  var FIRST_ROW = {
+    // What a run is, in the pipeline's order.
+    runs: [
+      { key: "subset", param: "preprocessing.subset", label: "Sub-dataset", every: true },
+      { key: "normalization", param: "preprocessing.normalization", label: "Sensor scaling" },
+      { key: "temporal", param: "model.temporal", label: "Temporal stage", words: temporalName },
+      { key: "spatial", param: "model.spatial", label: "Graph layers", every: true },
+      { key: "graph", param: "preprocessing.graph", label: "Sensor graph" }
+    ]
+  };
+  // What an explanation is: its method, what it explains, and the same five
+  // settings of the network it explains.
+  FIRST_ROW.explanations = [
+    { key: "method", label: "Method",
+      choices: Object.keys(METHODS).map(function (m) { return { value: m, label: METHODS[m] }; }) },
+    { key: "scope", label: "What", choices: [{ value: "engine", label: "One engine over time" },
+      { value: "test", label: "The last window of every test engine" }] }
+  ].concat(FIRST_ROW.runs.map(function (menu) {
+    return { key: "run_" + menu.key, field: menu.key, label: menu.label, every: menu.every, words: menu.words };
+  }));
+  // The parameters the runs' first row has a filter for, which "More filters" leaves out.
+  var IN_FIRST_ROW = { reported_weights: true };
+  FIRST_ROW.runs.forEach(function (menu) { IN_FIRST_ROW[menu.param] = true; });
   // The value of a menu's choice for the runs that recorded nothing. A
   // recorded value is written the way JSON writes it, so none can equal it.
   var UNRECORDED = "unrecorded";
@@ -3222,36 +3271,40 @@
     return settingWords(key, value);
   }
 
-  // Every parameter the stored runs recorded that the first row has no
-  // filter for, in the design form's order, each with the values the runs
-  // hold for it. It varies when they hold at least two.
+  // The order of a menu's choices: numbers by size, words by the alphabet.
+  function byValue(a, b) {
+    return typeof a.raw === "number" && typeof b.raw === "number" ? a.raw - b.raw
+      : a.label.localeCompare(b.label, "en", { numeric: true });
+  }
+
+  // Every setting the stored runs differ in that the first row has no filter
+  // for, in the design form's order, each with the values the runs hold for
+  // it. A setting on which every run that recorded it agrees is left out:
+  // there is nothing to choose between.
   function runParameters(runs) {
     var seen = {}, keys = [], place = {};
     var tcn = runs.some(function (run) { return (run.parameters || {})["model.temporal"] === "tcn"; });
     runs.forEach(function (run) {
       var p = run.parameters || {};
       Object.keys(p).forEach(function (key) {
-        if (FIRST_ROW[key]) { return; }
+        if (IN_FIRST_ROW[key]) { return; }
         if (!seen[key]) { seen[key] = { values: {}, recorded: 0 }; keys.push(key); }
         seen[key].values[JSON.stringify(p[key])] = p[key];
         seen[key].recorded += 1;
       });
     });
     ((S.options && S.options.fields) || []).forEach(function (f, i) { place[f.key] = i; });
-    return keys.map(function (key) {
+    return keys.filter(function (key) { return Object.keys(seen[key].values).length > 1; }).map(function (key) {
       var values = seen[key].values, last = key.split(".").pop();
       var choices = Object.keys(values).map(function (token) {
         return { value: token, raw: values[token], label: paramWords(key, values[token]) };
-      }).sort(function (a, b) {
-        return typeof a.raw === "number" && typeof b.raw === "number" ? a.raw - b.raw
-          : a.label.localeCompare(b.label, "en", { numeric: true });
-      });
+      }).sort(byValue);
       if (seen[key].recorded < runs.length) {
         choices.push({ value: UNRECORDED, label: TCN_ONLY[last] ? sentenceCase(NOT_A_TCN) : "Not recorded" });
       }
       var at = place[PARAM_FIELD[key] || last];
       return { key: key, label: paramLabel(key, tcn), group: paramGroup(key), place: at === undefined ? 1000 : at,
-        choices: choices, varies: Object.keys(values).length > 1 };
+        choices: choices };
     }).filter(function (p) {
       // What only a run's record holds, such as its commit, is given no
       // filter (the author's decision of 2026-11-14): it is not a setting.
@@ -3262,25 +3315,121 @@
     });
   }
 
-  // A filter on a value no stored run holds any more is taken away, so no
+  // The network an explanation is of, as its row names it: "LSTM 16 · physics".
+  function explainedNetwork(x) {
+    return [stageName(x.run_temporal, x.run_temporal_hidden),
+      runGraphName({ spatial: x.run_spatial, graph: x.run_graph })].filter(Boolean).join(" · ");
+  }
+
+  // What "More filters" can ask of an explanation: the settings of the
+  // Explain predictions form it was made with, in the form's order and under
+  // its names, then the run it explains and the one size of that run's
+  // network the first row does not ask for. read takes the value from a row
+  // where the row does not hold it under key, and words says it.
+  var EXPLANATION_GROUPS = ["settings", "network"];
+  var EXPLANATION_SETTINGS = [
+    { key: "seed", label: "Seed", group: "settings" },
+    { key: "gamma", label: "How walk shares are divided (γ)", group: "settings",
+      read: function (x) { return x.method === "walks" ? gammaSettingOf(x) || "other" : null; },
+      words: function (value) { return gammaLabel(value) || "Another setting"; } },
+    { key: "unit", label: "Engine number", group: "settings" },
+    { key: "every", label: "Explain every n-th window", group: "settings" },
+    { key: "run", label: "Trained run", group: "network",
+      words: function (value, x) { return explainedNetwork(x) + " · " + whenShort(x.run_finished); } },
+    { key: "run_temporal_hidden", field: "temporal_hidden", group: "network" }
+  ];
+
+  // What one explanation holds for one of those settings, null where the
+  // setting does not apply to it: the engine of an explanation of every test
+  // engine, the walk rule of one that follows no walks.
+  function explanationValue(x, setting) {
+    var value = setting.read ? setting.read(x) : x[setting.key];
+    return value === undefined ? null : value;
+  }
+
+  // The same as text two explanations can be compared by, as paramToken gives it for a run.
+  function explanationToken(x, key) {
+    var setting = EXPLANATION_SETTINGS.filter(function (item) { return item.key === key; })[0];
+    var value = explanationValue(x, setting);
+    return value === null ? UNRECORDED : JSON.stringify(value);
+  }
+
+  // Every one of those settings the stored explanations differ in, each with
+  // the values they hold for it, in the shape runParameters gives.
+  function explanationParameters(explanations) {
+    return EXPLANATION_SETTINGS.map(function (setting) {
+      var held = {}, without = false;
+      explanations.forEach(function (x) {
+        var value = explanationValue(x, setting);
+        if (value === null) { without = true; return; }
+        held[JSON.stringify(value)] = { raw: value, label: setting.words ? setting.words(value, x) : String(value) };
+      });
+      var choices = Object.keys(held).map(function (token) {
+        return { value: token, raw: held[token].raw, label: held[token].label };
+      }).sort(byValue);
+      if (without) { choices.push({ value: UNRECORDED, label: "Does not apply" }); }
+      return { key: setting.key, label: setting.label || S.fields[setting.field].label, group: setting.group,
+        choices: choices, values: Object.keys(held).length };
+    }).filter(function (p) { return p.values > 1; });
+  }
+
+  // What is particular to each list under "More filters": what one row is
+  // called, the groups of its settings with their names, and the name of the
+  // last group, which asks about the row itself.
+  var MORE = {
+    runs: { noun: "run", groups: PARAM_GROUPS, name: groupLabel, own: "Run" },
+    explanations: { noun: "explanation", groups: EXPLANATION_GROUPS, own: "Explanation",
+      name: function (group) { return group === "settings" ? "Settings" : "Network"; } }
+  };
+
+  // A filter on a value no stored row holds any more is taken away, so no
   // menu shows "All" while it still narrows the list.
   function tidyFilters(params) {
-    var more = S.filter.more;
+    var more = openFilter().more;
     Object.keys(more).forEach(function (key) {
       var p = params.filter(function (x) { return x.key === key; })[0];
-      if (!p || !p.varies || !p.choices.some(function (c) { return c.value === more[key]; })) { delete more[key]; }
+      if (!p || !p.choices.some(function (c) { return c.value === more[key]; })) { delete more[key]; }
     });
   }
 
+  // The filters in use under "More filters": the name of each, the choice
+  // made where it has one, and what tells its cross which filter to take off.
+  function moreInUse(params) {
+    var f = openFilter();
+    var used = Object.keys(f.more).map(function (key) {
+      var p = params.filter(function (x) { return x.key === key; })[0];
+      var choice = p.choices.filter(function (c) { return c.value === f.more[key]; })[0];
+      return { label: p.label, choice: choice.label, drop: 'data-param="' + esc(key) + '"' };
+    });
+    if (f.state !== "all") {
+      var state = STATES.filter(function (s) { return s.value === f.state; })[0];
+      used.push({ label: "State", choice: state.label, drop: 'data-own="state"' });
+    }
+    if (f.files) { used.push({ label: KEPT, drop: 'data-own="files"' }); }
+    return used;
+  }
+
   // How many filters are in use: in the first row, and under "More filters".
+  // The runs' list alone has the menu of the weights and the two switches.
   function filtersInUse() {
-    var f = S.filter;
+    var f = openFilter();
     return {
-      first: ["subset", "temporal", "graph", "pass"].filter(function (key) { return f[key] !== "all"; }).length +
-        (f.state !== "all" ? 1 : 0) + (f.results ? 1 : 0) + (f.files ? 1 : 0),
-      more: Object.keys(f.more).length
+      first: FIRST_ROW[S.resultsTab].filter(function (menu) { return f[menu.key] !== "all"; }).length +
+        (f.pass && f.pass !== "all" ? 1 : 0) + (f.results ? 1 : 0),
+      more: Object.keys(f.more).length + (f.state !== "all" ? 1 : 0) + (f.files ? 1 : 0)
     };
   }
+
+  // A cross beside a filter in use takes that one filter off: a setting of
+  // the stored rows, or a filter on the row itself.
+  function dropFilter(button) {
+    var f = openFilter(), own = button.getAttribute("data-own");
+    if (own) { f[own] = noFilters(false, S.resultsTab)[own]; } else { delete f.more[button.getAttribute("data-param")]; }
+  }
+
+  // "Clear filters" empties the filters of the list in view and leaves its
+  // panel open or closed as it was; the other list keeps its own.
+  function clearFilters() { S[FILTER_OF[S.resultsTab]] = noFilters(openFilter().open, S.resultsTab); }
 
   // After a filter moved: the list goes back to its first page, and the
   // focus stays on the control that was used.
@@ -3291,17 +3440,17 @@
     if (again) { again.focus({ preventScroll: true }); }
   }
 
-  // Under the first row: the way to the filters for every parameter, each
-  // one in use while they are put away, how many runs are left, and the way
-  // to take every filter off at once.
+  // Under the first row: the way to the filters for every setting, each one
+  // in use while they are put away, how many rows are left, and the way to
+  // take every filter off at once.
   function filterBar(params, shown) {
-    var f = S.filter, used = filtersInUse(), total = (S.runs || []).length;
-    var chips = f.open ? "" : Object.keys(f.more).map(function (key) {
-      var p = params.filter(function (x) { return x.key === key; })[0];
-      var choice = p.choices.filter(function (c) { return c.value === f.more[key]; })[0];
-      return '<li class="pg-filter-chip"><span>' + esc(p.label) + ": <strong>" + esc(choice.label) + "</strong></span>" +
-        '<button type="button" data-action="drop-filter" data-param="' + esc(key) + '" aria-label="Remove the filter ' +
-        esc(p.label) + '">' + CROSS + "</button></li>";
+    var runs = S.resultsTab === "runs", noun = MORE[S.resultsTab].noun;
+    var f = openFilter(), used = filtersInUse(), total = ((runs ? S.runs : S.explanations) || []).length;
+    var chips = f.open ? "" : moreInUse(params).map(function (used) {
+      return '<li class="pg-filter-chip"><span>' + esc(used.label) +
+        (used.choice ? ": <strong>" + esc(used.choice) + "</strong>" : "") + "</span>" +
+        '<button type="button" data-action="drop-filter" ' + used.drop + ' aria-label="Remove the filter ' +
+        esc(used.label) + '">' + CROSS + "</button></li>";
     }).join("");
     return '<div class="pg-filterbar"><button type="button" class="button button--small pg-more-toggle" id="pg-more-toggle" ' +
       'data-action="more-filters" aria-expanded="' + f.open + '" aria-controls="pg-more">' + FILTER_ICON + "More filters" +
@@ -3309,67 +3458,76 @@
         count(used.more) + "</span>" : "") + DOWN + "</button>" +
       (chips ? '<ul class="pg-filter-chips" aria-label="Filters in use">' + chips + "</ul>" : "") +
       '<p class="pg-filterbar-count" aria-live="polite">' +
-      (shown === total ? plural(total, "run") : count(shown) + " of " + plural(total, "run")) + "</p>" +
+      (shown === total ? plural(total, noun) : count(shown) + " of " + plural(total, noun)) + "</p>" +
       (used.first + used.more ? '<button type="button" class="button button--small button--quiet" data-action="clear-filters">' +
         "Clear filters</button>" : "") + "</div>";
   }
 
-  // The filters for every parameter, in the groups of the design form. A
-  // parameter on which every run agrees is named with its value instead of
-  // being given a menu, since there is nothing to choose between. A group of
-  // up to three menus takes half the panel's width where the panel is wide,
-  // so two short groups share a line; beside is how many halves are open on
-  // the line being filled, and decides whether the last block fits there.
+  // One filter under "More filters": a setting's name above a menu of the
+  // values the stored rows hold for it, "All" first.
+  function paramFilter(p) {
+    var id = "pg-param-" + p.key.replace(/[^a-z0-9]+/gi, "-"), current = openFilter().more[p.key];
+    return '<label class="pg-filter' + (current ? " is-used" : "") + '" for="' + id + '"><span>' + esc(p.label) + "</span>" +
+      selectField(id, [{ value: "all", label: "All" }].concat(p.choices), current || "all",
+        'data-param="' + esc(p.key) + '"') + "</label>";
+  }
+
+  // One group under "More filters": its name beside its filters, on a row of its own.
+  function moreGroup(key, name, filters) {
+    return '<div class="pg-more-group" role="group" aria-labelledby="pg-more-' + key + '"><h4 id="pg-more-' + key + '">' +
+      esc(name) + '</h4><div class="pg-filters">' + filters + "</div></div>";
+  }
+
+  var KEPT = "Kept their weights";
+
+  // The filters "More filters" puts away: one for every setting the stored
+  // rows differ in, group by group, then those that ask about the row itself
+  // and not about a setting it was made with: its state and, for a run,
+  // whether it kept its weights.
   function moreFilters(params) {
-    var f = S.filter, beside = 0;
-    var groups = PARAM_GROUPS.map(function (group) {
-      var own = params.filter(function (p) { return p.group === group && p.varies; });
-      if (!own.length) { return ""; }
-      var half = own.length <= 3;
-      beside = half ? (beside + 1) % 2 : 0;
-      return '<div class="pg-more-group' + (half ? " pg-more-half" : "") + '" role="group" aria-labelledby="pg-more-' + group +
-        '"><h4 id="pg-more-' + group + '">' +
-        esc(groupLabel(group)) + '</h4><div class="pg-filters">' + own.map(function (p) {
-          var id = "pg-param-" + p.key.replace(/[^a-z0-9]+/gi, "-");
-          return '<label class="pg-filter' + (f.more[p.key] ? " is-used" : "") + '" for="' + id + '"><span>' + esc(p.label) +
-            "</span>" + selectField(id, [{ value: "all", label: "All" }].concat(p.choices), f.more[p.key] || "all",
-              'data-param="' + esc(p.key) + '"') + "</label>";
-        }).join("") + "</div></div>";
+    var f = openFilter(), list = MORE[S.resultsTab];
+    var groups = list.groups.map(function (group) {
+      var own = params.filter(function (p) { return p.group === group; });
+      return own.length ? moreGroup(group, list.name(group), own.map(paramFilter).join("")) : "";
     }).join("");
-    var same = params.filter(function (p) { return !p.varies; });
-    return '<section class="pg-more" id="pg-more" aria-label="More filters"' + (f.open ? "" : " hidden") + ">" +
-      (groups || '<p class="pg-hint">The stored runs differ in nothing but what the filters above choose.</p>') +
-      (same.length ? '<div class="pg-more-same' + (beside ? " pg-more-half" : "") +
-        '"><p>The same in every stored run that recorded it, so there is nothing to filter by:</p><dl>' +
-        same.map(function (p) { return "<div><dt>" + esc(p.label) + "</dt><dd>" + esc(p.choices[0].label) + "</dd></div>"; }).join("") +
-        "</dl></div>" : "") + "</section>";
+    return '<section class="pg-more" id="pg-more" aria-label="More filters"' + (f.open ? "" : " hidden") + ">" + groups +
+      moreGroup(list.own.toLowerCase(), list.own, stateFilter(f.state) + ("files" in f ? switchFilter("files", KEPT) : "")) +
+      "</section>";
   }
 
+  // A filter of the list on show that is either on or off.
+  function switchFilter(key, name) {
+    return '<label class="pg-filter pg-filter--switch">' +
+      switchControl("pg-f-" + key, openFilter()[key], 'data-filter="' + key + '"') + name + "</label>";
+  }
+
+  // The choices of a first-row menu.
+  function firstRowChoices(menu, rows) {
+    var field = menu.field || menu.key;
+    if (menu.choices) { return menu.choices; }
+    if (menu.every) { return S.fields[field].choices.map(function (c) { return { value: c.value, label: c.label }; }); }
+    return present(rows, menu.key, menu.words || function (value) { return settingWords(field, value); });
+  }
+
+  // The menus of a list's first row, in order.
+  function firstRowMenus(which, rows) {
+    var f = S[FILTER_OF[which]];
+    return FIRST_ROW[which].map(function (menu) {
+      return filterSelect(menu.label, menu.key, firstRowChoices(menu, rows), f[menu.key]);
+    }).join("");
+  }
+
+  // The runs' first row: what a run is, which weights its figures come
+  // from, and whether it is a result at all.
   function runFilters() {
-    var f = S.filter, runs = S.runs || [];
-    var graphWords = function (v) { return (S.fields.graph.choices.filter(function (c) { return c.value === v; })[0] || { label: v }).label; };
-    return filterSelect("Sub-dataset", "subset", "data-filter", SUBSETS.map(function (s) { return { value: s, label: s }; }), f.subset) +
-      filterSelect("Temporal stage", "temporal", "data-filter", present(runs, "temporal", temporalName), f.temporal) +
-      filterSelect("Sensor graph", "graph", "data-filter", present(runs, "graph", graphWords), f.graph) +
-      filterSelect("Weights from", "pass", "data-filter", [{ value: "best", label: "The best pass" },
-        { value: "final", label: "The final pass" }], f.pass) +
-      stateFilter("data-filter", f.state) +
-      '<label class="pg-filter pg-filter--switch">' + switchControl("pg-f-results", f.results, 'data-filter="results"') +
-      "Five seeds or more</label>" +
-      '<label class="pg-filter pg-filter--switch">' + switchControl("pg-f-files", f.files, 'data-filter="files"') +
-      "Kept their weights</label>";
+    return firstRowMenus("runs", S.runs || []) +
+      filterSelect("Weights from", "pass", [{ value: "best", label: "The best pass" },
+        { value: "final", label: "The final pass" }], S.filter.pass) +
+      switchFilter("results", "Five seeds or more");
   }
 
-  function explanationFilters() {
-    var f = S.xfilter;
-    return filterSelect("Method", "method", "data-xfilter", Object.keys(METHODS).map(function (m) {
-      return { value: m, label: METHODS[m] };
-    }), f.method) +
-      filterSelect("What", "scope", "data-xfilter", [{ value: "engine", label: "One engine over time" },
-        { value: "test", label: "The last window of every test engine" }], f.scope) +
-      filterSelect("Sub-dataset", "subset", "data-xfilter", SUBSETS.map(function (s) { return { value: s, label: s }; }), f.subset) +
-      stateFilter("data-xfilter", f.state);
-  }
+  // The explanations' first row: what an explanation is and of which network.
+  function explanationFilters() { return firstRowMenus("explanations", S.explanations || []); }
 
   // "11–20 of 34", between the ways to the page before and the page after.
   function pagerHtml(first, shown, total) {
@@ -3483,9 +3641,7 @@
           '<td title="' + esc(when(x.finished_utc)) + '">' + whenShort(x.finished_utc) + "</td><td>" +
           esc(methodLabel(x)) + "</td><td>" + esc(explainedWhat(x)) + "</td><td>" + esc(x.seed) + "</td>" +
           '<td class="num">' + count(x.windows) + "</td><td>" + esc(x.run_subset || "") + "</td><td>" +
-          esc([stageName(x.run_temporal, x.run_temporal_hidden),
-            runGraphName({ spatial: x.run_spatial, graph: x.run_graph })].filter(Boolean).join(" · ")) +
-          ' <span class="pg-faint">' + esc(whenShort(x.run_finished)) + "</span></td></tr>";
+          esc(explainedNetwork(x)) + ' <span class="pg-faint">' + esc(whenShort(x.run_finished)) + "</span></td></tr>";
       }).join("") + "</tbody></table></div>";
   }
 

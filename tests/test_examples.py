@@ -671,7 +671,8 @@ def test_example_preprocessing_story(loaded, changes):
     assert opening["name"] == "Engine histories and remaining-life answers"
     assert opening["example"]["source"] == "train_FD001.txt"
     assert opening["example"]["label_state"] == "uncapped"
-    assert opening["summary"] == ""
+    # A step is its name, its picture and its value; what it does is behind its i, not in a line under the name.
+    assert all("summary" not in step and "aside" not in step for step in answer["steps"])
     assert "uncapped remaining-life label" in opening["columns"]
     sample = opening["example"]["rows"]
     assert sample == [{"engine": 1, "cycle": 1, "reading": 641.82, "life": 191},

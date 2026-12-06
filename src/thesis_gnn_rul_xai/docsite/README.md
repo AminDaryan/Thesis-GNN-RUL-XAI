@@ -765,6 +765,15 @@ rather than for an examiner:
   scale to any window, take the page's own colours in both the light and the
   dark themes, carry text you can select and search, and can animate. A
   generated image does none of those.
+- **The mark in the top bar draws what the site is about.** A blue tile holds
+  three sensors joined in a graph, one of them drawn as a ring: the sensor an
+  explanation picks out. It replaced three small dots in three colours on
+  2026-11-16, when the author asked for a better logo. The tile is 28 pixels
+  square with the corner of a control, 6 pixels, and takes the accent colour of
+  whichever theme is on. The browser tab's icon, the `<link rel="icon">` line of
+  `shell.html`, repeats the same shapes in the light theme's two colours,
+  because a tab's icon cannot read the page's settings. A test compares the two
+  drawings, so one cannot be changed without the other.
 
 ---
 
