@@ -1907,13 +1907,30 @@ button.pg-vstep-value:hover { text-decoration: underline; }
 .pg-fig10-count { font-size: 13px; color: var(--ink-soft); line-height: 1.5; margin: 4px 0; }
 .ev-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0; }
 .ev-layout { display: flex; gap: 4px; }
-.ev-layout [aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.ev-layout [aria-pressed="true"], .ev-tools [aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+/* The 3D button and the question mark with the drawing's notes stand at the right end of the controls. In a row
+   of controls the question mark needs none of the room it borrows from a line of text elsewhere. */
+.ev-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.ev-help { margin-left: 0; }
+.ev-help .pg-info-button { margin: 0; }
 .ev-walk-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
 .ev-walk-picker select { min-width: 0; max-width: 100%; flex: 1 1 360px; padding: 6px; background: var(--page); border: 1px solid var(--line-strong); border-radius: 5px; }
 .ev-scroll { overflow-x: auto; margin: 8px 0; border-bottom: 1px solid var(--line); }
 /* Keep the drawing close to its designed size so the selected sensor's text
    remains nearby; the surrounding explanation card still spans the page. */
 .ev-drawing { display: block; width: 100%; min-width: 820px; max-width: 1000px; height: auto; margin: 0 auto; }
+/* The 3D engine: the model on a canvas, and over it the same markers as on the flat drawing, at the same size.
+   Dragging turns it, sideways on a touch screen too while an up-and-down drag still scrolls the page; once the
+   stage is wider than its room, a finger scrolls it in both directions and does not turn it. */
+.ev-stage { position: relative; min-width: 820px; max-width: 1000px; margin: 0 auto; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.ev-stage.is-wide { touch-action: pan-x pan-y; }
+.ev-stage.is-turning { cursor: grabbing; }
+.ev-stage.is-turning .ev-node { pointer-events: none; }
+.ev-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ev-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.ev-over { position: relative; }
+.ev-stage .ev-drawing { min-width: 0; max-width: none; }
+.ev-turning .ev-rail { stroke-linejoin: round; stroke-linecap: round; }
 .ev-machine { fill: var(--panel-2); stroke: var(--fig-axis); stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
 .ev-casing { fill: var(--panel-2); }
 .ev-part { fill: var(--line-strong); fill-opacity: .4; }
@@ -1956,6 +1973,8 @@ button.pg-vstep-value:hover { text-decoration: underline; }
 .ev-symbol { font: 600 16px var(--sans); fill: var(--ink); text-anchor: middle; stroke: var(--fig-bg); stroke-width: 2.5; paint-order: stroke; }
 .ev-value { font: 15px var(--sans); fill: var(--ink-soft); text-anchor: middle; stroke: var(--fig-bg); stroke-width: 4; paint-order: stroke; }
 .ev-details { border-top: 1px solid var(--line); padding-top: 12px; margin: 12px 0; max-width: 100%; }
+/* Until a marker or a walk is chosen there is nothing to say under the drawing, and no rule is drawn for it. */
+.ev-details:empty { border-top: 0; padding-top: 0; margin: 0; }
 .ev-details p { max-width: var(--measure); margin: 8px 0; }
 .ev-walk-steps { display: flex; gap: 10px; align-items: center; overflow-x: auto; padding-bottom: 8px; }
 .ev-walk-steps div { min-width: 155px; padding: 8px 12px; background: var(--panel); border-left: 3px solid var(--accent); }

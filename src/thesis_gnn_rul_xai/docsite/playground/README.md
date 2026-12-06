@@ -1821,6 +1821,177 @@ documentation page takes, so on the Data page the engine fits wherever the
 other figures fit. Until 2026-11-15 its least was 860, and 38 pixels of it
 were out of sight there, in a box 822 wide.
 
+**The engine in three dimensions.** A button named 3D stands at the right end
+of the panel's controls while the engine cutaway is the chosen layout; the
+graph layout has no engine to turn and no such button. Chosen, it replaces the
+flat drawing by a solid model of the same engine, which the reader can turn.
+The author asked for it on 2026-11-15. `engine-3d.js` makes the model from the
+flat drawing's own outlines, the table `machine` in `engine-view.js`, so the
+two cannot disagree about where a part begins or ends. Every outline is turned
+about the centre line, the way a lathe turns a profile into a round body. The
+core's shaft shows it with numbers. Its outline is the strip 11 to 19 units
+from the centre line, between 648 and 800 along the engine. In the model every
+corner of that part lies 11 or 19 units from the centre line, at 648 or at
+800, which is a tube.
+
+What is whole and what is cut is this project's choice (assumption A-31). The
+parts that turn with a shaft are whole: the fan, the two compressors, the
+core's shaft and the two turbines. The parts that stand still are cut along
+the plane of the flat drawing. They are the two casings, which are the outer
+shell round the fan, ending over the combustor, and the shell round the core;
+the combustor; and the cone behind the last turbine. They keep the half behind
+that plane, and a flat face closes them there, which is the flat drawing's own
+outline. So what the model shows in that plane is the flat drawing, with the
+parts that turn standing out of it whole. Where the flat drawing has one
+four-cornered shape for a row of blades, the model has separate thin blades:
+20 on the fan and 18 to 22 in each of the other 17 rows, 356 in all. Blades
+that do not turn, the vanes, stand beside those rows at 15 places; each place
+has 13 thin plates, set round the half of the ring behind the plane. How many
+there are and how far each is twisted were chosen for how the picture reads.
+They are not counts or angles of the engine, which no source this project
+holds gives.
+
+**Where a point of the model lands in the picture.** A view is two angles: a
+turn, which is how far the intake is turned towards the reader, and a lean,
+which is how far the top leans towards the reader when the engine is seen from
+the side. The lean has two parts. Eight degrees of it are the reader looking
+down on the engine, which never changes, so that a ring shows as an ellipse
+and not as a line. What the lean has beyond those 8 degrees rolls the engine
+about its own centre line, before it is turned. The model opens turned by 32
+degrees with a lean of 8, so the engine is not rolled at all and the 8 degrees
+are the look down. From the side with a lean of 0 the engine is rolled 8
+degrees the other way, the look down undoes exactly that, and the view is the
+flat drawing. Nothing gets smaller with distance, so a length in the model is
+the same length in the flat drawing's units wherever it lies.
+
+Nf's leader shows the arithmetic. In the flat drawing it ends at (310, 340),
+which is 10 units below the centre line at 330. That is inside the fan's hub,
+which reaches 34 units from the centre line there. The hub is whole in the
+model and would hide that point, so the point is brought straight towards the
+reader onto the hub's surface, by the square root of 34² − 10², which is 32.5
+units. In the first view it lands at
+
+```
+across = 599 + 0.8480 × (310 − 599) + 0.5299 × 32.5
+       = 599 − 245.1 + 17.2                           = 371.1
+down   = 330 − (0.0738 × (310 − 599) + 0.9903 × (−10) − 0.1180 × 32.5)
+       = 330 − (−21.328 − 9.903 − 3.835)              = 365.1
+```
+
+Here 599 is the place the model turns about, half-way between the front lip of
+the outer casing at 92 and the tip of the cone at 1,106, and 330 the height of
+the centre line. The multipliers are what a turn by 32 degrees and a look down
+by 8 come to, with no roll. 0.8480 and 0.5299 are the cosine and the sine of
+32 degrees, and 0.9903 is the cosine of 8 degrees. The sine of 8 degrees is
+0.1392: times 0.5299 it gives 0.0738, and times 0.8480 it gives 0.1180. With
+the multipliers rounded to the four digits printed, the three terms of the
+second line add up to −35.066, and 330 less that is 365.066; with all their
+digits the code gets 365.052. Both are 365.1, which is what the page writes.
+It draws the leader from the marker at (268, 580), which has not moved, to
+(371.1, 365.1). `tests/test_examples.py` does this arithmetic and holds both
+numbers. Three of the fourteen leaders are brought forward this way, those of
+Nf, NRf and Nc, the three that end on a shaft. Nc's ends 15 units below the
+centre line on a shaft 19 units in radius, so it comes forward by the square
+root of 19² − 15², 11.7 units. The other eleven end in the plane of the flat
+drawing, where they did.
+
+From the side, no part stands between any of the fourteen ends and the reader.
+In a turned view a part that is whole can. In the first view that is so for
+three ends: the high-pressure compressor stands 19.1 and 15.2 units in front
+of those of Ps30 and Nc, and the fan 41.1 units in front of BPR's. The dot is
+drawn all the same, and then appears to lie on the part in front of it.
+`tests/test_examples.py` finds these three by testing, for each end, whether
+the straight line from it to the reader meets a surface of the model.
+
+**What turns and what stays.** The fourteen markers, their numbers and the
+lines between them stay exactly where the flat drawing has them. A reader who
+has learned where T30 stands finds it there, and the graph's lines do not
+change with the view; a test compares the markers of the two pictures and
+finds them equal. Only the end of each leader moves, with its dot, to where
+the point it locates lies in the turned model. The brackets and the names
+under the engine and the words on the flows lie in the plane the engine is cut
+along and turn with it.
+
+The names show while the engine is seen about as the flat drawing or the first
+view shows it. They are at full strength for a turn between −9 and 33 degrees
+and a lean between −15 and 34, and gone from a turn of −14 or of 36 and from a
+lean of −20 or of 39 outwards; in between they fade. Each of the four outer
+numbers is the last whole degree before something goes wrong. Turned to −14.76
+degrees with a lean of 0, the last line of "Low-pressure turbine" runs under
+the W31 marker, which does not move. Turned to 36.72 with a lean of 39,
+"Combustor" and the "pressure" beside it overlap. Leaned to −20.02 with a turn
+of −7, or to 39.24 with a turn of 20, a bracket lies on the engine. Those were
+found by working out where every name and bracket lands in a view, with the
+widths of the words as the browser Chromium draws them in the font Inter, and
+counting two things as touching once they overlap by more than 1.2 of the
+drawing's units. Of the 29,160 views a whole number of degrees apart, 360
+turns by 81 leans, the names show in 2,842, and of the views a tenth of a
+degree apart in 293,911. In none of either did a name or a bracket touch a
+marker, another name or the engine. `tests/test_examples.py` holds those
+limits of turn and lean and those counts of views. The four angles, and the
+finding that nothing touches, come from one run on 2026-11-15 of scripts that
+are not part of this repository, so they cannot be recomputed from it.
+
+The markers belong to the plane of the cut too. How squarely it faces the
+reader is one number: 1 from the side, 0 when the plane is seen edge-on, below
+0 from behind, and 0.84 in the first view. The markers, their leaders and the
+graph's lines fade as that number falls from 0.55 to 0.30, which with the
+first view's lean is at a turn of 56 to 72 degrees. From the front and from
+behind the engine is shown alone.
+
+**How it is turned.** Dragging turns it, by 0.4 degrees for each pixel
+sideways and by 0.25 for each pixel up or down: all the way round sideways,
+and up or down as far as a lean of 40 degrees either way, which from the first
+view's lean of 8 is 32 degrees one way and 48 the other. The arrow keys turn
+it by 10 and by 6 degrees while the picture, or a marker on it, holds the
+keyboard; the up key leans the top towards the reader, as a drag downwards
+does. Home, or a double click, returns it to its first view. The 3D chart of
+the values is turned the same way, by the same steps. Chosen with the button,
+the model starts side-on, where it coincides with the flat drawing, and turns
+to its first view in 0.65 seconds; a reader whose computer asks for less
+motion gets the first view at once. The choice is kept while the page stays
+open, so the next explanation opens the same way. On a touch screen an
+up-and-down drag is left to the browser, which scrolls the page with it, so a
+finger turns the model with a drag that starts sideways. The picture is never
+narrower than the flat drawing's 820 pixels. On a screen narrower than that it
+scrolls sideways, and a finger then scrolls it and does not turn it.
+
+**How it is drawn.** The model is 31,685 corners joined into 43,674 triangles,
+built once when 3D is first chosen. It is drawn with WebGL, the part of a
+browser that hands triangles to the computer's graphics card; no library is
+loaded. Each picture is drawn in three steps. First the colours: a surface
+turned away from a light above the reader's left shoulder is drawn darker, and
+the pale fill of the bypass duct, the room between the two casings, is laid
+over them at a tenth of its strength, as in the flat drawing, so what lies
+behind it still shows. Then the outlines, as the flat drawing has them. For
+these the model is drawn a second time into a picture the reader never sees,
+which records for every pixel which way the surface there faces and how far
+away it is. A line is drawn wherever either of the two changes abruptly from
+one pixel to the next, which is where one body ends in front of another, or
+where a surface folds sharply. Last comes the flat drawing's line work, the
+arrows of the air, the pipes and the flame, in the plane of the cut and hidden
+by whatever stands in front of it; it is left out once that plane is turned
+away from the reader. The colours are the flat drawing's and follow the page's
+theme. A model whose tab is not the chosen one has no room to be drawn in. It
+is drawn when its tab is chosen, and again whenever the room it is given
+changes size. A browser that cannot draw the model keeps the flat drawing and
+says so in one line.
+
+**The question mark.** Until 2026-11-15 four notes and three links stood under
+the drawing. The author asked for them to go from there, or to stand behind a
+"?". They now open from a question mark at the right end of the controls,
+beside the 3D button: what a marker's strength means and the largest value it
+is scaled to, what the lines mean, what circles and rounded boxes stand for,
+that the placement is schematic and that a strong share does not locate a
+fault, and the links to NASA's two sources and to the engine-overlay
+assumption (A-31). Over the 3D engine a fifth note says how to turn it, and
+that a finger scrolls the picture where it is wider than the screen. The card
+opens while the pointer or the keyboard is on the question mark, and stays
+open once it is chosen, like the page's other information cards. Escape closes
+it. Under the drawing the meaning of the two colours is left, what is said
+about a marker or a saved walk once one is chosen, and one line each when the
+browser cannot draw the model or the saved graph could not be read.
+
 The engine and graph views show the same stored values, with the same colour
 and width scales. Positive shares are blue and negative shares orange; the
 strongest absolute value across all explained windows sets the marker scale.

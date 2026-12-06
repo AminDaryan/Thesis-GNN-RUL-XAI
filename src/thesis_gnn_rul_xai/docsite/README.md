@@ -55,6 +55,8 @@ and `scripts/explain.py`, but what they compute is theirs, stored by them in
 | `notebooks.py` | Turns a notebook into HTML for reading, and starts JupyterLab for running. |
 | `playground/` | The playground's Python, in five files: its settings and their checks, what the Design tab shows, the commands, the stored runs, and the job queue. Its own README says which file holds what. |
 | `assets/playground.js` | The playground page: its form, its job list, its charts. |
+| `assets/engine-view.js` | The drawing of the engine with a marker for each sensor, on the Data page and under Explain predictions. |
+| `assets/engine-3d.js` | The same engine as a solid model that can be turned, made from the outlines of `engine-view.js`. |
 | `assets/shell.html` | The page the browser loads first: a menu, a search box, and an empty middle. |
 | `assets/app.css` | How it looks. The settings at the top decide it; the rules below only apply them. |
 | `assets/app.js` | What happens when you click something. |

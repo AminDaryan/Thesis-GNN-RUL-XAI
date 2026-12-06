@@ -225,6 +225,263 @@ console.log(JSON.stringify({box: html.match(/viewBox="([^"]+)"/)[1], parts, all:
     assert drawing["key"] == ["on the fan\u2019s shaft, speed Nf", "on the core\u2019s shaft, speed Nc"]
 
 
+def test_example_3d_engine_is_the_flat_drawings_outlines_turned_about_the_axis():
+    """The core's shaft, a strip 11 to 19 units from the axis, becomes a tube of those two radii; the casings keep their far half."""
+    import json
+    import math
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is needed to check the browser's 3D engine.")
+    # A corner of the model is eight numbers: where it is (along the engine, up from the axis, towards the reader),
+    # which way its surface faces, what it is drawn as, and which part of the engine it belongs to.
+    script = r"""
+const E = require('./src/thesis_gnn_rul_xai/docsite/assets/engine-view.js').ThesisEngineView;
+const T = require('./src/thesis_gnn_rul_xai/docsite/assets/engine-3d.js').ThesisEngine3D;
+const m = T.model(E.machine), n = m.v.length / 8, towards = {}, core = {radii: new Set(), ends: new Set()};
+let casing = -Infinity, cut = new Set(), reach = 0, crooked = 0;
+for (let i = 0; i < n; i++) {
+  const [x, y, z, fx, fy, fz, material, part] = m.v.slice(i * 8, i * 8 + 8), name = T.PARTS[part];
+  reach = Math.max(reach, Math.hypot(y, z));
+  if (Math.abs(Math.hypot(fx, fy, fz) - 1) > 1e-6) { crooked++; }
+  if (material === 0) { casing = Math.max(casing, z); }
+  if (material === 2 || material === 3) { cut.add(z); }
+  if (material === 1) {
+    towards[name] = towards[name] || [0, 0];
+    towards[name] = [Math.min(towards[name][0], z), Math.max(towards[name][1], z)];
+    if (name === 'core') { core.radii.add(+Math.hypot(y, z).toFixed(6)); core.ends.add(x); }
+  }
+}
+// The corners of the bodies, without the line work and the tint: how far they reach along the engine, and which of
+// them are vanes, which are drawn in the line colour.
+const bodies = [...new Set(m.solid)], plates = bodies.filter(i => m.v[i * 8 + 6] === 4);
+const span = bodies.reduce((s, i) => [Math.min(s[0], m.v[i * 8]), Math.max(s[1], m.v[i * 8])], [Infinity, -Infinity]);
+// A vane's plate is ten corners in a row, and the first and the fifth are the two ends of its foot.
+const feet = plates.slice().sort((a, b) => a - b).filter((i, k) => k % 10 === 0)
+  .map(i => [m.v.slice(i * 8, i * 8 + 3), m.v.slice((i + 4) * 8, (i + 4) * 8 + 3)]);
+// How far round from straight below the axis each plate stands, in degrees, from the middle of those two ends.
+const ring = feet.map(([a, b]) => Math.round(Math.abs(Math.atan2(-(a[2] + b[2]), -(a[1] + b[1]))) * 180 / Math.PI * 1e6) / 1e6);
+// How far each plate is turned out of the engine's direction as it is built, in radians: the two ends lie on a
+// circle of radius r, and the arc between them over the plate's length along the engine is the tangent of that angle.
+const turned = feet.map(([a, b]) => { const r = Math.hypot(a[1], a[2]);
+  return Math.atan(r * Math.asin((a[1] * b[2] - a[2] * b[1]) / (r * r)) / (b[0] - a[0])); });
+console.log(JSON.stringify({corners: n, triangles: [m.solid.length / 3, m.clear.length / 3, m.drawn.length / 3], span,
+  largest: Math.max(...[m.solid, m.clear, m.drawn].map(list => list.reduce((a, b) => Math.max(a, b), 0))),
+  reach, crooked, casing, cut: [...cut], towards, radii: [...core.radii].sort((a, b) => a - b), ends: [...core.ends].sort((a, b) => a - b),
+  side: T.place({az: 0, tilt: 0}, [648, 19, 0]), first: T.FIRST, rows: T.turn(T.FIRST),
+  flat: T.turn({az: 0, tilt: 0}), leaned: T.turn({az: 0, tilt: 20}),
+  blades: Object.fromEntries(E.machine.filter(g => T.BLADES[g.part]).map(g => [g.part, {
+    rows: g.pieces.filter(p => p.role === 'rows').reduce((n, p) => n + p.count, 0) + g.pieces.filter(p => p.role === 'blade').length,
+    each: T.BLADES[g.part].count, lean: [0, 1].map(s => Math.round(T.BLADES[g.part].lean(s) * 180 / Math.PI))}])),
+  fades: E.fades,
+  shows: [[0, 0], [32, 8], [-9, 8], [-11.5, 8], [-14, 8], [33, 8], [34.5, 8], [36, 8], [0, -15], [0, -17.5], [0, -20],
+    [0, 34], [0, 36.5], [0, 39], [-11.5, -17.5]].map(v => E.namesShow({az: v[0], tilt: v[1]})),
+  views: (() => { let all = 0, named = 0; for (let az = -180; az < 180; az++) { for (let tilt = -40; tilt <= 40; tilt++) {
+    all++; if (E.namesShow({az, tilt}) > 0) { named++; } } } return [all, named]; })(),
+  tenths: (() => { let all = 0, named = 0; for (let az = -1800; az < 1800; az++) { for (let tilt = -400; tilt <= 400; tilt++) {
+    all++; if (E.namesShow({az: az / 10, tilt: tilt / 10}) > 0) { named++; } } } return [all, named]; })(),
+  vanes: [E.machine.reduce((n, g) => n + g.pieces.filter(p => p.role === 'vanes').reduce((k, p) => k + p.places.length, 0), 0),
+    T.VANES.count, T.VANES.lean(), plates.length / 10, plates.reduce((z, i) => Math.max(z, m.v[i * 8 + 2]), -Infinity),
+    ring, [Math.min(...turned), Math.max(...turned)]]}));
+"""
+    result = subprocess.run([node, "-e", script], cwd=root, text=True, encoding="utf-8",
+                            capture_output=True, check=True)
+    model = json.loads(result.stdout)
+
+    # The core's shaft is written "M648,11 L800,11 L800,19 L648,19 Z": a strip 11 to 19 units from the axis between
+    # 648 and 800. Turned about the axis it is a tube: every one of its corners is 11 or 19 units from the axis.
+    assert model["radii"] == [11, 19] and model["ends"] == [648, 800]
+    # What turns with a shaft is whole: it comes as far towards the reader as it goes away. What stands still keeps
+    # the half behind the flat drawing's plane, and the faces that close it lie in that plane.
+    towards = {name: [round(z, 1) for z in span] for name, span in model["towards"].items()}
+    assert towards == {"fan": [-135, 135], "lpc": [-75.7, 75.7], "hpc": [-61.5, 61.5], "core": [-19, 19],
+                       "hpt": [-55.6, 55.6], "lpt": [-68.2, 68.2], "burner": [-65.1, 0]}
+    assert model["casing"] < 1e-9 and model["cut"] == [0]
+    # Nothing reaches further from the axis than the outer casing does in the flat drawing, 166 units.
+    assert round(model["reach"], 6) == 166
+    # Along the engine the bodies run from the front lip of the outer casing at 92 to the tip of the cone at 1,106.
+    # The model turns about the point half-way between the two, 599.
+    assert model["span"] == [92, 1106] and (92 + 1106) / 2 == 599
+    # A corner is named by a number below 65,536, the most a browser is sure to accept, and every facing has length one.
+    assert model["corners"] == 31685 and model["corners"] < 65536
+    assert model["triangles"] == [41384, 84, 2206] and sum(model["triangles"]) == 43674
+    assert model["largest"] == model["corners"] - 1 and model["crooked"] == 0
+    # The blades are a choice of this drawing (assumption A-31): how many rows of blades each part has is the flat
+    # drawing's, how many blades stand in a row and how far each is turned out of the engine's direction, in
+    # degrees, is not taken from any source.
+    assert model["blades"] == {
+        "fan": {"rows": 1, "each": 20, "lean": [20, 48]}, "lpc": {"rows": 4, "each": 18, "lean": [24, 36]},
+        "hpc": {"rows": 7, "each": 20, "lean": [24, 36]}, "hpt": {"rows": 2, "each": 22, "lean": [-26, -36]},
+        "lpt": {"rows": 4, "each": 20, "lean": [-26, -38]}}
+    assert sum(part["rows"] * part["each"] for part in model["blades"].values()) == 356
+    assert sum(part["rows"] for name, part in model["blades"].items() if name != "fan") == 17
+    # Vanes, blades that do not turn, stand beside those rows at 15 places along the engine: 13 thin plates at each,
+    # 195 in the model, of ten corners each.
+    places, each, lean, plates, front, ring, turned = model["vanes"]
+    assert (places, each, plates) == (15, 13, 195) and 15 * 13 == 195
+    # At every place they are set round the half of the ring behind the flat drawing's plane, 15 degrees apart from
+    # straight below the axis, round the far side, to straight above it.
+    assert ring == [15 * v for v in range(13)] * 15
+    # Each is turned 0.35 radians, 20.05 degrees, out of the engine's direction, and is built so: with the sign the
+    # compressors' blades have above, and not the turbines'.
+    assert (lean, round(math.degrees(lean), 2)) == (0.35, 20.05)
+    assert turned == pytest.approx([0.35, 0.35], abs=1e-9)
+    # The first and the last plate stand in the flat drawing's plane and are 3 units long, so a turned edge of
+    # theirs comes 1.5 * tan(0.35) = 0.548 units in front of it.
+    assert round(front, 3) == round(1.5 * math.tan(0.35), 3) == 0.548
+    # Seen from the side the model is the flat drawing: the tube's outer edge stands at height 330 - 19 = 311.
+    assert model["side"] == [648, 311, 0]
+    # A view is a turn and a lean, and the lean counts the reader's fixed look down of 8 degrees in. Side-on with a
+    # lean of 0 the picture is the flat drawing, so nothing is turned at all; with a lean of 20 the top leans 20
+    # degrees towards the reader, 8 of them the look down and 12 a roll of the engine about its centre line.
+    for row, expected in zip(model["flat"], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], strict=True):
+        assert row == pytest.approx(expected, abs=1e-12)
+    lean = math.radians(8 + 12)
+    for row, expected in zip(model["leaned"], [[1, 0, 0], [0, math.cos(lean), -math.sin(lean)],
+                                               [0, math.sin(lean), math.cos(lean)]], strict=True):
+        assert row == pytest.approx(expected, abs=1e-12)
+    # The view it opens in: turned by 32 degrees with a lean of 8, which is the look down alone and no roll.
+    assert model["first"] == {"az": 32, "tilt": 8}
+    turn, look = math.radians(32), math.radians(8)
+    by_hand = [[math.cos(turn), 0, math.sin(turn)],
+               [math.sin(turn) * math.sin(look), math.cos(look), -math.cos(turn) * math.sin(look)],
+               [-math.sin(turn) * math.cos(look), math.sin(look), math.cos(turn) * math.cos(look)]]
+    for row, expected in zip(model["rows"], by_hand, strict=True):
+        assert row == pytest.approx(expected, abs=1e-12)
+    assert [[round(v, 4) for v in row] for row in model["rows"]] == [
+        [0.848, 0, 0.5299], [0.0738, 0.9903, -0.118], [-0.5248, 0.1392, 0.8398]]
+    assert (round(0.1392 * 0.5299, 4), round(0.1392 * 0.8480, 4)) == (0.0738, 0.1180)
+    # The last of those numbers says how squarely the plane the engine is cut along faces the reader: 0.84 in the
+    # first view. The markers fade as it falls from 0.55 to 0.30, which with this lean is at a turn of 56 to 72 degrees.
+    assert round(model["rows"][2][2], 2) == 0.84
+    assert model["fades"]["markers"] == [0.3, 0.55]
+    assert [round(math.degrees(math.acos(facing / math.cos(look)))) for facing in (0.55, 0.3)] == [56, 72]
+    # The names under the engine show in a range of turns and of leans, in degrees: full between the two inner
+    # numbers, gone outside the two outer ones. Both the flat drawing's view and the first view lie inside.
+    assert model["fades"]["names"] == {"turn": [-14, -9, 33, 36], "lean": [-20, -15, 34, 39]}
+    assert model["shows"][:2] == [1, 1]
+    # Turned from the first view: full at -9 and at 33 degrees, half-way at -11.5 and at 34.5, gone at -14 and at 36.
+    # Half-way is 0.5 because the fade is smooth at both ends: 0.5 * 0.5 * (3 - 2 * 0.5) = 0.5.
+    assert model["shows"][2:8] == pytest.approx([1, 0.5, 0, 1, 0.5, 0])
+    # Leaned, seen from the side: full at -15 and at 34 degrees, half-way at -17.5 and at 36.5, gone at -20 and at 39.
+    assert model["shows"][8:14] == pytest.approx([1, 0.5, 0, 1, 0.5, 0])
+    # Half-way in both at once is a quarter.
+    assert model["shows"][14] == pytest.approx(0.25)
+    # Of the views a whole number of degrees apart, 360 turns by 81 leans, the names show in 49 by 58: turns of
+    # -13 to 35 and leans of -19 to 38. A turn of 180 degrees is the same view as one of -180 and is counted once.
+    assert model["views"] == [360 * 81, 49 * 58] == [29160, 2842]
+    assert (len(range(-13, 36)), len(range(-19, 39))) == (49, 58)
+    # A tenth of a degree apart, 3,600 turns by 801 leans, they show in 499 by 589. Both pairs of counts come from
+    # asking the page's own rule about every one of those views.
+    assert model["tenths"] == [3600 * 801, 499 * 589] == [2883600, 293911]
+    assert (10 * (36 + 14) - 1, 10 * (39 + 20) - 1) == (499, 589)
+
+
+def test_example_3d_engine_brings_a_shafts_leader_onto_the_shafts_surface():
+    """Nf's leader ends 10 units below the axis, inside a hub 34 units in radius, so its end comes 32.5 units towards the reader."""
+    import json
+    import math
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is needed to check the browser's 3D engine.")
+    script = r"""
+const E = require('./src/thesis_gnn_rul_xai/docsite/assets/engine-view.js').ThesisEngineView;
+const T = require('./src/thesis_gnn_rul_xai/docsite/assets/engine-3d.js').ThesisEngine3D;
+const out = {};
+for (const [name, where] of Object.entries(E.locations)) {
+  const point = T.anchor(E.machine, where.anchor);
+  out[name] = {flat: where.anchor, at: where.at, surface: T.reach(E.machine, where.anchor[0]), point,
+    side: T.place({az: 0, tilt: 0}, point), first: T.place(T.FIRST, point)};
+}
+// The leaders as the page draws them in the first view, with every marker standing out.
+const spot = point => T.place(T.FIRST, point).slice(0, 2).map(v => +v.toFixed(1));
+const pins = Object.fromEntries(Object.entries(out).map(([name, o]) => [name, o.point]));
+out.drawn = E.turning(Object.keys(E.locations), () => true, pins, spot, 1, 1);
+out.away = E.turning(Object.keys(E.locations), () => true, pins, spot, 0, 0);
+// Which ends a body of the model stands in front of in a view. A ray leaves the end towards the reader, whose
+// direction is the third row of the view's turn, and is tried against every triangle of the solid bodies.
+const m = T.model(E.machine), at = (i, k) => m.v[m.solid[i] * 8 + k];
+function behind(view) {
+  const d = T.turn(view)[2], found = {};
+  for (const [name, o] of Object.entries(pins)) {
+    let near = Infinity, part = null;
+    for (let i = 0; i < m.solid.length; i += 3) {
+      const a = [at(i, 0), at(i, 1), at(i, 2)];
+      const e1 = [at(i + 1, 0) - a[0], at(i + 1, 1) - a[1], at(i + 1, 2) - a[2]];
+      const e2 = [at(i + 2, 0) - a[0], at(i + 2, 1) - a[1], at(i + 2, 2) - a[2]];
+      const p = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]];
+      const det = e1[0] * p[0] + e1[1] * p[1] + e1[2] * p[2];
+      if (Math.abs(det) < 1e-12) { continue; }
+      const t = [o[0] - a[0], o[1] - a[1], o[2] - a[2]], u = (t[0] * p[0] + t[1] * p[1] + t[2] * p[2]) / det;
+      if (u < 0 || u > 1) { continue; }
+      const q = [t[1] * e1[2] - t[2] * e1[1], t[2] * e1[0] - t[0] * e1[2], t[0] * e1[1] - t[1] * e1[0]];
+      const v = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / det;
+      if (v < 0 || u + v > 1) { continue; }
+      const far = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / det;
+      // Closer than 0.75 units is the surface the end itself lies on.
+      if (far > 0.75 && far < near) { near = far; part = T.PARTS[at(i, 7)]; }
+    }
+    if (part !== null) { found[name] = [part, +near.toFixed(1)]; }
+  }
+  return found;
+}
+out.behind = {side: behind({az: 0, tilt: 0}), first: behind(T.FIRST)};
+console.log(JSON.stringify(out));
+"""
+    result = subprocess.run([node, "-e", script], cwd=root, text=True, encoding="utf-8",
+                            capture_output=True, check=True)
+    placed = json.loads(result.stdout)
+    drawn, away, behind = placed.pop("drawn"), placed.pop("away"), placed.pop("behind")
+
+    # The fan's hub reaches 34 units from the axis at x = 310, and Nf's leader ends 10 units below the axis there.
+    # The hub is whole in the model and would hide that end, so it is brought onto the hub's surface.
+    nf = placed["Nf"]
+    assert nf["flat"] == [310, 340] and nf["surface"] == 34
+    assert nf["point"] == pytest.approx([310, -10, math.sqrt(34 ** 2 - 10 ** 2)])
+    assert round(nf["point"][2], 1) == 32.5
+    # The core's shaft is 19 units in radius where Nc's leader ends 15 units below the axis.
+    assert placed["Nc"]["surface"] == 19
+    assert placed["Nc"]["point"][2] == pytest.approx(math.sqrt(19 ** 2 - 15 ** 2))
+    assert (round(placed["NRf"]["point"][2], 1), round(placed["Nc"]["point"][2], 1)) == (29.0, 11.7)
+    # Only the three leaders that end on a shaft are moved; the other eleven end in the plane of the flat drawing.
+    assert sorted(name for name, p in placed.items() if p["point"][2] > 0) == ["NRf", "Nc", "Nf"]
+    for p in placed.values():
+        # From the side every end is where the flat drawing has it, however far it was brought forward.
+        assert p["side"][:2] == pytest.approx(p["flat"])
+    # Where Nf's end lands in the first view, term by term: 599 is the place the model turns about, half-way
+    # between the front lip of the outer casing at 92 and the tip of the cone at 1,106, and 330 the height of its axis.
+    across = 599 + 0.8480 * (310 - 599) + 0.5299 * 32.5
+    terms = [0.0738 * (310 - 599), 0.9903 * (-10), -0.1180 * 32.5]
+    assert [round(term, 3) for term in terms] == [-21.328, -9.903, -3.835] and round(sum(terms), 3) == -35.066
+    down = 330 - sum(terms)
+    assert (round(across, 1), round(down, 3), round(down, 1)) == (371.1, 365.066, 365.1)
+    assert [round(v, 1) for v in nf["first"][:2]] == [371.1, 365.1]
+    # Those multipliers are rounded to four digits. With all their digits the code gets 365.052, not 365.066; both
+    # are the 365.1 the page writes.
+    assert round(nf["first"][1], 3) == 365.052
+    # The page draws the leader from the marker, which stays at its place in the flat drawing, to that point.
+    assert nf["at"] == [268, 580]
+    assert '<path class="ev-leader" opacity="0.8" d="M268 580 L371.1 365.1"/>' in drawn
+    assert drawn.count('class="ev-leader"') == 14 and drawn.count('class="ev-anchor"') == 14
+    assert ">Fan</text>" in drawn and ">Core exhaust</text>" in drawn
+    # Turned so far that the cut side no longer faces the reader, nothing of this is drawn.
+    assert away == ""
+    # Seen from the side, no body of the model stands between any of the fourteen ends and the reader. In the first
+    # view one does for three of them: the high-pressure compressor, 19.1 and 15.2 units in front of the ends of
+    # Ps30 and Nc, and the fan, 41.1 units in front of BPR's. The page draws those three dots over that body.
+    assert behind["side"] == {}
+    assert behind["first"] == {"Ps30": ["hpc", 19.1], "Nc": ["hpc", 15.2], "BPR": ["fan", 41.1]}
+
+
 def test_example_engine_markers_hide_none_of_the_paper_graphs_connections():
     """The line from T30's marker to T50's passes 33.9 units above phi's box, and no connection runs behind a marker."""
     import json

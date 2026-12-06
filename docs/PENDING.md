@@ -412,6 +412,72 @@ stated as open, and the finding written; then this entry deleted.
 
 ---
 
+## P-37 — The 3D engine has been seen in one browser, drawn without a graphics card
+
+Under Explain predictions a button named 3D shows the engine as a solid model
+that can be turned (`assets/engine-3d.js`, added on 2026-11-15). Its numbers
+are tested: the model's corners, where a point lands, which three leaders'
+ends are brought forward and that no marker moves. What a browser makes of it
+is not. It was looked at in Chromium 153 only, on a machine without a graphics
+card, where the browser draws with its own software in the card's place. There
+it was driven the way a reader would, 37 checks in all, covering the button,
+dragging, the arrow keys, selecting a marker, the slider, both layouts, both
+themes, the notes behind the question mark, a walk explanation, the Engine tab
+chosen after the model was put there, a phone's width and a browser that
+cannot draw it. All 37 passed. That script needs a program this repository
+does not depend on, so it is not among the tests. It is not in the repository
+at all, and neither are the scripts that measured the words' widths and worked
+out in which views a name touches something. They were run from a scratch
+folder on 2026-11-15. So the four angles in the playground's README, its
+statement that nothing touches while the names show, and the three percentages
+and the 174 views below cannot be recomputed from a clone. The counts of
+views, 29,160, 2,842 and 293,911, can: `tests/test_examples.py` holds them.
+
+**What is left.**
+
+- **A real graphics card.** The author's own browser is the first. The model
+  is drawn in three steps, and the second, the outlines, reads a hidden
+  picture back; graphics cards differ most in exactly that.
+- **Firefox and Safari.** Neither has drawn it.
+- **Another font.** In which views the part names under the engine show was
+  set from the widths of the words in Inter, the font that browser draws them
+  in. Windows draws them in Segoe UI and a Mac in its own font, and neither
+  was at hand. The same working-out was repeated on 2026-11-15 with the widths
+  in three fonts that were. In Liberation Sans, which has Arial's widths, the
+  thirteen pieces of text come to 94.1% of their width in Inter, and in
+  FreeSans to 91.0%; in both nothing touches. In DejaVu Sans they come to
+  104.3%, and "Combustor" and the "pressure" beside it touch in 174 of the
+  2,842 whole-degree views in which the names show, which is wherever the
+  engine is turned by 33 degrees or more. The first view, turned by 32, is the
+  last one clear. So a font a few percent wider than Inter is enough for two
+  names to meet next to the first view.
+- **A dot behind a part.** In a turned view a part that is whole can stand in
+  front of a leader's end, as the fan does in front of BPR's in the first
+  view. The dot is drawn over that part. Whether such a dot should look
+  different, and how, is undecided.
+- **A narrow touch screen.** The picture is never narrower than 820 pixels,
+  so on a phone it scrolls sideways, and a finger then scrolls it and cannot
+  turn it. Whether that needs an answer, and which, is undecided.
+
+**How to check:** open a stored run's explanation under Explain predictions,
+choose the Engine tab and press 3D; drag the picture, use the arrow keys and
+Home, select a marker, and open the question mark. For the names, measure the
+box of each piece of text under the engine in the browser's own font, place
+the names and their brackets for a view as `turning()` in
+`assets/engine-view.js` does, with `place()` of `assets/engine-3d.js`, and
+count two things as touching once they overlap by more than 1.2 of the
+drawing's units.
+
+**What finishing looks like:** the model seen in Chrome or Edge, in Firefox
+and in Safari on computers with a graphics card, in both themes, with a
+picture of each; the names looked at in the fonts of Windows and of a Mac;
+what was found wrong fixed; the scripts behind the 37 checks and behind the
+figures on the names added to the repository with the command that runs
+them, or those figures taken out of the playground's README; the narrow touch
+screen and the dots behind a part decided; then this entry deleted.
+
+---
+
 ## P-38 — The usual fourteen sensors: what the comparison of 2026-11-30 left out
 
 Since 2026-11-30 `sensor_set: common` trains the network on the fourteen

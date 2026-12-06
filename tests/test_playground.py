@@ -1012,6 +1012,203 @@ def test_engine_drawing_is_compact_inside_the_full_width_chart():
     assert "margin: 0 auto" in drawing
 
 
+def test_the_engine_panel_offers_3d_and_keeps_its_notes_behind_a_question_mark():
+    """The author asked for a 3D button at the top right, and for the notes under the drawing to go or to stand behind a "?"."""
+    assets = ROOT / "src" / "thesis_gnn_rul_xai" / "docsite" / "assets"
+    engine_view = (assets / "engine-view.js").read_text(encoding="utf-8")
+    css = (assets / "app.css").read_text(encoding="utf-8")
+    shell = (assets / "shell.html").read_text(encoding="utf-8")
+
+    # What the panel writes is one statement: its controls and the drawing, then what stands under the drawing.
+    render = engine_view.split("function render(focus, entering)", 1)[1].split("container.onclick", 1)[0]
+    controls, below = render.split('<div class="pg-legend">', 1)
+    for note in ("Marker strength:", "Lines show model connections; their widths do not represent importance.",
+                 "Line width:", "Dashed leaders locate variables on the engine.",
+                 "Select a marker to see what the variable measures", "Circles mark measurement regions",
+                 "Placement is schematic, not to scale.", "it does not locate a fault"):
+        assert note in controls and note not in below, note
+    assert "Select a marker to see" not in engine_view.split("function selection(", 1)[1].split("function mount(", 1)[0]
+    # The three links went with the notes, into the card the question mark opens.
+    card = engine_view.split("function help(lines)", 1)[1].split("\n  }\n", 1)[0]
+    for link in ("NASA: engine and variable definitions", "NASA EngineSim: interactive reference",
+                 "Placement choices and limits"):
+        assert link in card and link not in render, link
+    assert 'data-action="info"' in card and "data-ev-help" in card
+    # Under the drawing: what the two colours mean, one line each when the browser cannot draw the model or the saved
+    # graph could not be read, and what is said about a marker or a saved walk once one is chosen.
+    assert "positive share" in below and "negative share" in below
+    assert "This browser cannot draw the 3D engine, so the flat drawing is shown." in below
+    assert "The saved network\u2019s graph could not be read." in below
+    assert "'<div class=\"ev-details\" aria-live=\"polite\">' + selection(data, opt, state, sensors, edges) + '</div>'" in below
+    chosen = engine_view.split("function selection(", 1)[1].split("function mount(", 1)[0]
+    assert "if (state.walk >= 0 && (data.top_walks || [])[state.walk]) {" in chosen and "if (state.sensor) {" in chosen
+
+    # The button is named 3D and stands after the two layouts, at the right end, with the question mark after it.
+    # The graph layout has no engine to turn, so the button is written for the engine cutaway only.
+    assert 'data-ev-three aria-pressed="' in controls and ">3D</button>" in controls
+    assert "(engine ? '<button type=\"button\" class=\"button\" data-ev-three" in controls
+    assert controls.index("data-ev-layout") < controls.index("data-ev-three") < controls.index("help(notes)")
+    assert "margin-left: auto" in re.search(r"\.ev-tools\s*\{([^}]*)\}", css).group(1)
+    # The 3D picture keeps the flat drawing's limits, so its markers are the size they are there; a sideways drag
+    # turns it on a touch screen while an up-and-down one still scrolls the page.
+    stage = re.search(r"\.ev-stage\s*\{([^}]*)\}", css).group(1)
+    for rule in ("min-width: 820px", "max-width: 1000px", "margin: 0 auto", "touch-action: pan-y"):
+        assert rule in stage, rule
+    # The model's script is loaded with the page, after the drawing it is built from.
+    order = [shell.index('src="/assets/' + name + '"') for name in
+             ("engine-view.js", "engine-3d.js", "playground.js", "app.js")]
+    assert order == sorted(order)
+
+
+def test_the_3d_engine_is_turned_like_the_3d_chart_and_drawn_when_its_tab_is_chosen():
+    """The engine is turned by the same steps as the 3D chart of the values, and is drawn once the tab that holds it is chosen."""
+    assets = ROOT / "src" / "thesis_gnn_rul_xai" / "docsite" / "assets"
+    model = (assets / "engine-3d.js").read_text(encoding="utf-8")
+    engine_view = (assets / "engine-view.js").read_text(encoding="utf-8")
+    chart = (assets / "playground.js").read_text(encoding="utf-8").split("function wireRibbons(", 1)[1].split("\n  }\n", 1)[0]
+    wire = model.split("function wire(stage)", 1)[1].split("\n  }\n", 1)[0]
+
+    # The engine and the 3D chart stand on one page, so both are turned the same way: a drag by 0.4 degrees for a
+    # pixel sideways and 0.25 for one up or down, the arrow keys by 10 and by 6 degrees, the up key the way a drag
+    # downwards goes, and Home or a double click back to the first view.
+    keys = "{ ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, 6], ArrowDown: [0, -6] }"
+    for hands in (wire, chart):
+        assert keys in hands
+        assert "(event.clientX - drag.x) * 0.4" in hands and "(event.clientY - drag.y) * 0.25" in hands
+        assert '"dblclick"' in hands and 'event.key === "Home"' in hands
+    # Both ways back end in the engine's first view, not in any other.
+    assert "if (!marker(event)) { to(FIRST.az, FIRST.tilt); }" in wire
+    assert 'if (event.key === "Home") { event.preventDefault(); to(FIRST.az, FIRST.tilt); }' in wire
+    # It turns all the way round, and leans as far as 40 degrees either way: every drag and every key goes through
+    # the function that keeps a view inside those limits.
+    assert "view.az = ((az + 180) % 360 + 360) % 360 - 180;" in model
+    assert "view.tilt = Math.max(-40, Math.min(40, tilt));" in model
+    assert "within(shown.view, az, tilt); later(); }" in wire
+
+    # Chosen with the button, the model starts side-on and turns to its first view in 0.65 seconds; where the
+    # computer asks for less motion it is in its first view at once. The choice of 3D is kept for the next explanation.
+    assert "(now - start) / 650" in model
+    assert '"(prefers-reduced-motion: reduce)"' in engine_view
+    assert "state.view = entering && !still ? { az: 0, tilt: 0 } : first;" in engine_view
+    assert "if (state.three === undefined) { state.three = solidChosen; }" in engine_view
+    assert "if (entering && !still) { model.glide(first); }" in engine_view
+    assert "state.three = solidChosen = !state.three;" in engine_view
+    # The markers fade with how squarely the plane of the cut faces the reader, and the names show in their range
+    # of turns and leans: the page uses both limits, it does not only hold them.
+    assert "shares = ramp(FADES.markers[0], FADES.markers[1], facing)" in engine_view
+    assert "namesShow(state.view), shares)" in engine_view
+
+    # A stage in a tab that is not chosen has no width. The model is not drawn onto it then, and is drawn once the
+    # stage measures something else: when its size changes, and when the page tells the panel that its tab was chosen.
+    paint = model.split("function paint()", 1)[1].split("function later()", 1)[0]
+    assert "if (!ready || !stage.clientWidth) { return; }" in paint
+    assert paint.index("shown.sized = size(stage)") < paint.index("!stage.clientWidth") < paint.index("canvas.width = w")
+    assert "function fit() { if (shown && shown.sized !== size(shown.stage)) { later(); } }" in model
+    assert "new host.ResizeObserver(fit)" in model and "sizes.observe(stage)" in model
+    update = engine_view.split("return { update: function (index)", 1)[1].split("function mountGuide", 1)[0]
+    assert "refresh(); model.fit();" in update
+
+    # What the README says of the three drawing steps. The light stands above the reader's left shoulder: to the
+    # left, above, and on the reader's side. The bypass duct's fill is laid on at a tenth of its strength, three
+    # tenths while that part is chosen, as in the flat drawing. The flat drawing's line work lies in the plane of the
+    # cut and is left out once that plane is turned away from the reader.
+    assert "gl.uniform3f(at.uLight, -0.48, 0.68, 0.55);" in paint
+    assert 'gl.uniform1f(at.uAlpha, shown.part === "bypass" ? 0.3 : 0.1);' in paint
+    css = (assets / "app.css").read_text(encoding="utf-8")
+    assert ".ev-duct { fill: var(--fig-cool); fill-opacity: .1; stroke: none; }" in css
+    assert ".ev-part.is-active .ev-duct { fill-opacity: .3; }" in css
+    # The line work is drawn in one place, and that place is inside the condition.
+    assert ("    if (r[2][2] > 0) {\n      solids(ready.colour);\n      gl.uniform1f(at.uAlpha, 1);\n"
+            "      gl.drawElements(gl.TRIANGLES, built.drawn.length, gl.UNSIGNED_SHORT, (built.solid.length + built.clear.length) * 2);\n"
+            "    }\n") in paint
+    assert paint.count("built.drawn.length") == 1
+
+    # The hidden picture's distances are wiped before every picture, also after one whose last step left that switched off.
+    hidden = paint.split("// 1. The hidden picture", 1)[1].split("// 2. The colours", 1)[0]
+    assert hidden.index("gl.depthMask(true)") < hidden.index("gl.clear(")
+
+    # A turn into the first view whose stage leaves the page before it ends still ends in the first view.
+    glide = model.split("glide: function (to)", 1)[1]
+    assert "if (shown !== mine || !mine.stage.isConnected) { within(mine.view, to.az, to.tilt); glide = null; return; }" in glide
+
+    # A marker that is turned out of sight cannot hold the keyboard: the stage takes it, and the page does not.
+    render = engine_view.split("function render(focus, entering)", 1)[1].split("container.onclick", 1)[0]
+    assert "if (box && host.document.activeElement !== next) { box.focus({ preventScroll: true }); }" in render
+    # Where the picture is wider than the screen a finger scrolls it, and the note on turning the engine says so.
+    # The stage is marked as wide when it is drawn, a finger's drag is then not taken as a turn, and the browser is
+    # told to scroll both ways with it.
+    assert "Where the picture is wider than the screen, a finger scrolls it instead." in render
+    assert 'stage.classList.toggle("is-wide", !!room && room.scrollWidth > room.clientWidth + 1);' in paint
+    assert '(event.pointerType === "touch" && stage.classList.contains("is-wide"))' in wire
+    assert "touch-action: pan-x pan-y" in re.search(r"\.ev-stage\.is-wide\s*\{([^}]*)\}", css).group(1)
+
+
+def test_the_3d_engine_keeps_every_marker_in_its_place_and_says_when_it_cannot_be_drawn():
+    """Over the 3D engine the markers are the flat drawing's own; where the browser cannot draw it, the flat drawing stays."""
+    import shutil
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is needed to check the browser's engine drawing.")
+    stored = next((p for p in sorted((ROOT / "reports").glob("*/explanations/*/summary.json"))
+                   if json.loads(p.read_text(encoding="utf-8")).get("windows", 0) >= 1), None)
+    if stored is None:
+        pytest.skip("A stored explanation of the real FD001 data is needed.")
+    data = playground.explanation_detail(ROOT, stored.parents[2].name, stored.parent.name)
+    script = r"""
+const fs = require('fs'), assert = require('node:assert/strict');
+const view = require('./src/thesis_gnn_rul_xai/docsite/assets/engine-view.js'), E = view.ThesisEngineView;
+// Node has no browser to draw in, which is the case of a browser without 3D drawing.
+view.ThesisEngine3D = require('./src/thesis_gnn_rul_xai/docsite/assets/engine-3d.js').ThesisEngine3D;
+const payload = JSON.parse(fs.readFileSync(0, 'utf8')), data = payload.data;
+const regions = {'.ev-scroll': {innerHTML: ''}, '.ev-details': {innerHTML: ''}};
+let html = '';
+const container = {set innerHTML(v) { html = v; }, get innerHTML() { return html; }, querySelector(key) { return regions[key]; }};
+const opt = {index: 0, graph: payload.graph, edges: data.graph_edges === undefined ? null : data.graph_edges}, state = {};
+E.mount(container, data, opt, state);
+
+// As it opens: the flat drawing, the 3D button not pressed, and under the drawing no note.
+assert.ok(html.includes('data-ev-three aria-pressed="false">3D</button>'));
+assert.ok(html.includes('<g class="ev-machine"') && !html.includes('ev-stage'));
+const below = html.split('<div class="pg-legend">')[1];
+const card = html.split('id="ev-help-card"')[1].split('<div class="ev-scroll"')[0];
+for (const note of ['Marker strength:', 'Dashed leaders locate variables on the engine.', 'Select a marker to see',
+  'Placement is schematic, not to scale.', 'NASA EngineSim: interactive reference']) {
+  assert.ok(card.includes(note) && !below.includes(note), note);
+}
+assert.ok(below.includes('<div class="ev-details" aria-live="polite"></div>'));
+
+// Over the 3D engine the picture leaves the engine to the model and keeps every marker exactly as the flat drawing has it.
+const walks = data.summary.method === 'walks';
+const named = walks ? (data.summary.sensors || Object.keys(data.summary.mean_abs_start || {})) : Object.keys(data.summary.mean_abs);
+const sensors = named.filter(s => E.locations[s]), edges = E.edgesFor(data, sensors, opt.edges), limit = E.peaks(data, sensors, edges);
+const markers = picture => [...picture.matchAll(/<g role="button"[\s\S]*?<\/g>/g)].map(m => m[0]);
+const lines = picture => [...picture.matchAll(/<g class="ev-edge"[\s\S]*?<\/g>/g)].map(m => m[0]);
+for (const sensor of [null, sensors[0]]) {
+  const flat = E.graphPicture(data, opt, {layout: 'engine', walk: -1, sensor}, sensors, edges, limit);
+  const solid = E.graphPicture(data, opt, {layout: 'engine', walk: -1, sensor, three: true}, sensors, edges, limit);
+  assert.equal(markers(solid).length, sensors.length);
+  assert.deepEqual(markers(solid), markers(flat));
+  assert.deepEqual(lines(solid), lines(flat));
+  assert.ok(!solid.includes('ev-machine') && !solid.includes('ev-leader') && solid.includes('<g class="ev-turning"></g>'));
+}
+// The graph layout has no engine to turn.
+assert.equal(E.graphPicture(data, opt, {layout: 'graph', walk: -1, sensor: null, three: true}, sensors, edges, limit),
+  E.graphPicture(data, opt, {layout: 'graph', walk: -1, sensor: null}, sensors, edges, limit));
+
+// Choosing 3D where it cannot be drawn leaves the flat drawing and says so in one line.
+container.onclick({target: {closest: key => key === '[data-ev-three]' ? {} : null}});
+assert.equal(state.three, false);
+assert.ok(html.includes('This browser cannot draw the 3D engine, so the flat drawing is shown.'));
+assert.ok(html.includes('data-ev-three aria-pressed="false">3D</button>') && html.includes('<g class="ev-machine"'));
+console.log(JSON.stringify({sensors: sensors.length, edges: edges.length, method: data.summary.method}));
+"""
+    result = subprocess.run([node, "-e", script], cwd=ROOT,
+                            input=json.dumps({"data": data, "graph": playground.options()["graph"]}),
+                            text=True, encoding="utf-8", capture_output=True, check=True)
+    assert json.loads(result.stdout)["sensors"] == 14
+
+
 def test_test_engine_walk_parts_are_not_drawn_as_an_ordered_engine_sequence():
     """Engine number is an identifier; one row of dots per part replaces its scatter plot, with the chosen engine ringed."""
     script = (ROOT / "src" / "thesis_gnn_rul_xai" / "docsite" / "assets" / "playground.js").read_text(
