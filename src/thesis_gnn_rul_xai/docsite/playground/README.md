@@ -83,12 +83,15 @@ be revisited independently, so they carry no step numbers:
    paper's, every seed's curve and predictions, and any two runs can be
    paired seed by seed. The badge counts jobs running or waiting.
 
-The design form shows one of five tabs at a time: Data, Preprocessing,
-Temporal stage, Graph layers, and Training. Training contains the procedure,
-passes, learning rate, repeats, device, and the run summary and Train button.
+The design form shows one of six tabs at a time: Data, Preprocessing,
+Temporal stage, Graph layers, Training config, and Train model. Training
+config contains the procedure, passes, learning rate, repeats and device.
+Train model holds no setting: it shows the run summary and the Train button,
+described further down.
 The **pipeline** draws the data, preprocessing, temporal stage, graph layers,
 and the remaining life that comes out. Its numbers still match the inner
-design tabs. A browser that remembered the former Repeats tab opens Training.
+design tabs. A browser that remembered the former Repeats tab opens Training
+config.
 
 The data are what goes into the pipeline, not one of its steps, so the
 pipeline draws them the way it draws the remaining life that comes out: a
@@ -126,10 +129,10 @@ filled number alone. The same picture heads the step's own flowchart. The
 pictures are drawn in the page itself, not fetched, and say nothing a screen
 reader needs, so it skips them.
 
-All five design tabs, including Training, fill the same available height
+All six design tabs, including Train model, fill the same available height
 between the navigation and the bottom of the page. Their contents scroll
-between the fixed tab strip and Reset all, so opening Training or expanding
-its layer details does not resize the surrounding boxes. Hidden panels take
+between the fixed tab strip and Reset all, so opening Train model, which
+holds the layer table, does not resize the surrounding boxes. Hidden panels take
 no space. On a narrow screen the diagram takes two fifths of the available
 height and the settings take three fifths; both scroll independently. Very
 short screens retain a minimum page height so both areas remain usable.
@@ -139,7 +142,12 @@ keeps its name on screen and the others show their numbers. Each remains
 named for a screen reader and when the pointer rests on it. If that row also
 does not fit, all names are visually hidden. The chosen step is remembered
 in the reader's browser. The main tabs always keep both their icons and text;
-their text wraps on a narrow screen.
+their text wraps on a narrow screen. With the menu open, the six names fit
+in one row in a window at least 1514 pixels wide; the five names before the
+Train model tab fitted from 1396. Both were measured on 2026-11-16 in
+Chromium on Linux, where the page's text is set in Inter. On Windows the
+page uses Segoe UI, whose letters have other widths and were not measured,
+so both figures differ there.
 
 A tab carries a small dot on its number while any of its step's settings
 differs from its default. The chosen tab does not, because there every such
@@ -187,14 +195,30 @@ The chosen design step's number is filled in on its tab and on its pipeline
 box. The main navigation uses icons, so its sections are visually distinct
 from these numbered steps.
 
-Training ends with a Run summary inside the same settings panel. Its card has
-the same background, rounded corners, padding, and icon heading as the settings
-cards above it. It names
+The last tab, Train model, holds the Run summary and nothing else. Its card
+has the same background, rounded corners, padding, and icon heading as the
+settings cards of the other tabs. It names
 the selected data, temporal stage, graph and window length, followed by the
-built network's size and expandable layer details. These describe the whole
-configuration, including settings from the earlier tabs. Anything that stops
+built network's size and its layer table. These describe the whole
+configuration, the settings of all five tabs before it. Anything that stops
 or qualifies training stands directly above the Train button. Changing the
-number of repeats updates that button and the relevant cautions.
+number of repeats, on the Training config tab, updates that button and the
+relevant cautions.
+
+The tab is not a step of the run. The pipeline has no box for it, and the
+tab never carries the dot that says a setting was changed, since it has
+none. The list of steps the server sends
+(`GROUPS` in `settings.py`) therefore does not hold it; `playground.js` adds
+it after them (`TRAIN` and `formTabs`).
+
+Until 2026-11-16 the Run summary stood at the end of Training config, under
+its five groups of settings, and the author asked for a tab of its own. With
+the default settings and the NASA files absent, so that one caution stands
+above the button, the whole button came into view after 881 pixels of
+scrolling in a window of 1440 by 900 pixels and after 1031 at 1366 by 768.
+On its own tab it is in view at once at 1440 by 900 and after 37 pixels at
+1366 by 768, where the card is 538 pixels tall and the panel 501. Measured
+in Chromium on 2026-11-16, before and after the change.
 
 The Procedure section is visible even though its controls are provided by
 the procedure renderer rather than its ordinary field list. An empty field

@@ -536,6 +536,13 @@ a reader's own default size in the browser does not change them (the page's
 zoom still does); and the step names give way to numbers beside the pipeline
 from 1232 to about 1417 with the menu open.
 
+Two of those four have moved since. The Train button now stands in the
+form's last tab, Train model, and no longer under the settings box. And the
+form has six tabs where it had five, so the names give way in a window up
+to 1513 pixels wide with the menu open; just before the sixth tab was added
+on 2026-11-16 it measured 1395 (both measured that day in Chromium on Linux
+with the text set in Inter).
+
 ---
 
 ## What the server will and will not serve

@@ -112,7 +112,8 @@
       '<circle cx="4" cy="4" r="2"/><circle cx="20" cy="6" r="2"/><circle cx="4" cy="19" r="2"/>' +
       '<circle cx="18" cy="20" r="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/>'),
     output: icon('<path d="M7 3.5h10M7 20.5h10M8 3.5v2.2c0 2.3 4 3.8 4 6.3s-4 4-4 6.3v2.2M16 3.5v2.2c0 2.3-4 3.8-4 6.3s4 ' +
-      '4 4 6.3v2.2"/>')
+      '4 4 6.3v2.2"/>'),
+    train: icon('<path d="M8 5.5v13l10.5-6.5z"/>')
   };
 
   // A small drawing of what one step of a box's flowchart does, so the step
@@ -1032,7 +1033,7 @@
       S.settings = loadSettings(options.defaults);
       if (S.step === "repeats") { S.step = "training"; remember(STEP, S.step); }
       // A step remembered from an older page that no longer has it opens the first.
-      if (!groupLabel(S.step)) { S.step = options.groups[0].key; }
+      if (!isFormTab(S.step)) { S.step = options.groups[0].key; }
       frame();
       if (sub) {
         var want = readAddress(sub);
@@ -1592,6 +1593,15 @@
     return found ? found.label : "";
   }
 
+  // The form's last tab is not a step of the run and holds no setting: it
+  // shows the run summary and the button that starts training. The server's
+  // list of steps therefore has no entry for it, and the pipeline no box.
+  var TRAIN = { key: "train", label: "Train model" };
+
+  function formTabs() { return S.options.groups.concat([TRAIN]); }
+
+  function isFormTab(key) { return formTabs().some(function (g) { return g.key === key; }); }
+
   // The data are what goes into the pipeline, not one of its steps: they are
   // drawn the way the remaining life that comes out is, and their tab carries
   // their picture in place of a number. The steps are numbered from 1 after them.
@@ -1614,7 +1624,7 @@
   // number is filled in on its tab and on its box in the pipeline, and it is
   // remembered, so the page opens on it next time.
   function setStep(group) {
-    if (!groupLabel(group)) { return; }
+    if (!isFormTab(group)) { return; }
     S.step = group;
     remember(STEP, group);
     $all("[data-step]").forEach(function (n) { n.classList.toggle("is-current", n.getAttribute("data-step") === group); });
@@ -1704,7 +1714,7 @@
     return m ? { label: m[1], unit: m[2] } : { label: label, unit: "" };
   }
 
-  // The pipeline, then the form with the run summary inside Training.
+  // The pipeline, then the form, whose last tab holds the run summary.
   // On a wide page the pipeline stands
   // to the right of the form and stays in view while the page scrolls; on a
   // narrow one it stands above it. The two cards beside each other start
@@ -1713,7 +1723,7 @@
     $("#pg-panel").innerHTML =
       '<div class="pg-design">' + pipelineHtml() + '<div class="pg-form">' +
       '<section class="pg-block pg-settings" aria-label="Settings">' + tabsHtml() +
-      '<div class="pg-tabpanels">' + S.options.groups.map(panelHtml).join("") + "</div>" +
+      '<div class="pg-tabpanels">' + formTabs().map(panelHtml).join("") + "</div>" +
       '<div class="pg-settings-foot"><button type="button" class="button button--small pg-reset-all" data-action="reset-all"' +
       (settingsChanged() ? "" : " disabled") + ">Reset all</button></div>" +
       "</section></div></div>";
@@ -1732,13 +1742,13 @@
   }
 
   // ----------------------------------------------------------------- steps
-  // The five tabs of the form share the available height and scroll within
+  // The six tabs of the form share the available height and scroll within
   // it, so their pipeline stays steady. A tab carries a dot while any
   // setting of its step differs from its default and the step is not the
   // one on show, where each such setting has its own Reset.
   function tabsHtml() {
     return '<div class="pg-tabs" role="tablist" aria-label="Steps of the run" id="pg-tabs">' +
-      S.options.groups.map(function (g) {
+      formTabs().map(function (g) {
         var on = g.key === S.step;
         return '<button type="button" role="tab" class="pg-tab" id="pg-tab-' + g.key + '" data-step-tab="' + g.key +
           '" aria-selected="' + on + '" aria-controls="pg-tabpanel-' + g.key + '" tabindex="' + (on ? 0 : -1) + '">' +
@@ -1763,14 +1773,12 @@
 
   function panelHtml(g) {
     var on = g.key === S.step;
-    var body = '<div class="pg-sections">' + SECTIONS[g.key].map(function (section, i) {
-      return sectionHtml(section, i, g.key);
-    }).join("") + "</div>";
+    var body = g === TRAIN ? '<section class="pg-run" id="pg-run" aria-label="Run summary"></section>' :
+      '<div class="pg-sections">' + SECTIONS[g.key].map(function (section, i) {
+        return sectionHtml(section, i, g.key);
+      }).join("") + "</div>";
     if (g.key === "data") {
       body += dataDetailsHtml(null);
-    }
-    if (g.key === "training") {
-      body += '<section class="pg-run" id="pg-run" aria-label="Run summary"></section>';
     }
     return '<div class="pg-tabpanel' + (on ? " is-active" : "") + '" role="tabpanel" id="pg-tabpanel-' + g.key +
       '" data-group="' + g.key + '" aria-labelledby="pg-tab-' + g.key + '"' + (on ? "" : " inert") + ">" + body + "</div>";

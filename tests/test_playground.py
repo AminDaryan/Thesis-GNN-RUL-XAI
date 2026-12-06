@@ -399,6 +399,41 @@ def test_design_controls_and_information_cards_keep_the_requested_layout():
     assert "resetAll.disabled = !settingsChanged()" in script
 
 
+def test_the_run_summary_and_the_train_button_have_a_tab_of_their_own():
+    """The form's sixth tab, Train model, holds the Run summary; Training config no longer does."""
+    import re
+
+    assets = ROOT / "src/thesis_gnn_rul_xai/docsite/assets"
+    script = (assets / "playground.js").read_text(encoding="utf-8")
+    css = (assets / "app.css").read_text(encoding="utf-8")
+
+    def body(name):
+        return script.split("function " + name + "(", 1)[1].split("\n  }\n", 1)[0]
+
+    # The tab is the page's own: the server's steps are the five that hold settings.
+    assert [key for key, _ in playground.GROUPS] == ["data", "preprocessing", "temporal", "graph", "training"]
+    assert 'var TRAIN = { key: "train", label: "Train model" };' in script
+    assert "function formTabs() { return S.options.groups.concat([TRAIN]); }" in script
+    # It stands last, directly after Training config, in the row and among the panels.
+    assert "formTabs().map(function (g) {" in body("tabsHtml") and "S.options.groups" not in body("tabsHtml")
+    assert "formTabs().map(panelHtml)" in body("drawDesign") and "S.options.groups" not in body("drawDesign")
+    # Its panel holds the Run summary and nothing else, and no other panel holds it.
+    panel = body("panelHtml")
+    assert script.count('id="pg-run"') == 1
+    assert "var body = g === TRAIN ? '<section class=\"pg-run\" id=\"pg-run\" aria-label=\"Run summary\"></section>' :" in panel
+    assert '"training"' not in panel
+    # The button that starts training is drawn in that card and nowhere else.
+    assert script.count('data-action="run"') == 1
+    assert 'class="button button--primary pg-train" data-action="run"' in body("drawRunCard")
+    # The tab is chosen and remembered as the five steps are.
+    assert "if (!isFormTab(group)) { return; }" in body("setStep")
+    assert "if (!isFormTab(S.step)) { S.step = options.groups[0].key; }" in script
+    # It carries a picture of its own, as every tab does.
+    assert "    train: icon(" in script
+    # The card starts where the first card of every other tab starts: no margin above it.
+    assert "margin" not in re.search(r"\n\.pg-run\s*\{([^}]+)\}", css).group(1)
+
+
 def test_a_box_the_pipeline_does_not_have_is_refused():
     with pytest.raises(playground.SettingsError):
         _flowchart("output")

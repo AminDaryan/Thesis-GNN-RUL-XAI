@@ -396,7 +396,8 @@ FIELDS: tuple[dict[str, Any], ...] = (
 
 _BY_KEY = {spec["key"]: spec for spec in FIELDS}
 
-# The steps of the form, its five tabs, numbered on the page in this order. The "procedure"
+# The steps of the form, the first five of its six tabs, in this order (the page adds the
+# sixth, Train model, which holds no setting). The "procedure"
 # group is left out on purpose: its settings are drawn at the top of Training,
 # under the choice of procedure, which is their only control.
 GROUPS = (
