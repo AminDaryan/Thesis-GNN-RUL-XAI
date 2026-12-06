@@ -19,6 +19,13 @@
     W31: { at: [883, 600], anchor: [812, 406], part: "hpt", kind: "system", name: "High-pressure turbine coolant bleed", note: "The cooling-air flow associated with the high-pressure turbine. The drawn cooling branch is schematic; its exact extraction and measuring points are not specified." },
     W32: { at: [900, 110], anchor: [880, 252], part: "lpt", kind: "system", name: "Low-pressure turbine coolant bleed", note: "The cooling-air flow associated with the low-pressure turbine, following the dataset paper's Table 2. Its exact extraction and measuring points are not specified." }
   };
+  // NRc is not one of the paper's fourteen: the "common" sensor set of A-44 holds it in P15's place. It is kept apart
+  // so that the Data page's guide still shows the paper's fourteen; an explanation of a run with that set draws it
+  // beside Nc, on the same core shaft, as NRf stands beside Nf on the fan's.
+  var otherLocations = {
+    NRc: { at: [566, 634], anchor: [634, 347], part: "core", kind: "derived", name: "Corrected core speed", note: "Core speed adjusted for inlet conditions. This is a calculated quantity associated with the same core shaft as Nc, not another probe." }
+  };
+  function locationOf(s) { return locations[s] || otherLocations[s]; }
   var kinds = { station: "Measurement region", shaft: "Shaft quantity", derived: "Calculated quantity", system: "System quantity" };
   // NASA's copy of the dataset paper as cited; its Technical Reports Server file is an earlier draft.
   var source = "https://c3.ndc.nasa.gov/dashlink/static/media/publication/2008_IEEEPHM_CMAPPSDamagePropagation.pdf";
@@ -28,7 +35,11 @@
   function signed(value) { return number(value) ? (value > 0 ? "+" : "") + value.toFixed(3) : "not stored"; }
 
   function edgesFor(data, sensors, fallback) {
-    if (data.summary.method !== "walks") { return fallback || []; }
+    // A run's graph can name a sensor that has no place on the drawing (NRc, in the "common" sensor set of A-44);
+    // only connections between two drawn sensors are kept, as the markers are.
+    if (data.summary.method !== "walks") {
+      return (fallback || []).filter(function (e) { return sensors.indexOf(e[0]) >= 0 && sensors.indexOf(e[1]) >= 0; });
+    }
     var row = data.values[0];
     var pairs = [];
     sensors.forEach(function (a, i) {
@@ -207,11 +218,11 @@
     var solid = state.layout === "engine" && !!state.three;
     var at = function (s) {
       var p = opt.graph.positions[s];
-      return state.layout === "graph" && p ? [75 + p[0] / opt.graph.width * 1000, 35 + p[1] / opt.graph.height * 613] : locations[s].at;
+      return state.layout === "graph" && p ? [75 + p[0] / opt.graph.width * 1000, 35 + p[1] / opt.graph.height * 613] : locationOf(s).at;
     };
     var out = '<svg viewBox="' + BOX + '" class="ev-drawing" role="group" aria-label="' +
       (solid ? "Engine in three dimensions with explanation markers" : state.layout === "engine" ? "Engine cutaway with explanation markers" : "Explanation on the sensor graph") + '">';
-    if (state.layout === "engine" && !solid) { out += cutaway(selected && locations[selected].part); }
+    if (state.layout === "engine" && !solid) { out += cutaway(selected && locationOf(selected).part); }
     // The model's connections are always drawn: they are what makes this the sensor graph.
     if (edges.length) {
       if (solid) { out += '<g class="ev-fade">'; }
@@ -231,7 +242,7 @@
     // Over the 3D engine the names, the brackets and the leaders move with every turn, so their group is filled by turning().
     if (state.layout === "engine") { out += solid ? '<g class="ev-turning"></g><g class="ev-fade">' : names(false); }
     sensors.forEach(function (s) {
-      var loc = locations[s], p = at(s), v = row[(walks ? "start_" : "") + s];
+      var loc = locationOf(s), p = at(s), v = row[(walks ? "start_" : "") + s];
       var active = lit(s);
       // On the engine a marker's number stands on its outer side, clear of the lines that cross to the other row.
       var outer = state.layout === "engine" && p[1] < AXIS;
@@ -286,7 +297,7 @@
     }
     if (shares > 0) {
       out += '<g opacity="' + shares.toFixed(2) + '">' + sensors.map(function (s) {
-        var p = locations[s].at, a = spot(pins[s]);
+        var p = locationOf(s).at, a = spot(pins[s]);
         return '<path class="ev-leader" opacity="' + (lit(s) ? 0.8 : 0.2) + '" d="M' + p[0] + " " + p[1] + " L" + a[0] + " " + a[1] + '"/>' +
           '<circle class="ev-anchor" cx="' + a[0] + '" cy="' + a[1] + '" r="3"/>';
       }).join("") + "</g>";
@@ -321,7 +332,7 @@
         '<p>The line widths still show the selected window’s total connection shares, not this walk’s individual share.</p>';
     }
     if (state.sensor) {
-      var s = state.sensor, loc = locations[s], v = row[(walks ? "start_" : "") + s];
+      var s = state.sensor, loc = locationOf(s), v = row[(walks ? "start_" : "") + s];
       var neighbours = edges.filter(function (e) { return e.indexOf(s) >= 0; }).map(function (e) { return e[0] === s ? e[1] : e[0]; });
       out += '<p><strong>' + esc(s + " — " + loc.name) + '</strong><br>' + esc(loc.note) + '</p><p>' + kinds[loc.kind] +
         ' · Attributed value: <strong>' + signed(v) + (walks ? " of the score before conversion to cycles" : " cycles") + '</strong>.' +
@@ -340,7 +351,7 @@
     // A walk explanation names its sensors; one saved before 2026-10-01 named
     // them only through an average-size ranking.
     var named = walks ? (data.summary.sensors || Object.keys(data.summary.mean_abs_start || {})) : Object.keys(data.summary.mean_abs);
-    var sensors = named.filter(function (s) { return !!locations[s]; });
+    var sensors = named.filter(function (s) { return !!locationOf(s); });
     var edges = edgesFor(data, sensors, opt.edges);
     var limit = peaks(data, sensors, edges);
     var three = host.ThesisEngine3D, pins = null, refresh = null, model = null;
@@ -354,7 +365,7 @@
     function stage(entering) {
       var box = container.querySelector(".ev-stage"), first = { az: three.FIRST.az, tilt: three.FIRST.tilt };
       var still = !!host.matchMedia && host.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      pins = pins || sensors.reduce(function (all, s) { all[s] = three.anchor(machine, locations[s].anchor); return all; }, {});
+      pins = pins || sensors.reduce(function (all, s) { all[s] = three.anchor(machine, locationOf(s).anchor); return all; }, {});
       if (entering || !state.view) { state.view = entering && !still ? { az: 0, tilt: 0 } : first; }
       refresh = function () {
         // How squarely the plane the engine is cut along faces the reader: 1 from the side, 0 edge-on, below 0 from behind.
@@ -370,7 +381,7 @@
         var held = host.document.activeElement;
         if (!shares && held && held !== box && box.contains(held)) { box.focus({ preventScroll: true }); }
       };
-      model = three.show(box, machine, { view: state.view, part: state.sensor && locations[state.sensor].part, turned: refresh });
+      model = three.show(box, machine, { view: state.view, part: state.sensor && locationOf(state.sensor).part, turned: refresh });
       if (!model) { state.three = solidChosen = false; state.flat = true; render(); return; }
       if (entering && !still) { model.glide(first); }
     }
@@ -489,7 +500,7 @@
       tip.style.top = Math.round(top) + "px";
     }
     function show(target, event) {
-      var s = target.getAttribute("data-sensor-tip"), loc = locations[s], note = target.getAttribute("data-tip-note");
+      var s = target.getAttribute("data-sensor-tip"), loc = locationOf(s), note = target.getAttribute("data-tip-note");
       if (!loc) { hide(); return; }
       if (!tip) {
         tip = doc.createElement("div");
