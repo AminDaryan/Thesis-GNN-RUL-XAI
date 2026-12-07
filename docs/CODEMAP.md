@@ -169,6 +169,7 @@ Each row's text is the module's own first docstring line.
 |---|---|
 | `src/thesis_gnn_rul_xai/explain/__init__.py` | Works out how much each sensor, and each walk through the sensor graph, moved a prediction. |
 | `src/thesis_gnn_rul_xai/explain/connections.py` | How far the prediction moves when one connection of the sensor graph is removed and the graph rescaled. Not in the paper. |
+| `src/thesis_gnn_rul_xai/explain/ground_truth.py` | How far each N-CMAPSS sensor moves with the simulated wear, flight conditions held fixed: the answer key for the explanations. |
 | `src/thesis_gnn_rul_xai/explain/flipping.py` | The GNN-LRP paper's own check of an explanation: add or remove sensors in the order it ranks them and follow the score. Not in the main paper. |
 | `src/thesis_gnn_rul_xai/explain/occlusion.py` | How far the prediction moves when one sensor at a time is swapped for its baseline. Not in the paper. |
 | `src/thesis_gnn_rul_xai/explain/plots.py` | Draws how each sensor's contribution to the prediction moves over one engine's life. |
@@ -225,6 +226,7 @@ Each row's text is the module's own first docstring line.
 | `scripts/docs_ui.py` | Open the documentation in a browser. |
 | `scripts/explain.py` | Explain a stored training run. |
 | `scripts/fetch_references.py` | Fetch the cited papers. |
+| `scripts/ground_truth.py` | Measure how far each N-CMAPSS sensor moves with the simulated wear, and set a run's stored explanations beside it. |
 | `scripts/list_runs.py` | Write one table of every stored training run in reports/, with all its settings and both errors. |
 | `scripts/measure_walks.py` | Measure walk explanations over every saved seed of a stored run. |
 | `scripts/prepare_data.py` | Data preparation helper. |

@@ -3344,6 +3344,7 @@
   var FIRST_ROW = {
     // What a run is, in the pipeline's order.
     runs: [
+      { key: "dataset", param: "dataset", label: "Dataset", every: true },
       { key: "subset", param: "preprocessing.subset", label: "Sub-dataset", every: true },
       { key: "normalization", param: "preprocessing.normalization", label: "Sensor scaling" },
       { key: "temporal", param: "model.temporal", label: "Temporal stage", words: temporalName },
@@ -3734,20 +3735,29 @@
     drawDetail();
   }
 
-  // One row per run. The sub-dataset has a column only while the list holds
-  // more than one; ticked rows are marked, and a commit with uncommitted
-  // changes is coloured, its meaning given once on the column's head.
+  // A dataset named the way the form names it, from its key.
+  function datasetName(key) {
+    var all = (S.options && S.options.datasets) || {};
+    return all[key] && all[key].label ? all[key].label : "";
+  }
+
+  // Which data a run or an explanation is of: the dataset, then the sub-dataset.
+  function dataCell(dataset, subset) {
+    var name = datasetName(dataset);
+    return (name ? esc(name) + " " : "") + '<span class="pg-faint">' + esc(subset || "") + "</span>";
+  }
+
+  // One row per run, with the dataset and sub-dataset it was trained on;
+  // ticked rows are marked, and a commit with uncommitted changes is
+  // coloured, its meaning given once on the column's head.
   function runsTable(rows) {
-    var subsets = {};
-    rows.forEach(function (row) { if (row.item) { subsets[row.item.subset] = true; } });
-    var showData = S.filter.subset === "all" && Object.keys(subsets).length > 1;
-    var columns = 9 + (showData ? 1 : 0);
+    var columns = 10;
     // The result comes straight after when the run finished, so a phone
     // shows it without scrolling the table; the settings that produced it
     // follow, and the commit, which a narrow panel leaves out, comes last.
     // The whole first cell ticks the box, and a click there never opens the run.
     return '<div class="pg-runs"><table class="data-table"><thead><tr><th><span class="visually-hidden">Compare</span></th>' +
-      '<th>Finished, UTC</th><th class="num">RMSE</th><th class="num">Paper</th>' + (showData ? "<th>Data</th>" : "") +
+      '<th>Finished, UTC</th><th class="num">RMSE</th><th class="num">Paper</th><th>Dataset</th>' +
       '<th>Temporal stage</th><th>Graph</th><th>Seeds</th><th>Weights</th>' +
       '<th class="col-commit" title="' + esc(DIRTY) + '">Commit</th></tr></thead><tbody>' +
       rows.map(function (row) {
@@ -3760,7 +3770,7 @@
           '<td title="' + esc(when(r.finished)) + '">' + whenShort(r.finished) + "</td>" +
           '<td class="num">' + number(m.rmse, 3) + (sd.rmse !== null && sd.rmse !== undefined ? ' <span class="sd">± ' + number(sd.rmse, 3) + "</span>" : "") + "</td>" +
           '<td class="num" title="' + esc(r.paper_row ? r.paper_row.label + ", " + r.paper_row.source : r.no_row_reason) + '">' +
-          (r.paper_row ? fixed(r.paper_row.rmse, 2) : "—") + "</td>" + (showData ? "<td>" + esc(r.subset) + "</td>" : "") +
+          (r.paper_row ? fixed(r.paper_row.rmse, 2) : "—") + "</td><td>" + dataCell(r.dataset, r.subset) + "</td>" +
           "<td>" + esc(stageName(r.temporal, r.temporal_hidden)) + "</td><td>" + esc(runGraphName(r)) + "</td>" +
           '<td><span class="chip' + (r.exploratory ? " chip--warn" : "") + '">' + count(r.seeds) + "</span></td>" +
           "<td>" + (r.reported_weights === "final_epoch" ? "final pass" :
@@ -3775,14 +3785,14 @@
   function explanationsList(rows) {
     var columns = 7;
     return '<div class="pg-runs"><table class="data-table"><thead><tr><th>Finished, UTC</th><th>Method</th><th>What</th>' +
-      '<th>Seed</th><th class="num">Windows</th><th>Data</th><th>Run</th></tr></thead><tbody>' +
+      '<th>Seed</th><th class="num">Windows</th><th>Dataset</th><th>Run</th></tr></thead><tbody>' +
       rows.map(function (row) {
         if (row.job) { return jobRow(row.job, columns); }
         var x = row.item;
         return '<tr data-action="open-explanation" data-run="' + esc(x.run) + '" data-name="' + esc(x.name) + '" tabindex="0">' +
           '<td title="' + esc(when(x.finished_utc)) + '">' + whenShort(x.finished_utc) + "</td><td>" +
           esc(methodLabel(x)) + "</td><td>" + esc(explainedWhat(x)) + "</td><td>" + esc(x.seed) + "</td>" +
-          '<td class="num">' + count(x.windows) + "</td><td>" + esc(x.run_subset || "") + "</td><td>" +
+          '<td class="num">' + count(x.windows) + "</td><td>" + dataCell(x.run_dataset, x.run_subset) + "</td><td>" +
           esc(explainedNetwork(x)) + ' <span class="pg-faint">' + esc(whenShort(x.run_finished)) + "</span></td></tr>";
       }).join("") + "</tbody></table></div>";
   }
@@ -4225,12 +4235,31 @@
     // points of each series; ordering them by their label instead
     // shows how the error changes along the life, so both are offered.
     var byUnit = S.predOrder !== "rul";
-    var testLife = lifeSeriesName(d.clip_test_labels, d.rul_max);
-    var predictions = seeds.length ? d.per_seed[seedChoice].predictions.slice().sort(byUnit
-      ? function (a, b) { return a.unit - b.unit; } : function (a, b) { return a.rul - b.rul; }) : [];
+    var predictions = seeds.length ? d.per_seed[seedChoice].predictions.slice() : [];
+    // A ceiling no test label reaches cut nothing, as on N-CMAPSS, whose
+    // engines all end by their 100th flight: the labels are then the true ones.
+    var capped = d.clip_test_labels === true && !predictions.every(function (p) { return p.rul < d.rul_max; })
+      ? true : d.clip_test_labels === true ? false : d.clip_test_labels;
+    var testLife = lifeSeriesName(capped, d.rul_max);
+    // On N-CMAPSS every window of a test engine is scored (assumption A-49),
+    // so an engine has many predictions: they are laid out engine by engine,
+    // each engine's flights in order, and its true life is drawn as a line of
+    // its own that falls to 0, instead of stacking them all above one unit number.
+    var seen = {}, manyPerEngine = predictions.some(function (p) { var again = seen[p.unit]; seen[p.unit] = true; return again; });
+    predictions.sort(byUnit ? function (a, b) { return a.unit - b.unit || b.rul - a.rul; } : function (a, b) { return a.rul - b.rul; });
+    var engineSeries = function () {
+      var lines = [], at = {};
+      predictions.forEach(function (p, i) {
+        if (!at[p.unit]) { at[p.unit] = { name: testLife, nolegend: lines.length > 0, colour: "var(--fig-burn)", width: 1.6, points: [] }; lines.push(at[p.unit]); }
+        at[p.unit].points.push([i + 1, p.rul]);
+      });
+      return lines.concat([{ name: "predicted", colour: "var(--fig-accent)", dots: true, line: false, radius: 2.4,
+        points: predictions.map(function (p, i) { return [i + 1, p.predicted]; }) }]);
+    };
     var predPlot = predictions.length ? plot({
-      width: W, height: chartHeight(W), ylabel: "remaining life (cycles)", label: predictionsChartName(d.clip_test_labels, d.rul_max), xlabel: "test engine",
-      series: byUnit ? [
+      width: W, height: chartHeight(W), ylabel: "remaining life (cycles)", label: predictionsChartName(capped, d.rul_max),
+      xlabel: byUnit && manyPerEngine ? "test windows, engine by engine, each engine's flights in order" : "test engine",
+      series: byUnit && manyPerEngine ? engineSeries() : byUnit ? [
         { name: testLife, colour: "var(--fig-burn)", dots: true, radius: 2.8, width: 1.3, points: predictions.map(function (p) { return [p.unit, p.rul]; }) },
         { name: "predicted", colour: "var(--fig-accent)", dots: true, radius: 2.8, width: 1.3, points: predictions.map(function (p) { return [p.unit, p.predicted]; }) }
       ] : [
@@ -4243,11 +4272,11 @@
       (curves ? '<figure class="pg-figure"><h3 class="pg-figure-title">Training curves</h3>' + curvePlot + "</figure>"
         : '<div class="pg-empty">This run kept no per-seed files, so it has no curves, predictions or weights.</div>') +
       (predPlot ? '<figure class="pg-figure pg-figure--wide"><div class="pg-figure-head"><div><h3 class="pg-figure-title">' +
-        esc(sentenceCase(predictionsChartName(d.clip_test_labels, d.rul_max))) + "</h3>" +
-        '<p class="pg-figure-as"><strong>As the paper\'s Fig. 8.</strong></p></div>' +
+        esc(sentenceCase(predictionsChartName(capped, d.rul_max))) + "</h3>" +
+        (manyPerEngine ? "" : '<p class="pg-figure-as"><strong>As the paper\'s Fig. 8.</strong></p>') + "</div>" +
         '<div class="pg-toolbar pg-figure-toolbar"><label for="pg-pred-seed">Seed</label>' +
         selectField("pg-pred-seed", seeds.map(function (s) { return { value: s, label: s }; }), seedChoice, "data-pred-seed") +
-        segmented("pg-pred-order", [{ value: "unit", label: "by unit number" }, { value: "rul", label: "by " + lifeLabel(d.clip_test_labels) }],
+        segmented("pg-pred-order", [{ value: "unit", label: manyPerEngine ? "engine by engine" : "by unit number" }, { value: "rul", label: "by " + lifeLabel(capped) }],
           byUnit ? "unit" : "rul", 'data-pred-order') + "</div></div>" + predPlot + "</figure>" : "") +
       "</div></section>";
   }
@@ -4393,12 +4422,10 @@
     var seedChoices = seeds.map(function (s) { return { value: s, label: s }; });
     var forEngine = e.scope === "engine";
     // Walks follow the sensor graph through the graph layers, so a network
-    // without them offers only the two methods that vary the input; so does
-    // one whose graph layers have multipliers for each kind of connection,
-    // which the split into walks has no rule for (assumption A-46).
-    var layered = hasGraphLayers(run);
-    var labelled = !!run && run.spatial === "rgcn";
-    var walkable = layered && !labelled;
+    // without them offers only the two methods that vary the input. Graph
+    // layers with labelled connections are split with each connection's own
+    // label's multipliers (assumption A-53).
+    var walkable = hasGraphLayers(run);
     // Shapley values try every subset of the run's nodes: 2 to the power 14
     // on C-MAPSS, 2 to the power 18 on N-CMAPSS's inputs.
     var known = (S.options && S.options.datasets) || {};
@@ -4428,11 +4455,7 @@
             "). Identical graph outputs are grouped where routes end (" + refLink("F-18") + ")." }
         ].filter(function (option) { return walkable || option.value !== "walks"; }),
         e.method, 'data-explain="method"', explainNote, nameIds("pg-e-method")) +
-          (walkable ? "" : labelled
-            ? '<p class="pg-faint" data-no-walks>Walks through the sensor graph are not offered: this run\'s graph ' +
-              "layers give each kind of connection its own multipliers, and the split into walks has no rule " +
-              "for them (" + refLink("A-46") + ").</p>"
-            : '<p class="pg-faint" data-no-walks>Walks through the sensor graph are not offered: this ' +
+          (walkable ? "" : '<p class="pg-faint" data-no-walks>Walks through the sensor graph are not offered: this ' +
               "run's network has no graph layers, so no sensor's numbers travel along a connection.</p>") }) +
       // The walk rule's setting, for walks only; the server takes its name,
       // never numbers, and every name gives the first graph layer 0.

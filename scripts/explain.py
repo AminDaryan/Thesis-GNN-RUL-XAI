@@ -44,11 +44,10 @@ Three methods are available, and only the first is the paper's:
     graph layers the last two are (0, 0.5, 0.25) and (0, 1, 1), the settings
     A-29 compares with the authors' when it measures how far a ranking of
     connections moves with gamma. A run trained with ``--spatial none`` has no
-    graph layers, so no walks and nothing to flip, and is refused (A-42);
-    so is one trained with ``--spatial rgcn``, whose graph layers have a
-    weight matrix per kind of connection that the split into walks has no
-    rule for (A-46). ``shap`` and ``occlusion`` explain both as they explain
-    any other.
+    graph layers, so no walks and nothing to flip, and is refused (A-42).
+    One trained with ``--spatial rgcn`` is split into walks with each
+    connection's own label's weight matrix (A-53). ``shap`` and ``occlusion``
+    explain every network as they explain any other.
 
 and two things can be explained:
 
@@ -265,12 +264,6 @@ def main() -> int:
         from thesis_gnn_rul_xai.explain import NO_GRAPH_LAYERS
 
         raise SystemExit(f"--method walks cannot explain {run.name}. {NO_GRAPH_LAYERS}")
-    # ASSUMPTION A-46: graph layers with a weight matrix per kind of connection
-    # have no rule for splitting a prediction into walks here.
-    if arguments.method == "walks" and stored.model_config.spatial == "rgcn":
-        from thesis_gnn_rul_xai.explain import LABELLED_GRAPH_LAYERS
-
-        raise SystemExit(f"--method walks cannot explain {run.name}. {LABELLED_GRAPH_LAYERS}")
 
     device = resolve_device(arguments.device)
     model.to(device).eval()

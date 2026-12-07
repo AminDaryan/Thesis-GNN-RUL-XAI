@@ -156,6 +156,32 @@ def test_a_constant_error_gives_the_same_rmse_on_every_resampling(raw_dir):
     np.testing.assert_allclose(script.resampled_rmse(both, flat, everyone), [expected])
 
 
+def test_engines_with_several_windows_are_drawn_whole():
+    """Two engines, three windows and one: a draw of engine 0 twice scores its three windows twice, never a lone window."""
+    script = _script()
+    units = np.array([7, 7, 7, 8])
+    truth = np.array([[30.0, 20.0, 10.0, 40.0]])
+    predicted = truth + np.array([[1.0, 1.0, 1.0, 5.0]])
+    draws = np.array([[0, 0], [1, 1], [0, 1]])
+    # Engine 7 alone: every error is 1. Engine 8 alone: 5. Both: (3 x 1 + 1 x 25) / 4 windows.
+    expected = [1.0, 5.0, np.sqrt((3 * 1.0 + 25.0) / 4)]
+    np.testing.assert_allclose(script.resampled_rmse(truth, predicted, draws, units), expected)
+    # One window per engine is the old draw of columns, whatever the units are called.
+    single = np.array([3, 1, 2, 9])
+    columns = np.array([[0, 3, 3, 1]])
+    np.testing.assert_allclose(script.resampled_rmse(truth, predicted, columns, single),
+                               script.resampled_rmse(truth, predicted, columns))
+
+
+def test_a_baseline_label_counts_the_readings_the_network_gets():
+    """The same model reads 14 numbers on C-MAPSS and 18 on N-CMAPSS, and three summaries of each."""
+    script = _script()
+    by_key = {b.key: b for b in script.LADDER}
+    assert script.baseline_label(by_key["linear_last"], 14) == "linear regression, same 14 numbers"
+    assert script.baseline_label(by_key["boosting_summary"], 18) == "gradient boosting, 54 window summaries"
+    assert script.baseline_label(by_key["boosting_age"], 18) == "gradient boosting on engine age alone"
+
+
 def test_the_script_reproduces_the_stored_scores_and_writes_its_records(raw_dir, tmp_path):
     """One seed, the two quickest models: the stored network's row is results.csv's, the constant is the mean label."""
     from dataclasses import replace

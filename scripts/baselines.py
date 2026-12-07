@@ -33,6 +33,7 @@ from sklearn.neural_network import MLPRegressor
 
 from thesis_gnn_rul_xai.config import settings_without_notes
 from thesis_gnn_rul_xai.data.ncmapss import find_subset_file
+from thesis_gnn_rul_xai.data.sensors import sensor_symbols
 from thesis_gnn_rul_xai.data.windowing import WindowedDataset
 from thesis_gnn_rul_xai.evaluation import evaluate, rmse
 from thesis_gnn_rul_xai.utils.paths import raw_data_dir, reports_dir
@@ -97,17 +98,17 @@ LADDER: tuple[Baseline, ...] = (
              lambda seed: DummyRegressor()),
     # Given the same fourteen numbers as the network, so that the only thing
     # taken away is the link between a window and its own label.
-    Baseline("boosting_shuffled", "gradient boosting trained on shuffled labels, same 14 numbers",
+    Baseline("boosting_shuffled", "gradient boosting trained on shuffled labels, same {numbers} numbers",
              "last", _boosting, shuffled_labels=True),
     Baseline("boosting_age", "gradient boosting on engine age alone", "age", _boosting),
-    Baseline("linear_last", "linear regression, same 14 numbers", "last",
+    Baseline("linear_last", "linear regression, same {numbers} numbers", "last",
              lambda seed: LinearRegression()),
-    Baseline("network64_last", "one-hidden-layer network of 64, same 14 numbers", "last",
+    Baseline("network64_last", "one-hidden-layer network of 64, same {numbers} numbers", "last",
              lambda seed: MLPRegressor(hidden_layer_sizes=(64,), random_state=seed)),
-    Baseline("forest_last", "random forest, same 14 numbers", "last",
+    Baseline("forest_last", "random forest, same {numbers} numbers", "last",
              lambda seed: RandomForestRegressor(random_state=seed)),
-    Baseline("boosting_last", "gradient boosting, same 14 numbers", "last", _boosting),
-    Baseline("boosting_summary", "gradient boosting, 42 window summaries",
+    Baseline("boosting_last", "gradient boosting, same {numbers} numbers", "last", _boosting),
+    Baseline("boosting_summary", "gradient boosting, {summaries} window summaries",
              "last+mean+slope", _boosting),
     Baseline("boosting_mean", "gradient boosting, window mean alone", "mean", _boosting),
     Baseline("boosting_slope", "gradient boosting, window slope alone", "slope", _boosting),
@@ -117,9 +118,14 @@ LADDER: tuple[Baseline, ...] = (
              "last+slope", _boosting),
     Baseline("boosting_mean_slope", "gradient boosting, mean and slope",
              "mean+slope", _boosting),
-    Baseline("linear_summary", "linear regression, 42 window summaries",
+    Baseline("linear_summary", "linear regression, {summaries} window summaries",
              "last+mean+slope", lambda seed: LinearRegression()),
 )
+
+
+def baseline_label(baseline: Baseline, n_inputs: int) -> str:
+    """A model's label with the number of readings it is given: 14 on C-MAPSS, 18 on N-CMAPSS."""
+    return baseline.label.format(numbers=n_inputs, summaries=3 * n_inputs)
 
 
 def window_slopes(features: np.ndarray) -> np.ndarray:
@@ -311,10 +317,22 @@ def check_same_data(run: Any, other: Any, seeds: Sequence[int]) -> None:
         )
 
 
-def resampled_rmse(truth: np.ndarray, predicted: np.ndarray, draws: np.ndarray) -> np.ndarray:
+def resampled_rmse(
+    truth: np.ndarray, predicted: np.ndarray, draws: np.ndarray, units: np.ndarray | None = None
+) -> np.ndarray:
     """The RMSE averaged over seeds, once per resampling of the test engines."""
     squared = (predicted - truth) ** 2
-    per_seed = [np.sqrt(squared[s][draws].mean(axis=1)) for s in range(squared.shape[0])]
+    if units is None or len(np.unique(units)) == len(units):
+        # One window per test engine (C-MAPSS): a column is an engine.
+        per_seed = [np.sqrt(squared[s][draws].mean(axis=1)) for s in range(squared.shape[0])]
+        return np.mean(per_seed, axis=0)
+    # Several windows per test engine (N-CMAPSS, assumption A-49): draws pick
+    # engines, and a drawn engine brings every one of its windows, because the
+    # windows of one engine are not independent of each other.
+    engines, which = np.unique(units, return_inverse=True)
+    counts = np.bincount(which, minlength=len(engines))[draws].sum(axis=1)
+    per_seed = [np.sqrt(np.bincount(which, weights=squared[s], minlength=len(engines))[draws].sum(axis=1) / counts)
+                for s in range(squared.shape[0])]
     return np.mean(per_seed, axis=0)
 
 
@@ -451,7 +469,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if sys.platform == "win32" and len(str(longest)) > 259:
         parser.error(f"{longest} would be {len(str(longest))} characters, longer than "
                      "Windows allows; give a shorter --output-root.")
-    labels.update({b.key: b.label for b in ladder})
+    n_inputs = len(sensor_symbols(run.preprocessing.sensor_set))
+    labels.update({b.key: baseline_label(b, n_inputs) for b in ladder})
 
     try:
         for stored in networks.values():
@@ -528,7 +547,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     # The same resampled sets of engines for every model and every seed, so a
     # difference compares two models on one set of engines, and each seed's
     # RMSE on that set is averaged before two models are compared.
-    draws = np.random.default_rng(RESAMPLING_SEED).integers(0, truth.shape[1], size=(DRAWS, truth.shape[1]))
+    # On N-CMAPSS a test engine has many windows, so engines are drawn, not
+    # windows; with one window per engine the two are the same draw.
+    n_engines = len(np.unique(units))
+    draws = np.random.default_rng(RESAMPLING_SEED).integers(0, n_engines, size=(DRAWS, n_engines))
     resampled = {
         key: resampled_rmse(
             truth,
@@ -536,6 +558,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                                             & (every_prediction.seed == s), "predicted"].to_numpy()
                        for s in seeds]),
             draws,
+            units,
         )
         for key in keys
     }
@@ -577,10 +600,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "seeds": seeds,
                 "subset": run.preprocessing.subset,
                 "fitted_on": "each seed's training engines; the held-back engines unused",
-                "scored_on": f"the {truth.shape[1]} test engines, last window of each",
+                "scored_on": (f"the {truth.shape[1]} test engines, last window of each"
+                              if n_engines == truth.shape[1] else
+                              f"every window of the {n_engines} test engines, {truth.shape[1]} windows"),
                 "predictions_clipped_to": [0.0, rul_max],
                 "models": {
-                    b.key: {"label": b.label, "inputs": b.inputs,
+                    b.key: {"label": baseline_label(b, n_inputs), "inputs": b.inputs,
                             "estimator": repr(probe[b.key]).replace(f"random_state={seeds[0]}",
                                                                     "random_state=<seed>"),
                             "shuffled_labels": b.shuffled_labels}

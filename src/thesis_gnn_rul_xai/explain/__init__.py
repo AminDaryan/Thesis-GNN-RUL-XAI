@@ -28,7 +28,6 @@ from .shap import (
     shap_values,
 )
 from .walks import (
-    LABELLED_GRAPH_LAYERS,
     MAX_WALKS_PER_EXAMPLE,
     NO_GRAPH_LAYERS,
     PAPER_GAMMA_START,
@@ -48,7 +47,6 @@ from .walks import (
 
 __all__ = [
     "FLIPPING_TASKS",
-    "LABELLED_GRAPH_LAYERS",
     "MAX_EXACT_NODES",
     "MAX_WALKS_PER_EXAMPLE",
     "NO_GRAPH_LAYERS",

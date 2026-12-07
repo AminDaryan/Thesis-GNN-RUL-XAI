@@ -19,7 +19,6 @@ from ..models.temporal import LastCycle, MeanWindow, RawWindow, WindowSummary
 from ..utils.logging_setup import get_logger
 
 __all__ = [
-    "LABELLED_GRAPH_LAYERS",
     "MAX_WALKS_PER_EXAMPLE",
     "NO_GRAPH_LAYERS",
     "PAPER_GAMMA_START",
@@ -88,16 +87,6 @@ NO_GRAPH_LAYERS = (
 )
 
 
-# Said wherever the split into walks meets graph layers with labelled connections.
-LABELLED_GRAPH_LAYERS = (
-    "This network's graph layers give each kind of connection its own weights "
-    "(spatial 'rgcn', assumption A-46). The split into walks here, and the node "
-    "flipping and the walks through time built on it, assume one weight matrix per "
-    "graph layer, so they have no rule for these layers. Its predictions can still "
-    "be explained sensor by sensor with Shapley values or occlusion."
-)
-
-
 def refuse_without_graph_layers(model: ESTGNN) -> None:
     """Refuse a network with no graph layers, which no explanation of the graph can describe."""
     if not model.has_graph_layers:
@@ -110,9 +99,7 @@ def _check_model(model: ESTGNN) -> None:
         raise TypeError(f"walk_relevance explains an ESTGNN, got {type(model).__name__}.")
     refuse_without_graph_layers(model)
     for index, layer in enumerate(model.graph_layers, start=1):
-        if isinstance(layer, RelationalGraphConvolution):
-            raise TypeError(LABELLED_GRAPH_LAYERS)
-        if type(layer) is not GraphConvolution:
+        if type(layer) not in (GraphConvolution, RelationalGraphConvolution):
             raise TypeError(
                 f"graph layer {index} is a {type(layer).__name__}, not a "
                 "GraphConvolution. The split into walks relies on every graph layer "
@@ -122,11 +109,37 @@ def _check_model(model: ESTGNN) -> None:
             )
 
 
-class _Layer:
-    """One graph layer as the walks see it: its weights, its constant and its pass-on factors."""
+def _parts(adjacency: Tensor, layer: GraphConvolution | RelationalGraphConvolution) -> list[tuple[Tensor, Tensor]]:
+    """A graph layer as pairs of a part of the rescaled graph and its multipliers, which add up to the layer: one pair, or one per label."""
+    if isinstance(layer, RelationalGraphConvolution):
+        # ASSUMPTION A-53: a connection with a label passes its sender's numbers
+        # on through the multipliers of that label, as the layer itself does
+        # (A-46): the rescaled graph is split by label, each part with its own
+        # matrix, and the parts add up to the layer. Written up in
+        # docs/assumptions/A-53.md.
+        pairs = []
+        for kind in range(layer.n_relations):
+            mask = (layer.relations == kind).to(adjacency.dtype)
+            if bool(mask.any()):
+                pairs.append((adjacency * mask, layer.weight[kind].double()))
+        return pairs
+    return [(adjacency, layer.weight.double())]
 
-    def __init__(self, weight: Tensor, bias: Tensor | None, factor: Tensor) -> None:
-        self.weight = weight
+
+def _through(parts: Sequence[tuple[Tensor, Tensor]], hidden: Tensor) -> Tensor:
+    """Every part's mixing of the nodes, through its own multipliers, added up: a graph layer before its constant and its ReLU."""
+    total = None
+    for split, weight in parts:
+        term = split @ hidden @ weight
+        total = term if total is None else total + term
+    return total
+
+
+class _Layer:
+    """One graph layer as the walks see it: its parts and their multipliers, its constant and its pass-on factors."""
+
+    def __init__(self, parts: list[tuple[Tensor, Tensor]], bias: Tensor | None, factor: Tensor) -> None:
+        self.parts = parts
         self.bias = bias
         self.factor = factor
 
@@ -139,10 +152,9 @@ def _rule_forward(
     hidden = nodes
     layers: list[_Layer] = []
     for layer, gamma in zip(model.graph_layers, gammas, strict=True):
-        weight = layer.weight.double()
+        parts = _parts(adjacency, layer)
         bias = layer.bias.double() if layer.bias is not None else None
-        mixed = adjacency @ hidden
-        before = mixed @ weight + (bias if bias is not None else 0.0)
+        before = _through(parts, hidden) + (bias if bias is not None else 0.0)
         after = torch.relu(before)
         # The LRP-gamma rule of Schnake et al., Table 1: add gamma times each
         # positive weight, then rescale so the layer still passes on exactly
@@ -150,13 +162,15 @@ def _rule_forward(
         # gamma too, as in the authors' code (`lrpforward` in their
         # synthetic-graph modules); graph layers have one only with gcn_bias.
         # With gamma = 0 the factor is 1 where the ReLU is on and 0 where it is
-        # off. Which gamma each layer gets is decided in _gammas, below.
-        ruled_weight = weight + gamma * weight.clamp(min=0)
+        # off. Which gamma each layer gets is decided in _gammas, below. With
+        # labelled connections each label's matrix gets gamma on its own
+        # (assumption A-53).
+        ruled_parts = [(split, weight + gamma * weight.clamp(min=0)) for split, weight in parts]
         ruled_bias = bias + gamma * bias.clamp(min=0) if bias is not None else None
-        ruled = mixed @ ruled_weight + (ruled_bias if ruled_bias is not None else 0.0)
+        ruled = _through(ruled_parts, hidden) + (ruled_bias if ruled_bias is not None else 0.0)
         safe = torch.where(after > 0, ruled, torch.ones_like(ruled))
         factor = torch.where(after > 0, after / safe, torch.zeros_like(after))
-        layers.append(_Layer(ruled_weight, ruled_bias, factor))
+        layers.append(_Layer(ruled_parts, ruled_bias, factor))
         hidden = after
     dense_before = torch.flatten(hidden, start_dim=1) @ model.fc1.weight.double().T
     dense_before = dense_before + model.fc1.bias.double()
@@ -169,7 +183,6 @@ def _chunk(
     model: ESTGNN, windows: Tensor, gammas: Sequence[float]
 ) -> tuple[Tensor, Tensor, Tensor]:
     """Walks, constant and score for one batch of windows, in double precision."""
-    adjacency = model.adjacency.double()
     n_nodes = model.n_nodes
     batch = windows.shape[0]
     nodes = model.temporal(windows).double()
@@ -194,24 +207,26 @@ def _chunk(
     carried = nodes[:, None, :, :]
     for index, layer in enumerate(layers):
         if index < len(layers) - 1:
-            mixed = carried @ layer.weight
-            # Node j sends to node k with the strength adjacency[k, j]; node k's
-            # factor decides how much of it is passed on, and it is 0 where the
-            # ReLU is off.
-            carried = (
-                mixed[:, :, :, None, :]
-                * adjacency.T[None, None, :, :, None]
-                * layer.factor[:, None, None, :, :]
-            )
+            # Node j sends to node k with the strength split[k, j] of the part
+            # holding that connection, through that part's multipliers; node
+            # k's factor decides how much of it is passed on, and it is 0 where
+            # the ReLU is off.
+            moved = None
+            for split, weight in layer.parts:
+                term = (carried @ weight)[:, :, :, None, :] * split.T[None, None, :, :, None]
+                moved = term if moved is None else moved + term
+            carried = moved * layer.factor[:, None, None, :, :]
             prefixes = carried.shape[1] * n_nodes
-            carried = carried.reshape(batch, prefixes, n_nodes, layer.weight.shape[1])
+            carried = carried.reshape(batch, prefixes, n_nodes, carried.shape[-1])
         else:
             # The last layer: fold its weights, its factors and what each number
             # is worth into one (batch, nodes, width) array first, so the widest
             # array never holds a channel axis.
-            reach = (layer.factor * worth) @ layer.weight.T
-            ends = carried @ reach.transpose(1, 2)[:, None, :, :]
-            ends = ends * adjacency.T[None, None, :, :]
+            ends = None
+            for split, weight in layer.parts:
+                reach = (layer.factor * worth) @ weight.T
+                term = (carried @ reach.transpose(1, 2)[:, None, :, :]) * split.T[None, None, :, :]
+                ends = term if ends is None else ends + term
             walks = ends.reshape(batch, *([n_nodes] * (len(layers) + 1)))
 
     # The layers' added constants belong to no sensor. Each is carried forward
@@ -221,7 +236,7 @@ def _chunk(
         batch, n_nodes, nodes.shape[2], dtype=torch.float64, device=nodes.device
     )
     for layer in layers:
-        constant_stream = adjacency @ constant_stream @ layer.weight
+        constant_stream = _through(layer.parts, constant_stream)
         if layer.bias is not None:
             constant_stream = constant_stream + layer.bias
         constant_stream = layer.factor * constant_stream
@@ -489,7 +504,6 @@ def cycle_relevance(
 
     windows = torch.from_numpy(batch.astype(np.float64)).to(device).requires_grad_(True)
     hidden = model.temporal(windows)
-    adjacency = model.adjacency.double()
     with torch.no_grad():
         layers, _, _ = _rule_forward(model, hidden.detach(), gammas)
     # The authors' own way of running the rule through automatic
@@ -499,7 +513,7 @@ def cycle_relevance(
     # reading, that derivative hands each sensor's share back to its cycles
     # through the stage's fixed weights.
     for layer in layers:
-        ruled = adjacency @ hidden @ layer.weight
+        ruled = _through(layer.parts, hidden)
         if layer.bias is not None:
             ruled = ruled + layer.bias
         hidden = ruled * layer.factor

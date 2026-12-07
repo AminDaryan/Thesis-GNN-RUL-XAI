@@ -557,6 +557,18 @@ set against each model, `results.csv` gives:
 - a 95 % interval for the difference from resampling the test engines, and the
   share of resamplings in which the network is better.
 
+On N-CMAPSS every window of a test engine is scored (assumption A-49), so a
+test engine has dozens of windows, and windows of the same engine are not
+independent of each other. The resampling therefore draws engines, and a
+drawn engine brings all of its windows: DS01's four test engines give 4 × 4 × 4
+× 4 = 256 possible draws. Until 2026-12-07 it drew windows one by one, as if
+each were an engine of its own, which made the intervals on N-CMAPSS far too
+narrow. With one window per engine, as on C-MAPSS, the two ways are the same
+draw. The labels count what the network is given: 14 numbers on C-MAPSS, 18
+on N-CMAPSS (14 sensors and 4 flight conditions), and three window summaries
+of each, 42 or 54. Until 2026-12-07 they said 14 and 42 on N-CMAPSS too,
+although the models were given all 18.
+
 **The paired t-test.** For each seed, take the network's RMSE minus the model's.
 The test asks whether the average of those differences lies far from zero
 compared with how much they vary from seed to seed: it divides the average by

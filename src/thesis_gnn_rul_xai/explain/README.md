@@ -1398,12 +1398,18 @@ the graph, rescales it and reruns the network (assumption A-30). The removed
 connection's share disappears from whichever kind's part of the graph it was
 in; its label stays in the layer, with nothing left to weigh.
 
-**Walks refuse it.** The split into walks, and the node flipping and the walks
-through time built on it, are written for graph layers with one table of
-multipliers each; no rule for labelled layers is built here. `walk_relevance`,
-`cycle_relevance`, `node_flipping` and `subgraph_scores` raise an error with
-the sentence `LABELLED_GRAPH_LAYERS`, and `scripts/explain.py --method walks`
-and `scripts/measure_walks.py` refuse such a run before computing anything.
+**Walks take it, each connection through its own label's table** (assumption
+A-53). Before its ReLU, a labelled layer computes for node k the sum over its
+neighbours j of the connection's strength times j's numbers times the table
+of that connection's label. That is still one term per neighbour, so a walk's
+step from j to k carries j's share through the table of the label on that
+connection. `_parts` in `walks.py` cuts the rescaled graph by label into
+parts that add up to it, each with its own table; a plain layer is one part.
+The walks, the walks through time (`cycle_relevance`) and the taking out of
+sensors (`node_flipping`, `subgraph_scores`) all run on those parts, so they
+take both kinds of layer. The walks' shares and the constants still add up to
+the score, and each walk agrees with the authors' own way of computing it
+(masking the layer to the walk and differentiating once): both are tested.
 
 **No sensors the graph cannot tell apart.** `indistinguishable_sensors`
 compares each sensor's row of labels as well as its row of the rescaled graph.
@@ -1425,9 +1431,8 @@ Three things do.
 layers, under `MAX_WALKS_PER_EXAMPLE`. With four graph layers they number
 1,889,568, so `walk_relevance` refuses such a network, where on C-MAPSS four
 layers (537,824 walks) still fit. A network with labelled connections, which
-on N-CMAPSS runs on Zhou et al.'s graph (assumption A-51), is refused by the
-walks whatever its size, as on C-MAPSS: the split into walks assumes one table
-of multipliers per graph layer.
+on N-CMAPSS runs on Zhou et al.'s graph (assumption A-51), is split the same
+way, each connection through its own label's table (assumption A-53).
 
 **What a flight condition's value means.** The stand-in for a node is its
 average training reading (assumption A-20). Swapping a flight condition for
@@ -1442,6 +1447,75 @@ sensors' values.
 **What a time step is.** Each node's value at a cycle is the average of one
 whole flight (assumption A-48). An explanation speaks of flights, not of
 moments within a flight such as take-off or cruise.
+
+### The answer key on N-CMAPSS
+
+Every N-CMAPSS file stores, for every flight, the ten health parameters the
+simulation imposed: how far each module's efficiency and flow have fallen
+(Arias Chao et al., 2021, Table 7). The network never sees them (assumption
+A-47). They are what an explanation can be checked against: a sensor the wear
+moves a lot should matter to the network; a sensor the wear does not move
+should not.
+
+`ground_truth.py` measures that, one sensor at a time, from the same flight
+averages the network reads (assumption A-52):
+
+1. `moving_parameters` lists the health parameters that change at all. In
+   DS01 that is one, `HPT_eff_mod`: it spans 0.0187 over the 894 flights, and
+   the other nine span exactly 0.
+2. `sensor_response` fits each sensor's flight average on the flight
+   conditions, as every product of the four up to degree 2 plus the flight
+   class, and on the moving health parameters as straight lines. The flight
+   conditions explain most of every sensor (altitude alone moves the
+   pressures); what is left over is what the wear did.
+3. For each sensor it reports how far the wear part moved it across all the
+   flights, divided by the sensor's spread over the training flights
+   (`wear_shift_sd`), which is the scale the network's rescaled inputs have;
+   how much of what the flight conditions leave unexplained the wear explains
+   (`wear_partial_r2`, between 0 and 1); and the change per 0.01 of each moving
+   parameter, in the sensor's own unit.
+
+On DS01 (`python scripts/ground_truth.py --subset DS01`):
+
+| Sensor | `wear_shift_sd` | `wear_partial_r2` | per 0.01 of HPT efficiency |
+|---|---|---|---|
+| T48 | 2.397 | 0.973 | −20.81 °R |
+| T50 | 1.570 | 0.996 | −16.56 °R |
+| Nc | 0.696 | 0.697 | +14.52 rpm |
+| T30 | 0.287 | 0.419 | +1.87 °R |
+| Wf | 0.247 | 0.632 | −0.029 pps |
+| P2 | 0.0005 | 0.000 | −0.0003 psia |
+
+Read the first row: over DS01's flights the HPT lost up to 0.0187 of its
+efficiency; each 0.01 lost raises T48 by 20.81 °R at the same flight
+conditions, so the wear moved T48 by 20.81 × 1.87 ≈ 38.9 °R across the flights,
+which is 2.4 times T48's spread over the training flights. Losing turbine
+efficiency heats the turbine exit and slows the core, and P2, the fan inlet
+pressure, is set by the flight and not by the engine, so it does not move at
+all.
+
+The key agrees with a published physical model: Simon et al. (2008, Table 3)
+list how eight sensors respond to a 1 % fault in each module of the C-MAPSS
+engine model, and for DS01's HPT efficiency all eight move the same way in
+the key, T48 by +20.81 °R per 1 % lost against their +23.47 °R and Wf by
++1.10 % against +1.09 %. The two experiments differ: their fault changes
+efficiency and flow together, at one cruise point, where DS01 changes
+efficiency only and the key averages whole flights (assumption A-52).
+
+`set_against_truth` puts an explanation's size for each sensor, the mean of
+the absolute Shapley values or the walks' share by starting sensor, beside the
+key, and gives the rank correlation of the two orders over the 14 sensors.
+With `--run`, the script does that for every Shapley and walk explanation the
+run has stored.
+
+**What it does not settle.** The key says which sensors the wear moves, not
+which sensors a good network must use: a network may lean on one of two
+sensors that move together (T48 and T50 above) and leave the other, and the
+sign of its share for that sensor then says nothing physical. A rank
+correlation over 14 sensors is also dominated by the many sensors the wear
+hardly moves, whose order is noise in both lists; the top of the two lists
+is the part to read first. The four flight conditions are left out: the key
+has nothing to say about them.
 
 ## Judgement calls made in this folder
 
@@ -1553,7 +1627,6 @@ Everything the files listed at the top offer.
 | `top_walks(result, symbols, count=20, pool=())` | The walks that carried the most across the windows given, named by sensor. `pool` takes groups of sensors, usually from `indistinguishable_sensors`, and adds together walks that differ only by which member of a group they pass through or end at. The columns are listed below. |
 | `indistinguishable_sensors(model, symbols)` | Groups of sensors whose rows of the network's rescaled graph are identical, so the graph layers give every member the same numbers. A list of tuples of names; on the paper's graph, three groups, and none for a network with labelled graph layers, whose rows of labels all differ. Read the trap above before reading walks that end in one. |
 | `refuse_without_graph_layers(model)` | From `walks.py`. Raises an error saying the network has no graph layers when `model.has_graph_layers` is `False`, and does nothing otherwise. Every explanation of the graph above calls it first; `NO_GRAPH_LAYERS` is the sentence it raises. |
-| `LABELLED_GRAPH_LAYERS` | From `walks.py`. The sentence the walks, the walks through time and the node flipping raise for a network with labelled graph layers (assumption A-46), and that `scripts/explain.py` and `scripts/measure_walks.py` print when they refuse one. |
 | `MAX_WALKS_PER_EXAMPLE` | One million. Every walk is stored, so a network with more graph layers than this allows is refused rather than sampled. |
 
 `dynamic_shap` returns these columns, in cycle order:

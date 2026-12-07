@@ -694,3 +694,107 @@ def test_every_explanation_of_the_graph_refuses_a_network_without_graph_layers(p
         with pytest.raises(ValueError, match="built without graph layers"):
             attempt()
             pytest.fail(f"{name} explained a network without graph layers")
+
+
+# --- graph layers with labelled connections (assumption A-53) -----------
+
+
+def _labelled(prepared, *, bias: bool, stage: str = "last_cycle") -> ESTGNN:
+    """The paper's graph with its connections labelled (A-46), one matrix per label in every graph layer."""
+    from thesis_gnn_rul_xai.data.sensors import PAPER_SENSOR_SYMBOLS
+    from thesis_gnn_rul_xai.models import ModelConfig, build_model
+
+    torch.manual_seed(5)
+    return build_model(prepared.adjacency_normalized, ModelConfig(spatial="rgcn", temporal=stage, gcn_bias=bias),
+                       window_size=prepared.train.features.shape[2], rul_max=prepared.config.rul_max,
+                       sensor_symbols=PAPER_SENSOR_SYMBOLS)
+
+
+def _labelled_walk_by_masked_gradient(model, window, walk, gammas) -> float:
+    """One walk the authors' way, each label's matrix taken from the layer itself and checked against its own forward pass."""
+    import copy
+
+    net = copy.deepcopy(model).double()
+    adjacency = net.adjacency
+    nodes = net.temporal(torch.from_numpy(window[None].astype(np.float64))).detach()
+    nodes.requires_grad_(True)
+    hidden = nodes
+    for step, (layer, gamma) in enumerate(zip(net.graph_layers, gammas, strict=True)):
+        splits = [adjacency * (layer.relations == kind) for kind in range(layer.n_relations)]
+        before = sum(split @ hidden @ layer.weight[kind] for kind, split in enumerate(splits))
+        ruled = sum(split @ hidden @ (layer.weight[kind] + gamma * layer.weight[kind].clamp(min=0))
+                    for kind, split in enumerate(splits))
+        if layer.bias is not None:
+            before = before + layer.bias
+            ruled = ruled + layer.bias + gamma * layer.bias.clamp(min=0)
+        assert torch.allclose(before, layer(hidden, adjacency), atol=1e-12)
+        after = torch.relu(before)
+        on = after > 0
+        ratio = torch.where(on, after / torch.where(on, ruled, torch.ones_like(ruled)), 0.0)
+        passed = ruled * ratio.detach()
+        mask = torch.zeros(1, adjacency.shape[0], 1, dtype=torch.float64)
+        mask[0, walk[step + 1]] = 1.0
+        hidden = passed * mask + passed.detach() * (1.0 - mask)
+    score = net.fc2(torch.relu(net.fc1(torch.flatten(hidden, start_dim=1))))
+    score.sum().backward()
+    return float((nodes.grad[0, walk[0]] * nodes[0, walk[0]]).sum().detach())
+
+
+@pytest.mark.parametrize("gamma", [None, (0.0, 0.5, 0.25)])
+@pytest.mark.parametrize("bias", [False, True])
+def test_a_labelled_network_gives_back_its_score_and_its_prediction(prepared, windows, gamma, bias):
+    """Conservation, and the rebuilt pass equal to the network's own prediction, which walk_relevance checks itself."""
+    network = _labelled(prepared, bias=bias)
+    result = walk_relevance(network, windows[:6], gamma=gamma)
+    assert conservation_error(result) < 1e-9
+
+
+@pytest.mark.parametrize("gamma", [(0.0, 0.0, 0.0), (0.0, 0.5, 0.25)])
+def test_every_labelled_walk_matches_the_authors_masked_gradient(prepared, windows, gamma):
+    """Walks along real connections, each computed both ways: a connection uses its own label's matrix."""
+    network = _labelled(prepared, bias=True)
+    result = walk_relevance(network, windows[0], gamma=gamma)
+    allowed = network.adjacency.numpy().T != 0
+    walks = [(a, b, c, d) for a in range(14) for b in range(14) for c in range(14) for d in range(14)
+             if allowed[a, b] and allowed[b, c] and allowed[c, d]]
+    for walk in walks[::211]:
+        expected = _labelled_walk_by_masked_gradient(network, windows[0], walk, gamma)
+        assert result.relevance[(0, *walk)] == pytest.approx(expected, abs=1e-12)
+
+
+def test_with_only_the_self_label_left_nothing_moves_between_sensors(prepared, windows):
+    """Zero every label's matrix but a sensor's tie to itself: every walk that changes sensor carries exactly 0."""
+    from thesis_gnn_rul_xai.graph.relations import SELF_RELATION
+
+    network = _labelled(prepared, bias=False)
+    with torch.no_grad():
+        for layer in network.graph_layers:
+            for kind in range(layer.n_relations):
+                if kind != SELF_RELATION:
+                    layer.weight[kind].zero_()
+    result = walk_relevance(network, windows[:3])
+    assert conservation_error(result) < 1e-9
+    staying = np.zeros((14,) * 4, dtype=bool)
+    for node in range(14):
+        staying[node, node, node, node] = True
+    assert np.all(result.relevance[:, ~staying] == 0.0)
+    assert np.any(result.relevance[:, staying] != 0.0)
+
+
+def test_flipping_and_cycle_shares_take_a_labelled_network(prepared, windows):
+    """The full graph scores what the walks split, the empty one their zero, and the cycles add up to each sensor."""
+    from thesis_gnn_rul_xai.explain import (
+        cycle_relevance,
+        node_flipping,
+        subgraph_scores,
+    )
+
+    network = _labelled(prepared, bias=False)
+    result = walk_relevance(network, windows[:2])
+    scores = subgraph_scores(network, windows[0], np.array([[True] * 14, [False] * 14]))
+    assert scores[0] == pytest.approx(result.score[0], abs=1e-9)
+    assert scores[1] == pytest.approx(result.score_at_zero, abs=1e-9)
+    table = node_flipping(network, windows[:2], {"GNN-LRP": result}, random_orders=2)
+    assert set(table.task) == {"activation", "pruning"}
+    shares = cycle_relevance(network, windows[:2])
+    np.testing.assert_allclose(shares.sum(axis=2), node_relevance(result), atol=1e-9)

@@ -811,10 +811,9 @@ because the paper's labels belong to that graph's connections, and on Zhou et
 al.'s graph, whose connections are labelled with the physical process whose
 rule joins them (assumption A-51; since 2026-12-06). That makes it the one way
 to have labelled connections on N-CMAPSS, and the list offers it there. With
-any other sensor graph the form refuses the run and says why. Explaining such a run offers no
-walks through the sensor graph, which have no rule for these layers, and says
-so beside the method list; Shapley values and occlusion are offered as for any
-network.
+any other sensor graph the form refuses the run and says why. Explaining such a run offers
+all three methods: the walks through the sensor graph pass each connection's
+share through its own label's table (assumption A-53).
 
 A stored run is set beside one row of the paper, decided by what its settings
 remove, one part at a time, the way the paper's Table 11 does. A run stored

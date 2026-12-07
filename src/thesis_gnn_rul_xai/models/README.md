@@ -555,11 +555,11 @@ built here (assumption A-46).
   connections the graph has. The common sensor set and the other graphs are
   refused by `scripts/train.py` and by the playground, with a sentence saying
   why.
-- **The explanations that split a prediction into walks refuse it.** The walks
+- **The explanations that split a prediction into walks take it.** The walks
   through the sensor graph, and the node flipping and the walks through time
-  built on them, in `explain/`, assume one table per graph layer, so they
-  refuse this network with a message saying so. The removal of one connection
-  still works, since it only changes the graph. Shapley values and occlusion
+  built on them, in `explain/`, pass each connection's share through the table
+  of its own label (assumption A-53). The removal of one connection works too,
+  since it only changes the graph. Shapley values and occlusion
   only swap sensors' readings and read the prediction, so they explain this
   network as they explain any other.
 

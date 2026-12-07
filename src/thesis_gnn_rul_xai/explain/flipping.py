@@ -12,7 +12,7 @@ import pandas as pd
 import torch
 
 from ..models.estgnn import ESTGNN
-from .walks import WalkRelevance, _check_model, node_relevance
+from .walks import WalkRelevance, _check_model, _parts, _through, node_relevance
 
 __all__ = [
     "FLIPPING_TASKS",
@@ -123,7 +123,9 @@ def _scores(model: ESTGNN, nodes: torch.Tensor, masks: np.ndarray) -> np.ndarray
     adjacency = model.adjacency.double()[None] * keep[:, :, None] * keep[:, None, :]
     hidden = nodes.expand(len(masks), -1, -1)
     for layer in model.graph_layers:
-        before = adjacency @ hidden @ layer.weight.double()
+        # A labelled layer's parts are cut from the masked graph by label, so a
+        # removed sensor is gone from every part (assumption A-53).
+        before = _through(_parts(adjacency, layer), hidden)
         if layer.bias is not None:
             before = before + layer.bias.double()
         hidden = torch.relu(before)

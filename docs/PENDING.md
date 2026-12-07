@@ -290,12 +290,33 @@ this entry deleted.
 
 ---
 
-## P-41 — N-CMAPSS is read by the code, but no network has been trained on a real file
+## P-44 — DS01's comparison with ordinary models drew windows, not engines
 
-Added 2026-12-05. The reader, the pipeline and the playground take N-CMAPSS
-(assumptions A-47, A-48 and A-49). The tests run on a small file built inside
-the tests with the documented layout (Arias Chao et al., 2021, Table 3); no
-real `.h5` file has been read in this repository, so these are open:
+Added 2026-12-07. `scripts/baselines.py` resampled the test set column by
+column. On C-MAPSS a column is an engine; on N-CMAPSS every window of a test
+engine is scored (assumption A-49), so it drew DS01's 225 test windows as if
+they were 225 engines, and its 95 % intervals are far too narrow. It now draws
+engines, each with all its windows, and its labels count 18 inputs, not 14,
+on N-CMAPSS (`evaluation/README.md`). The table stored on 2026-12-06,
+`reports/baselines_ds01_ncmapss_complete_row_cap_5seed_varsplit_nogcn_cfg9c8e6e_9230eed-dirty_20261206T014037Z`,
+has the old intervals and labels; its RMSEs, differences and t-tests do not
+depend on either.
+
+**What finishing looks like:** `python scripts/baselines.py --run
+ds01_ncmapss_complete_row_cap_5seed_varsplit_nogcn_cfg9c8e6e_9230eed_20261206T013851Z`
+re-run with this code, the old folder deleted, this entry deleted. With four
+test engines there are only 256 possible draws, so expect wide intervals.
+
+---
+
+## P-41 — N-CMAPSS: DS01 is read and trained; the other files are not read yet
+
+Added 2026-12-05; updated 2026-12-07. The reader, the pipeline and the
+playground take N-CMAPSS (assumptions A-47, A-48 and A-49). DS01 has been read
+on the author's computer and trained in several five-seed configurations
+(`reports/ds01_ncmapss_*`). The other files are not read yet: the Python that
+starts the playground's jobs has no h5py, although `pyproject.toml` lists it
+(`python -m pip install -e .` with that Python fixes it). These are open:
 
 - **The real files' layout.** Whether every real file has the variable names
   of Tables 4, 5, 7 and 8, and the engine counts of Table 2. The reader stops
@@ -305,15 +326,27 @@ real `.h5` file has been read in this repository, so these are open:
 - **What averaging a flight costs** (A-48). The spread of the label inside a
   flight and the number of flights whose health state changes inside them are
   recorded on the first read; they have not been looked at.
-- **Whether the label ceiling of 125 cuts anything** for N-CMAPSS (recorded as
-  `share_of_training_labels_capped`).
 - **The error of the network on N-CMAPSS,** over five seeds, beside the
   simplest baselines on the same engines. No published ESTGNN figure exists
   for N-CMAPSS, so there is nothing to reproduce; the baselines are the
   comparison.
 - **The change-of-module test** (DS01, DS04, DS05, DS07) the author has in
   mind, with the expected sensors written down before training (A-47, "What
-  it does not settle").
+  it does not settle"). The answer key now exists (assumption A-52, `scripts/ground_truth.py`):
+  how far the wear moves each sensor, flight conditions held fixed. On DS01
+  it ranks T48, T50 and Nc first. One seed of one run has been set beside it
+  (2026-12-07, the correlation graph with the LSTM stage, seed 46, validation
+  engine 5): its Shapley values and its walks both put the same three sensors
+  first, and below them follow neither the key nor each other. Open: every
+  seed, every sub-dataset that wears one module, and both explanations, with
+  `scripts/ground_truth.py --run`. DS04, DS05 and DS07 need their first read.
+- **The correlation graph on N-CMAPSS follows the flight, not the wear.** In
+  DS01's correlation graph (seed 46, the same in the last-flight and the LSTM
+  runs) the 41 strongest pairs join the pressures, altitude and inlet
+  temperature, which all follow the flight; T48, T50, Nf, Mach and TRA have no
+  connection and Nc only one, to T30. A correlation graph built after the
+  flight conditions are taken out of the readings would follow the wear
+  instead; not built.
 - **The physical graph of Zhou et al. (2027) on N-CMAPSS** (A-50, added
   2026-12-06). Whether it changes the error, or the explanations, against the
   every-node and the correlation graphs. If the explanations follow the worn

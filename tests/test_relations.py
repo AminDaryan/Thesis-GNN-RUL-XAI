@@ -248,7 +248,7 @@ def test_zhou_labels_follow_the_graph_on_every_sensor_set():
 torch = pytest.importorskip("torch")
 
 from thesis_gnn_rul_xai.explain import (  # noqa: E402
-    LABELLED_GRAPH_LAYERS,
+    conservation_error,
     walk_relevance,
 )
 from thesis_gnn_rul_xai.explain.walks import indistinguishable_sensors  # noqa: E402
@@ -384,13 +384,12 @@ def test_the_network_refuses_labels_it_cannot_use():
         ESTGNN(complete, spatial="rgcn", relations=table)
 
 
-def test_walks_refuse_a_labelled_network_and_no_sensors_are_grouped():
-    """The split into walks has no rule for these layers; the labels leave no two sensors alike."""
+def test_walks_split_a_labelled_network_and_no_sensors_are_grouped():
+    """The walks take each connection's own label's matrix (A-53); the labels leave no two sensors alike."""
     model = build_model(_graph(), ModelConfig(spatial="rgcn"), window_size=1, rul_max=125,
                         sensor_symbols=PAPER_SENSOR_SYMBOLS)
-    with pytest.raises(TypeError, match="rgcn"):
-        walk_relevance(model, np.zeros((14, 1), dtype=np.float32))
-    assert "A-46" in LABELLED_GRAPH_LAYERS
+    result = walk_relevance(model, np.linspace(-1.0, 1.0, 14, dtype=np.float32)[:, None])
+    assert conservation_error(result) < 1e-9
     assert indistinguishable_sensors(model, PAPER_SENSOR_SYMBOLS) == []
     plain = build_model(_graph(), ModelConfig(), window_size=1, rul_max=125)
     assert len(indistinguishable_sensors(plain, PAPER_SENSOR_SYMBOLS)) == 3

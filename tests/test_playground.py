@@ -1068,6 +1068,9 @@ def test_a_network_without_graph_layers_is_offered_no_walks(tmp_path: Path):
     with pytest.raises(playground.SettingsError, match="no graph layers"):
         playground.validate_explain({**base, "method": "walks"}, tmp_path)
     assert playground.validate_explain({**base, "run": "old", "method": "walks"}, tmp_path)["gamma"] == "authors"
+    # Graph layers with labelled connections are split into walks too (assumption A-53).
+    _stored_run(tmp_path, "labelled", {"temporal": "lstm", "spatial": "rgcn"})
+    assert playground.validate_explain({**base, "run": "labelled", "method": "walks"}, tmp_path)["method"] == "walks"
     # A stored explanation of it carries no connections to draw.
     folder = tmp_path / "reports" / "nogcn" / "explanations" / "shap_engine"
     folder.mkdir(parents=True)
@@ -1076,7 +1079,7 @@ def test_a_network_without_graph_layers_is_offered_no_walks(tmp_path: Path):
     assert (detail["graph_layers"], detail["graph_edges"]) == (False, [])
     # The page leaves walks out of the method list for such a run, and says why.
     script = (ROOT / "src/thesis_gnn_rul_xai/docsite/assets/playground.js").read_text(encoding="utf-8")
-    assert "var walkable = layered && !labelled;" in script
+    assert "var walkable = hasGraphLayers(run);" in script
     assert 'return walkable || option.value !== "walks";' in script
     assert "Walks through the sensor graph are not offered" in script
     # Its explanation is drawn on the engine panel, which is handed the stored connections: none for such a run.
@@ -2958,9 +2961,17 @@ assert.equal(shown({'seeds': '2', 'split': '"none"'}), 'c');
 // whether it is a result. The state of a run and whether it kept its weights are not asked there.
 const first = P.runFilters();
 assert.equal([...first.matchAll(/data-filter="([a-z]+)"/g)].map(m => m[1]).join(' '),
-  'subset normalization temporal spatial graph pass results');
+  'dataset subset normalization temporal spatial graph pass results');
 assert.equal([...first.matchAll(/<span>([^<]+)<\/span><select/g)].map(m => m[1]).join(' | '),
-  'Sub-dataset | Sensor scaling | Temporal stage | Graph layers | Sensor graph | Weights from');
+  'Dataset | Sub-dataset | Sensor scaling | Temporal stage | Graph layers | Sensor graph | Weights from');
+// Dataset offers both of the form's datasets, and keeps a run by the dataset its record names.
+for (const choice of fields.dataset.choices) {
+  assert.ok(first.includes('<option value="' + choice.value + '">' + escapeHtml(choice.label) + '</option>'), choice.value);
+}
+const byData = value => { S.filter = Object.assign(P.noFilters(false), {dataset: value});
+  return runs.map(r => Object.assign({}, r, {dataset: r.name === 'c' ? 'ncmapss' : 'cmapss'})).filter(P.runShown).map(r => r.name).join(''); };
+assert.equal(byData('ncmapss'), 'c');
+assert.equal(byData('cmapss'), 'abold');
 // Sensor scaling offers what the stored runs hold, in the form's words.
 const scaling = value => escapeHtml(fields.normalization.choices.find(c => c.value === value).label);
 assert.ok(first.includes('<option value="zscore">' + scaling('zscore') + '</option>'));
@@ -3094,15 +3105,15 @@ const S = P.state();
 
 // Nothing in use: a menu at "All" for the method, for what is explained and for the runs' five settings of
 // the network, and none of what only a run has.
-assert.deepEqual(Object.keys(plain(S.xfilter)).sort(), ['method', 'more', 'open', 'run_graph', 'run_normalization',
-  'run_spatial', 'run_subset', 'run_temporal', 'scope', 'state']);
+assert.deepEqual(Object.keys(plain(S.xfilter)).sort(), ['method', 'more', 'open', 'run_dataset', 'run_graph',
+  'run_normalization', 'run_spatial', 'run_subset', 'run_temporal', 'scope', 'state']);
 
 // The first row, in order, under the names the runs' first row uses for the same settings.
 const first = P.explanationFilters();
 assert.equal([...first.matchAll(/data-filter="([a-z_]+)"/g)].map(m => m[1]).join(' '),
-  'method scope run_subset run_normalization run_temporal run_spatial run_graph');
+  'method scope run_dataset run_subset run_normalization run_temporal run_spatial run_graph');
 assert.equal([...first.matchAll(/<span>([^<]+)<\/span><select/g)].map(m => m[1]).join(' | '),
-  'Method | What | Sub-dataset | Sensor scaling | Temporal stage | Graph layers | Sensor graph');
+  'Method | What | Dataset | Sub-dataset | Sensor scaling | Temporal stage | Graph layers | Sensor graph');
 const menu = key => { const from = first.indexOf('data-filter="' + key + '"'); return first.slice(from, first.indexOf('</select>', from)); };
 // The network's menus offer what the explained runs hold, in the form's words; the sub-dataset and the graph
 // layers offer every choice of the form, as they do for the runs.
@@ -3435,3 +3446,44 @@ for (const [temporal, name, picture] of [['lstm', 'One LSTM per sensor', 'recurr
     done = subprocess.run([node, "-e", script], input=json.dumps(playground.options()), text=True, encoding="utf-8",
                           capture_output=True, cwd=ROOT, timeout=120)
     assert done.returncode == 0, done.stderr
+
+
+def test_n_cmapss_predictions_are_drawn_engine_by_engine_with_true_labels():
+    """Several windows per test engine: one falling line of true life per engine and a dot per window, not a stack per unit number."""
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is needed to draw the predictions chart.")
+    script = r"""
+const fs = require('fs'), vm = require('vm'), assert = require('node:assert/strict');
+const context = {window: {location: {hash: ''}}};
+vm.createContext(context);
+const source = fs.readFileSync('src/thesis_gnn_rul_xai/docsite/assets/playground.js', 'utf8');
+vm.runInContext(source.replace('window.thesisPlayground = start;', `
+  window.test = {runCharts, setup: function (helpers, state) { T = helpers; S = state;
+    root = {querySelector: function () { return null; }, querySelectorAll: function () { return []; }}; }};`), context);
+const P = context.window.test;
+const escapeHtml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+P.setup({escapeHtml, fixed: (v, p) => Number(v).toFixed(p)}, {predOrder: 'unit', options: {}});
+const run = predictions => ({per_seed: {'46': {history: [], predictions}}, results: [{seed: 46, rmse: 5}], paper_row: null,
+  clip_test_labels: true, rul_max: 125});
+// Two N-CMAPSS test engines, three windows each, labels far below the ceiling.
+const many = P.runCharts(run([
+  {unit: 7, rul: 2, predicted: 4}, {unit: 7, rul: 1, predicted: 3}, {unit: 7, rul: 0, predicted: 1},
+  {unit: 8, rul: 5, predicted: 6}, {unit: 8, rul: 4, predicted: 2}, {unit: 8, rul: 3, predicted: 3}]), []);
+const figure = many.slice(many.indexOf('pg-figure--wide'));
+assert.equal((figure.match(/<polyline /g) || []).length, 2);
+assert.equal((figure.match(/<circle /g) || []).length, 6);
+assert.ok(many.includes('test windows, engine by engine'));
+assert.ok(many.includes('true remaining life') && !many.includes('capped at 125'));
+assert.ok(!many.includes("As the paper's Fig. 8"));
+// Engine 7's windows come first, its longest life first: the predicted dots run 4, 3, 1, then engine 8's 6, 2, 3.
+assert.deepEqual([...figure.matchAll(/<title>predicted: (\d+), (\d+)<\/title>/g)].map(m => m[2]).join(' '), '4 3 1 6 2 3');
+// One window per engine, one label at the ceiling: the paper's figure, capped.
+const one = P.runCharts(run([{unit: 1, rul: 125, predicted: 110}, {unit: 2, rul: 40, predicted: 47}]), []);
+assert.ok(one.includes("As the paper's Fig. 8") && one.includes('capped at 125') && one.includes('>test engine<'));
+"""
+    result = subprocess.run([node, "-e", script], capture_output=True, text=True, cwd=Path(__file__).resolve().parents[1])
+    assert result.returncode == 0, result.stderr

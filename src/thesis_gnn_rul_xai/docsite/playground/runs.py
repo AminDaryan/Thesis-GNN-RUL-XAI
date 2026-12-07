@@ -42,10 +42,6 @@ def validate_explain(payload: Mapping[str, Any], root: Path) -> dict[str, Any]:
     if method == "walks" and _spatial_of(run) == "none":
         raise SettingsError("This run's network has no graph layers, so there are no walks through the "
                             "sensor graph to explain; Shapley values and occlusion still apply.")
-    if method == "walks" and _spatial_of(run) == "rgcn":
-        raise SettingsError("This run's graph layers give each kind of connection its own multipliers "
-                            "(assumption A-46), and the split into walks has no rule for them; Shapley "
-                            "values and occlusion still apply.")
     if not (run / f"seed_{seed}" / "model.pt").is_file():
         raise SettingsError(
             f"This run saved no weights for seed {seed}. Runs made before 2026-09-14 "
@@ -363,7 +359,8 @@ def list_explanations(root: Path) -> list[dict[str, Any]]:
             except (OSError, json.JSONDecodeError):
                 continue
             found.append({**stored, "name": summary_path.parent.name, "run": run["name"],
-                          "run_subset": run.get("subset"), "run_normalization": run.get("normalization"),
+                          "run_dataset": run.get("dataset"), "run_subset": run.get("subset"),
+                          "run_normalization": run.get("normalization"),
                           "run_temporal": run.get("temporal"),
                           "run_temporal_hidden": run.get("temporal_hidden"), "run_graph": run.get("graph"),
                           "run_spatial": run.get("spatial"),
