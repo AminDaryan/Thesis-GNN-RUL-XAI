@@ -222,8 +222,10 @@ def adopt_dataset_defaults(preprocessing: PreprocessingConfig,
     spec = dataset_spec(preprocessing.dataset)
     asked = {"sensor_set": arguments.sensor_set, "graph": arguments.graph,
              "normalization": None}
-    for name, offered in (("sensor_set", spec.sensor_sets), ("graph", spec.graphs),
-                          ("normalization", spec.normalizations)):
+    for name in ("sensor_set", "graph", "normalization"):
+        # The sensor set comes first, because it decides which graphs fit.
+        offered = {"sensor_set": spec.sensor_sets, "graph": spec.graphs_for(preprocessing.sensor_set),
+                   "normalization": spec.normalizations}[name]
         if asked[name] is None and getattr(preprocessing, name) not in offered:
             print(f"{spec.label}: {name} {getattr(preprocessing, name)!r} is not offered "
                   f"for this dataset; using {offered[0]!r} (data/datasets/).")
@@ -239,7 +241,7 @@ def data_files_of(preprocessing: PreprocessingConfig, data_dir: Path) -> list[Pa
     if preprocessing.dataset == "ncmapss":
         return [find_subset_file(preprocessing.subset, data_dir)]
     if preprocessing.dataset == "battery":
-        return battery_tables(preprocessing.subset)
+        return battery_tables(preprocessing.subset, sensor_set=preprocessing.sensor_set)
     return [data_dir / f"{kind}_{preprocessing.subset}.txt" for kind in ("train", "test", "RUL")]
 
 
@@ -273,8 +275,9 @@ def main() -> int:
                              "'complete' (its default), 'correlation' and "
                              "'zhou' (A-47, A-50); the battery cells take "
                              "'voltage', each voltage window joined to its "
-                             "neighbours (A-56, their default), 'correlation' "
-                             "and 'complete'")
+                             "neighbours (A-56), 'correlation' and 'complete' "
+                             "with the sensor set 'battery', and 'plating' "
+                             "(A-60, their default) or 'complete' with 'losses'")
     parser.add_argument("--adjacency-norm", choices=("symmetric", "row"),
                         default=None,
                         help="Overrides the config. See assumption A-21")
@@ -284,7 +287,9 @@ def main() -> int:
                              "puts NRc in P15's place, the set the other "
                              "studies this project holds keep, joined in the "
                              "graph to Nc and to every sensor Nc is joined "
-                             "to (A-44)")
+                             "to (A-44). The battery cells take 'losses', "
+                             "their three losses (A-59), or 'battery', 14 "
+                             "voltage windows (A-54)")
     parser.add_argument("--nrc-connections", choices=NRC_CONNECTIONS, default=None,
                         help="Overrides the config; common set only. "
                              "'like_nc_and_t24' also joins NRc to T24, the "

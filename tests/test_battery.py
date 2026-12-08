@@ -14,7 +14,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from thesis_gnn_rul_xai.config import PreprocessingConfig
 from thesis_gnn_rul_xai.data import battery
 from thesis_gnn_rul_xai.data.datasets import BATTERY, dataset_of_subset
-from thesis_gnn_rul_xai.data.sensors import BATTERY_SENSOR_SYMBOLS, BATTERY_WINDOW_EDGES
+from thesis_gnn_rul_xai.data.sensors import (
+    BATTERY_LOSS_SYMBOLS,
+    BATTERY_SENSOR_SYMBOLS,
+    BATTERY_WINDOW_EDGES,
+)
 from thesis_gnn_rul_xai.data.windowing import WindowedDataset
 from thesis_gnn_rul_xai.docsite import playground
 from thesis_gnn_rul_xai.explain.battery_truth import (
@@ -23,7 +27,14 @@ from thesis_gnn_rul_xai.explain.battery_truth import (
     last_windows,
     named_causes,
 )
-from thesis_gnn_rul_xai.graph.battery import build_voltage_adjacency
+from thesis_gnn_rul_xai.graph.adjacency import (
+    build_fully_connected_adjacency,
+    normalize_adjacency,
+)
+from thesis_gnn_rul_xai.graph.battery import (
+    build_plating_adjacency,
+    build_voltage_adjacency,
+)
 
 # The values the published file scans, and its own worked example: path 23,000.
 PARAMETERS = {
@@ -83,6 +94,27 @@ def test_the_graph_is_one_chain_of_neighbours():
     assert all(matrix[i, j] == (abs(i - j) == 1) for i in range(14) for j in range(14))
 
 
+def test_the_three_losses_are_joined_as_the_plating_equations_join_them():
+    matrix, symbols = build_plating_adjacency()
+    assert symbols == BATTERY_LOSS_SYMBOLS == ("LLI", "LAMPE", "LAMNE")
+    assert matrix.tolist() == [[0, 0, 1], [0, 0, 1], [1, 1, 0]]
+    # Joining all three would leave one number for three nodes (A-60).
+    assert np.linalg.matrix_rank(normalize_adjacency(matrix, method="row")) == 3
+    everything, _ = build_fully_connected_adjacency(3)
+    assert np.linalg.matrix_rank(normalize_adjacency(everything, method="row")) == 1
+
+
+def test_a_cells_losses_follow_from_its_stored_parameters():
+    values = {f"p{n}": PARAMETERS[f"p{n}"][EXAMPLE[0, n - 1] - 1] for n in range(1, 9)}
+    cells = pd.DataFrame([{"unit": 7, **values}, {"unit": 9, **values, "p4": 0.07, "p8": 100}])
+    units, cycles = np.array([9, 7, 7]), np.array([200, 600, 100])
+    found = battery.cell_losses(cells, units, cycles)
+    expected = battery.losses_over_time(EXAMPLE, np.array([100, 600]), PARAMETERS)[0]
+    np.testing.assert_allclose(found[[2, 1]], expected)
+    np.testing.assert_allclose(found[0, 1], 14.0, atol=1e-3)      # 200 cycles at 0.07 %
+    assert battery.cell_losses(cells, units, cycles, (True, True, False))[:, 2].tolist() == [0, 0, 0]
+
+
 def test_missing_files_say_where_to_get_them(tmp_path):
     with pytest.raises(FileNotFoundError, match=r"data\.mendeley\.com/datasets/pb5xpv8z5r"):
         battery.find_battery_files(tmp_path)
@@ -103,11 +135,17 @@ def test_the_dataset_is_offered_with_its_own_settings():
         PreprocessingConfig(subset="NMC811", sensor_set="battery", graph="physics")
     with pytest.raises(ValueError):
         PreprocessingConfig(subset="FD001", graph="voltage")
+    # Each of the two sets of inputs takes its own graph only.
+    assert PreprocessingConfig(subset="NMC811", sensor_set="losses", graph="plating", **BATTERY.defaults)
+    for sensor_set, graph in (("losses", "voltage"), ("battery", "plating")):
+        with pytest.raises(ValueError):
+            PreprocessingConfig(subset="NMC811", sensor_set=sensor_set, graph=graph)
     offered = playground.options()["datasets"]["battery"]
     assert offered["defaults"] == {"window_size": 3, "smoothing": False, "rul_max": 2500}
     assert offered["spatials"] == ["gcn", "none"]
+    assert (offered["nodes"], offered["graphs"]) == (3, ["plating", "complete"])
     settings = playground.validate_settings(
-        {"dataset": "battery", "subset": "NMC811", "graph": "voltage", "window_size": 3, "rul_max": 2500,
+        {"dataset": "battery", "subset": "NMC811", "graph": "plating", "window_size": 3, "rul_max": 2500,
          "smoothing": False})
     steps = str(playground.stage_detail("temporal", settings))
     assert "engine" not in steps and "sensor " not in steps and "3 check-ups" in steps

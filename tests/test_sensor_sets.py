@@ -46,10 +46,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_the_settings_and_the_sensor_lists_name_the_same_two_sets():
     # "ncmapss" is N-CMAPSS's 18 inputs (A-47), offered on N-CMAPSS only;
-    # tests/test_ncmapss.py covers it. "battery" is the battery cells' 14
+    # tests/test_ncmapss.py covers it. "losses" is a battery cell's three losses (A-59) and "battery" its 14
     # voltage ranges (A-54), covered by tests/test_battery.py. The two C-MAPSS
     # sets are these.
-    assert tuple(SENSOR_SET_SYMBOLS) == SENSOR_SETS == ("paper", "common", "ncmapss", "battery")
+    assert tuple(SENSOR_SET_SYMBOLS) == SENSOR_SETS == ("paper", "common", "ncmapss", "battery", "losses")
     assert sensor_symbols() == sensor_symbols("paper") == PAPER_SENSOR_SYMBOLS
     assert sensor_symbols("common") == COMMON_SENSOR_SYMBOLS
     assert sensor_columns() == PAPER_SENSOR_COLUMNS

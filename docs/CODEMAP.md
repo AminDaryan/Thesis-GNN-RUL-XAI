@@ -135,7 +135,7 @@ Each row's text is the module's own first docstring line.
 | `src/thesis_gnn_rul_xai/graph/__init__.py` | Builds the sensor graph the network passes messages over. |
 | `src/thesis_gnn_rul_xai/graph/adjacency.py` | The table of which sensors are wired to which, and the tools to inspect it. |
 | `src/thesis_gnn_rul_xai/graph/controls.py` | Sensor graphs with the engineering graph's number of connections but none of its knowledge. |
-| `src/thesis_gnn_rul_xai/graph/battery.py` | The graph of a battery cell's 14 voltage windows: each window joined to the next one up and the next one down. |
+| `src/thesis_gnn_rul_xai/graph/battery.py` | The two graphs of a battery cell: its three losses joined by the plating equations, and its 14 voltage windows in a chain. |
 | `src/thesis_gnn_rul_xai/graph/published.py` | Sensor graphs that other published turbofan studies draw from engine physics, rebuilt on this project's sensors; for Zhou et al.'s, the physical process behind each connection too. |
 | `src/thesis_gnn_rul_xai/graph/relations.py` | A label for each connection of the two graphs built for stated reasons: the paper's 41 by its five construction steps, Zhou et al.'s by their five physical processes. Not in the paper. |
 
@@ -220,7 +220,7 @@ Each row's text is the module's own first docstring line.
 | `src/thesis_gnn_rul_xai/docsite/assets/playground.js` | The playground: the settings form, the pipeline boxes and their flowcharts, runs and explanations. |
 | `src/thesis_gnn_rul_xai/docsite/assets/engine-view.js` | The engine drawing with each sensor's place, for C-MAPSS and N-CMAPSS, and the explanation overlay. |
 | `src/thesis_gnn_rul_xai/docsite/assets/engine-3d.js` | The 3D engine view. |
-| `src/thesis_gnn_rul_xai/docsite/assets/cell-view.js` | A battery cell's charge curve, its explanation and what the simulation really did to it. |
+| `src/thesis_gnn_rul_xai/docsite/assets/cell-view.js` | A battery cell's three losses as graph nodes (or its charge curve, for the 14-range runs), the explanation and what the simulation really did. |
 | `src/thesis_gnn_rul_xai/docsite/assets/app.css` | All styles. |
 
 ## Every script

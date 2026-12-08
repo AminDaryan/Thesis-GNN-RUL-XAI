@@ -25,8 +25,10 @@ sensors the model may exchange information between directly.
 - `published.py` — two graphs other turbofan studies draw from engine
   physics, rebuilt on this project's sensors. See
   [Two other studies' physical graphs](#two-other-studies-physical-graphs).
-- `battery.py` — the graph of a battery cell's 14 voltage ranges, each joined
-  to its neighbours. See [Neighbouring voltage ranges](#neighbouring-voltage-ranges).
+- `battery.py` — the graph of a battery cell's three losses, and the chain of
+  14 voltage ranges that came first. See
+  [The three losses of a battery cell](#the-three-losses-of-a-battery-cell) and
+  [Neighbouring voltage ranges](#neighbouring-voltage-ranges).
 - `relations.py` — a label on each connection of the two graphs built for
   stated reasons: on the paper's 41, the step of its construction that joins
   the pair, with where each label comes from; on Zhou et al.'s graph, the
@@ -544,7 +546,27 @@ has 8 neighbours under Table 3 and under Zhou's rules, so it keeps 1/9 =
 `T24`, `W31` and `htBleed`. Table 3 alone adds `T50`, `phi` and `Ps30`;
 Zhou's rules alone add `Nf`, `NRf` and `W32`. Under Ren's pairs it has 7 and keeps 1/8 = 0.125.
 
+## The three losses of a battery cell
+
+A battery cell loses capacity because three things shrink: its lithium (LLI),
+its positive electrode (LAMPE) and its negative electrode (LAMNE). Each is one
+node ([A-59](../../../docs/assumptions/A-59.md)). `build_plating_adjacency` in
+`battery.py` joins LAMNE to the other two, because the simulation's equations
+for lithium plating do:
+
+- **LLI and LAMNE.** When the negative electrode has become too small, lithium
+  settles on it as metal, and part of that lithium is lost.
+- **LAMPE and LAMNE.** The positive electrode's loss moves the point at which
+  this starts.
+
+LLI and LAMPE do not act on each other in those equations, so they are not
+joined. Joining all three would also make the nodes useless: rescaled row by
+row, every node would get the same average, and after one layer all three would
+carry the same number ([A-60](../../../docs/assumptions/A-60.md)).
+
 ## Neighbouring voltage ranges
+
+This was the battery cells' first graph. It is kept for its stored runs.
 
 The battery cells have no sensors to place on an engine. Their 14 graph nodes
 are the charge a cell stores in 14 neighbouring voltage ranges

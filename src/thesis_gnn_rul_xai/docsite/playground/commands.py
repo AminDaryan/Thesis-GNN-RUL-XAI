@@ -180,23 +180,22 @@ def _ncmapss_schema() -> dict[str, Any]:
 
 
 def _battery_schema() -> dict[str, Any]:
-    """What one check-up of a battery cell holds, and every voltage range's meaning (A-54)."""
-    from ...data.sensors import BATTERY_WINDOWS
+    """What one check-up of a battery cell holds, and what each of the three losses means (A-59)."""
+    from ...data.sensors import BATTERY_LOSSES
 
     return {
-        "raw_column_count": 2 + len(BATTERY_WINDOWS),
+        "raw_column_count": 2 + len(BATTERY_LOSSES),
         "column_groups": [
             {"name": "Cell number", "count": 1, "columns": "unit"},
             {"name": "Cycle number", "count": 1, "columns": "cycle"},
-            {"name": "Charge per voltage range", "count": len(BATTERY_WINDOWS),
-             "columns": f"{BATTERY_WINDOWS[0].symbol} to {BATTERY_WINDOWS[-1].symbol}"},
+            {"name": "Losses", "count": len(BATTERY_LOSSES), "columns": ", ".join(BATTERY_LOSSES)},
         ],
         "sensors": [
-            {"used": True, "symbol": w.symbol, "column": w.symbol, "description": w.description,
-             "unit": "% of fresh capacity", "station": f"{w.low:.2f} to {w.high:.2f} V"}
-            for w in BATTERY_WINDOWS
+            {"used": True, "symbol": symbol, "column": symbol, "description": meaning.removesuffix(", in percent"),
+             "unit": "%", "station": ""}
+            for symbol, meaning in BATTERY_LOSSES.items()
         ],
-        "held_aside": ["lithium loss", "positive-electrode loss", "negative-electrode loss", "capacity loss"],
+        "held_aside": ["what ended the life", "capacity loss", "the charge curve"],
     }
 
 
@@ -215,15 +214,15 @@ def _datasets() -> dict[str, Any]:
         # The labelled graph layers are offered only where one of the dataset's
         # graphs can carry the labels: the paper's physics graph (assumption
         # A-46) or the zhou graph, on either dataset (assumption A-51).
-        labelled = any(not rgcn_refusal(graph, spec.sensor_sets[0]) for graph in spec.graphs)
+        labelled = any(not rgcn_refusal(graph, spec.sensor_sets[0]) for graph in spec.graphs_for(spec.sensor_sets[0]))
         return ["gcn", "none"] + (["rgcn"] if labelled else [])
 
     return {
         spec.key: {
             "label": spec.label, "subsets": list(spec.subsets), "default_subset": spec.default_subset,
-            "graphs": list(spec.graphs), "normalizations": list(spec.normalizations),
+            "graphs": list(spec.graphs_for(spec.sensor_sets[0])), "normalizations": list(spec.normalizations),
             "spatials": spatials(spec),
-            # How many graph nodes a run of the dataset has: 14 sensors, or 18 inputs (A-47).
+            # How many graph nodes a run of the dataset has: 14 sensors, 18 inputs (A-47) or 3 losses (A-59).
             "nodes": len(sensor_symbols(spec.sensor_sets[0])),
             "test_windows": spec.test_windows, "source": spec.source,
             "facts": facts[spec.key],

@@ -90,7 +90,7 @@ def test_a_stored_network_still_gives_the_predictions_it_saved(path, raw_dir):
     recorded_data = run.summary.get("data_files")
     if recorded_data:
         # A battery run reads prepared tables, not raw files.
-        files = (battery_tables(run.preprocessing.subset) if run.preprocessing.dataset == "battery"
+        files = (battery_tables(run.preprocessing.subset, sensor_set=run.preprocessing.sensor_set) if run.preprocessing.dataset == "battery"
                  else [raw_dir / name for name in recorded_data])
         assert file_fingerprints(files) == recorded_data, "the data files differ from the ones this run read"
 

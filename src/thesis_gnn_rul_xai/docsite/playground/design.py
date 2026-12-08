@@ -37,7 +37,7 @@ def _dataset_of(subset: str) -> DatasetSpec:
 
 
 def _symbols_of(subset: str) -> tuple[str, ...]:
-    """The graph nodes a playground run uses: the paper's 14, N-CMAPSS's 18 (A-47) or 14 voltage ranges (A-54)."""
+    """The graph nodes a playground run uses: the paper's 14, N-CMAPSS's 18 (A-47) or a cell's 3 losses (A-59)."""
     from ...data.sensors import sensor_symbols
 
     return sensor_symbols(_dataset_of(subset).sensor_sets[0])
@@ -49,7 +49,7 @@ def _table_columns(subset: str) -> tuple[int, int, int]:
 
     if _dataset_of(subset).key != "cmapss":
         # N-CMAPSS: engine, flight, 4 flight conditions and 14 measured sensors per
-        # flight. Battery: cell, cycle and the charge in 14 voltage ranges.
+        # flight. Battery: cell, cycle and three losses.
         read = 2 + len(sensor_symbols(_dataset_of(subset).sensor_sets[0]))
     else:
         read = len(RAW_COLUMNS)
@@ -57,11 +57,11 @@ def _table_columns(subset: str) -> tuple[int, int, int]:
 
 
 def _example_column(subset: str) -> str:
-    """The column the worked examples follow: T24, which both engine datasets measure, or the 3.62 V range."""
+    """The column the worked examples follow: T24, which both engine datasets measure, or the lost lithium."""
     from ...data.sensors import symbol_to_column
 
     if _dataset_of(subset).key == "battery":
-        return "V3.62"
+        return "LLI"
     return "T24" if _dataset_of(subset).key == "ncmapss" else symbol_to_column("T24")
 
 
@@ -251,7 +251,7 @@ def _network(settings: Mapping[str, Any], matrix: Any = None) -> Any:
             build_physics_adjacency,
             normalize_adjacency,
         )
-        from ...graph.battery import build_voltage_adjacency
+        from ...graph.battery import build_plating_adjacency
         from ...graph.published import build_zhou_adjacency
         from ...models import ModelConfig, build_model
     except ImportError as missing:
@@ -270,7 +270,7 @@ def _network(settings: Mapping[str, Any], matrix: Any = None) -> Any:
         if settings["graph"] == "zhou":
             matrix, _ = build_zhou_adjacency(_dataset_of(settings["subset"]).sensor_sets[0])
         elif settings["graph"] != "complete" and _dataset_of(settings["subset"]).key == "battery":
-            matrix, _ = build_voltage_adjacency()
+            matrix, _ = build_plating_adjacency()
         # N-CMAPSS has no paper's graph (A-47); every sensor joined stands in.
         elif settings["graph"] == "complete" or _dataset_of(settings["subset"]).key == "ncmapss":
             matrix, _ = build_fully_connected_adjacency(len(symbols))
@@ -431,7 +431,7 @@ def stage_detail(stage: str, settings: Mapping[str, Any]) -> dict[str, Any]:
 
 
 # The steps below are worded for engines and their sensors. For the battery
-# cells the same steps run on cells and voltage ranges, so their words are
+# cells the same steps run on cells and their three losses, so their words are
 # exchanged here, once, instead of every sentence being written twice. A window
 # holds check-ups, not cycles; a remaining life stays in cycles.
 _CELL_WORDS = (
@@ -439,9 +439,9 @@ _CELL_WORDS = (
     (r"\bflight cycles\b", "cycles"),
     (r"\bengine/cycle\b", "cell/cycle"), (r"\bengines\b", "cells"), (r"\bengine\b", "cell"),
     (r"\bEngines\b", "Cells"), (r"\bEngine\b", "Cell"),
-    (r"\bsensor histories\b", "voltage-range histories"), (r"\bsensor columns\b", "voltage ranges"),
-    (r"\bsensors\b", "voltage ranges"), (r"\bsensor\b", "voltage range"),
-    (r"\bSensors\b", "Voltage ranges"), (r"\bSensor\b", "Voltage range"),
+    (r"\bsensor histories\b", "loss histories"), (r"\bsensor columns\b", "losses"),
+    (r"\bsensors\b", "losses"), (r"\bsensor\b", "loss"),
+    (r"\bSensors\b", "Losses"), (r"\bSensor\b", "Loss"),
     (r"\b(every|each|last|final|next|that|current|per|most recent|one earlier) cycle\b", r"\1 check-up"),
     (r"\bcycle positions\b", "check-up positions"), (r", cycles\b", ", check-ups"),
     (r"\bcycle (\d+) of (\d+)\b", r"check-up \1 of \2"),
@@ -684,7 +684,7 @@ def _ncmapss_file_counts(subset: str) -> dict[str, Any]:
 def _battery_file_counts(subset: str) -> dict[str, Any]:
     """Check-ups and cells of the prepared battery tables, and how many published paths were left out (A-57)."""
     from ...data.battery import DUTY_FILE, load_battery_subset
-    from ...data.sensors import BATTERY_WINDOWS, CYCLE_COL, UNIT_COL
+    from ...data.sensors import BATTERY_LOSSES, CYCLE_COL, UNIT_COL
     from ...utils.paths import raw_data_dir
 
     data = load_battery_subset(subset, data_dir=raw_data_dir())
@@ -692,7 +692,7 @@ def _battery_file_counts(subset: str) -> dict[str, Any]:
     train_lengths, test_lengths = train.groupby(UNIT_COL).size(), test.groupby(UNIT_COL).size()
     columns = [{"key": UNIT_COL, "label": "Cell", "detail": "path number in the file"},
                {"key": CYCLE_COL, "label": "Cycle", "detail": "of the check-up"},
-               *[{"key": w.symbol, "label": w.symbol, "detail": f"{w.low:.2f} to {w.high:.2f} V"} for w in BATTERY_WINDOWS]]
+               *[{"key": symbol, "label": symbol, "detail": "% lost"} for symbol in BATTERY_LOSSES]]
     sample = train.head(10)
     causes = data.cells.groupby(["split", "cause"]).size()
     return {"file": DUTY_FILE, "train_rows": len(train), "train_engines": int(train[UNIT_COL].nunique()),
@@ -798,7 +798,7 @@ def _battery_data_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
     names = _tables_of(subset)
     raw, with_label = _table_outputs(facts, read, names), _table_outputs(facts, labelled, names)
     counts = facts["counts"] if facts else None
-    a57, a54 = ({"kind": "assumption", "ref": ref, "text": ""} for ref in ("A-57", "A-54"))
+    a57, a59 = ({"kind": "assumption", "ref": ref, "text": ""} for ref in ("A-57", "A-59"))
     pick = _step(
         "Pick the cells",
         "The file lists 142 216 simulated ageing paths. Left out are the paths that lose more lithium to plating "
@@ -807,11 +807,10 @@ def _battery_data_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         + (f": {_count(counts['train']['kept'] + counts['test']['kept'])} different cells remain" if counts else "")
         + " (assumption A-57).", parts=[("142 216 published paths", None)], picture="file", source=a57, outputs=raw)
     measure = _step(
-        "Measure the charge in each voltage range",
-        "Every 200 cycles a cell is charged slowly, over 25 hours. Its charge curve is cut into 14 voltage ranges, "
-        "and the charge stored in each is one number, in percent of the fresh cell's capacity. In a fresh cell the "
-        "14 ranges hold about the same charge, so no border was picked by hand, and together they add up to the "
-        "capacity (assumption A-54).", parts=[("C/25 charge", None)], picture="file", source=a54, outputs=raw)
+        "Read the three losses",
+        "Every 200 cycles the file says how much a cell has lost, in percent: lithium (LLI), positive electrode "
+        "(LAMPE) and negative electrode (LAMNE). These three produce the capacity loss (assumption A-59).",
+        parts=[("every 200 cycles", None)], picture="file", source=a59, outputs=raw)
     training = _step(
         "Training cells", "Cells whose three ageing rates all come from the training levels of the simulation. "
         "Whole cells may be held back to check training progress.", shape=raw[0]["shape"], picture="file",
@@ -826,20 +825,20 @@ def _battery_data_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         "(assumption A-55).", picture="life", source={"kind": "assumption", "ref": "A-55", "text": ""},
         outputs=with_label)
     key = _step(
-        "Keep the true losses aside", "The simulation imposed three losses on every cell: lithium, positive "
-        "electrode and negative electrode. They go into separate tables that never reach the network, with what "
-        "ended each cell's life, so explanations can be checked against them (assumption A-58).", picture="select",
+        "Keep the cause of death aside", "One loss at a time is switched off in the simulation's equations. The one "
+        "whose absence adds the most cycles ended the life. This and the capacity never reach the network, so "
+        "explanations can be checked against them (assumption A-58).", picture="select",
         source={"kind": "assumption", "ref": "A-58", "text": ""}, outputs=with_label)
     inputs = _step(
-        "Use 14 voltage ranges as inputs", "The charge in each voltage range becomes one node of the graph. The "
-        "cell number, the cycle and the label are not inputs.", picture="select", source=a54, outputs=with_label)
+        "Use the three losses as inputs", "Each loss gets its own LSTM and becomes one node of the graph. The cell "
+        "number, the cycle and the label are not inputs.", picture="select", source=a59, outputs=with_label)
     if facts:
         ex = facts["label_example"]
         labels["example"] = {"kind": "change", "before": f"Cell {ex['train_unit']}, cycle 0",
                              "note": "Cycles until 20% of the capacity is lost",
                              "after": f"{_count(ex['train_first_rul'])} cycles left"}
-        inputs["example"] = {"kind": "change", "before": "One slow charge, 2.75 to 4.32 V",
-                             "note": "Add up the charge between the borders of each range.",
+        inputs["example"] = {"kind": "change", "before": "Three losses, in percent",
+                             "note": "One LSTM and one node each.",
                              "after": ", ".join(_symbols_of(subset))}
     return [
         _edge("Read the simulated cells", icon="data"), pick, measure,
@@ -1158,7 +1157,7 @@ def _preprocessing_story(steps: list[dict[str, Any]], settings: Mapping[str, Any
     subset = settings["subset"]
     ncmapss, battery = (_dataset_of(subset).key == key for key in ("ncmapss", "battery"))
     nodes = len(_symbols_of(subset))
-    followed = "V3.62" if battery else "T24"
+    followed = "LLI" if battery else "T24"
     _, labelled, with_condition = _table_columns(subset)
     tables = _tables_of(subset)
     opening = steps[0]
@@ -1168,7 +1167,7 @@ def _preprocessing_story(steps: list[dict[str, Any]], settings: Mapping[str, Any
     opening["columns"] = (
         "1 engine number + 1 flight + 4 flight conditions + 14 measured sensors, each averaged over the "
         "flight, + 1 uncapped remaining-life label." if ncmapss else
-        "1 cell number + 1 cycle + the charge in 14 voltage ranges + 1 remaining-life label." if battery else
+        "1 cell number + 1 cycle + 3 losses + 1 remaining-life label." if battery else
         "1 engine number + 1 cycle + 3 operating settings + 21 sensor readings + 1 uncapped remaining-life label.")
     opening["handoff"] = (
         f"{facts['train_rows']:,} rows · {labelled} columns" if facts else f"Rows · {labelled} columns"
@@ -1458,7 +1457,7 @@ def _graph_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         normalize_adjacency,
         pairs_beyond_reach,
     )
-    from ...graph.battery import build_voltage_adjacency
+    from ...graph.battery import build_plating_adjacency
     from ...graph.published import build_zhou_adjacency
 
     if not _graph_layers(settings):
@@ -1472,8 +1471,8 @@ def _graph_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         matrix, _ = build_fully_connected_adjacency(len(symbols))
     elif graph == "zhou":
         matrix, _ = build_zhou_adjacency(_dataset_of(settings["subset"]).sensor_sets[0])
-    elif graph == "voltage":
-        matrix, _ = build_voltage_adjacency()
+    elif graph == "plating":
+        matrix, _ = build_plating_adjacency()
     else:
         matrix, _ = build_physics_adjacency()
     model = _built(settings, matrix)
@@ -1486,8 +1485,8 @@ def _graph_steps(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         "correlation": "pairs with the strongest linear association in training readings, whether they rise "
                        "together or in opposite directions",
         "zhou": "the pairs joined by the physical rules of Zhou et al. (2027, Table 2), drawn on these sensors",
-        "voltage": "each voltage range with the next one up and the next one down, since charge can only pass "
-                   "between ranges that share a border (assumption A-56)",
+        "plating": "the negative electrode's loss with the other two, the pairs the simulation's plating equations "
+                   "tie together (assumption A-60)",
     }[graph]
     extra, pairs, sums, beyond, apart = "", "", "", [], 0
     if matrix is not None:

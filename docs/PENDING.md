@@ -744,16 +744,18 @@ entry deleted.
 
 ---
 
-## P-45 — Battery cells: 14 nodes and a chain are not physical choices
+## P-45 — Battery cells: the graph layers do not help, and the plating link does not show
 
-The battery cells are read and measured ([A-54](assumptions/A-54.md) to
-[A-58](assumptions/A-58.md), [the battery page](resources/battery.md)). Two
-choices came from the network and not from the battery: 14 nodes, the paper's
-number of sensors, and a chain that joins neighbouring voltage ranges. Five
-ranges hold the same information, and the graph layers do not help.
+The cells now have three nodes, one for each loss
+([A-59](assumptions/A-59.md), [A-60](assumptions/A-60.md)). Two things are open.
 
-**How to check:** the tables in A-54 and on the battery page.
+1. The plating graph does not lower the error (81.7 against 80.4 cycles without
+   graph layers).
+2. When the negative electrode ends a life, the explanations blame the lithium,
+   because LLI counts the lithium that plated.
 
-**What finishing looks like:** a decision whether the cells stay a side test
-of the explanations as they are, get a smaller graph whose nodes and
-connections come from the two electrodes, or are dropped.
+**How to check:** the tables on [the battery page](resources/battery.md).
+
+**What finishing looks like:** a decision whether LLI should leave out the
+plated lithium, so that the network has to take it from LAMNE; if so, the same
+five seeds and the same test, written beside these.

@@ -47,8 +47,9 @@ NormalizationMethod = Literal["minmax_per_condition", "minmax_global", "zscore"]
 # dataset takes which.
 # For the battery cells: the charge taken up in 14 voltage windows (ASSUMPTION
 # A-54).
-SensorSet = Literal["paper", "common", "ncmapss", "battery"]
-SENSOR_SETS: tuple[str, ...] = ("paper", "common", "ncmapss", "battery")
+# "losses" are the three losses that shrink a battery cell (ASSUMPTION A-59).
+SensorSet = Literal["paper", "common", "ncmapss", "battery", "losses"]
+SENSOR_SETS: tuple[str, ...] = ("paper", "common", "ncmapss", "battery", "losses")
 
 # How NRc is joined in the engineering sensor graph of the common set
 # (ASSUMPTION A-44): to Nc and to every sensor Nc is joined to, as Table 3
@@ -71,11 +72,12 @@ NRC_CONNECTIONS: tuple[str, ...] = ("like_nc", "like_nc_and_t24")
 # physics, rebuilt on the run's sensors: the coupling rules of Zhou et al.
 # (2027), and the pairs Ren et al. (2026) mark as physically coupled
 # (ASSUMPTION A-45). "voltage" joins neighbouring voltage windows of a battery
-# cell's charge curve (ASSUMPTION A-56).
+# cell's charge curve (ASSUMPTION A-56), "plating" the three losses as the
+# simulation's plating equations do (ASSUMPTION A-60).
 SensorGraph = Literal["physics", "complete", "correlation", "random", "rewired", "zhou", "ren",
-                      "voltage"]
+                      "voltage", "plating"]
 SENSOR_GRAPHS: tuple[str, ...] = (
-    "physics", "complete", "correlation", "random", "rewired", "zhou", "ren", "voltage")
+    "physics", "complete", "correlation", "random", "rewired", "zhou", "ren", "voltage", "plating")
 
 # The two ways of rescaling that graph before the network uses it.
 # ASSUMPTION A-21 covers the choice. Applied by normalize_adjacency() in
@@ -265,7 +267,7 @@ class PreprocessingConfig:
             )
         # Checked last, so a name no dataset knows is reported as unknown first.
         spec = dataset_spec(self.dataset)
-        for name, offered in (("sensor_set", spec.sensor_sets), ("graph", spec.graphs),
+        for name, offered in (("sensor_set", spec.sensor_sets), ("graph", spec.graphs_for(self.sensor_set)),
                               ("normalization", spec.normalizations)):
             if getattr(self, name) not in offered:
                 raise ValueError(

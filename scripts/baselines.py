@@ -281,7 +281,7 @@ def data_files_of(preprocessing: Any, data_dir: Path) -> list[Path]:
     if preprocessing.dataset == "ncmapss":
         return [find_subset_file(preprocessing.subset, data_dir)]
     if preprocessing.dataset == "battery":
-        return battery_tables(preprocessing.subset)
+        return battery_tables(preprocessing.subset, sensor_set=preprocessing.sensor_set)
     return [data_dir / f"{kind}_{preprocessing.subset}.txt"
             for kind in ("train", "test", "RUL")]
 

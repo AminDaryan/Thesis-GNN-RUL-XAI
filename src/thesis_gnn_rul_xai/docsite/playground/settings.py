@@ -78,10 +78,10 @@ FIELDS: tuple[dict[str, Any], ...] = (
           "source": _project("assumptions A-47 to A-49 say how this project reads it")},
          {"value": BATTERY.key, "label": "Battery cells (2021)",
           "about": ("Simulated lithium-ion cells (Dubarry and Beck, 2021), aged until they have lost 20% of their "
-                    "capacity. The network takes the charge a cell stores in 14 voltage ranges at a slow-charge "
-                    "check-up every 200 cycles. The three losses the simulation imposed are kept aside, so "
-                    "explanations can be checked against what really ended each cell's life."),
-          "source": _project("assumptions A-54 to A-58 say how this project reads it and tests explanations on it")},
+                    "capacity. The network takes the three losses that cost the capacity, at a check-up every 200 "
+                    "cycles: lithium (LLI), positive electrode (LAMPE) and negative electrode (LAMNE). Which loss "
+                    "really ended each cell's life is kept aside, so explanations can be checked against it."),
+          "source": _project("assumptions A-55 and A-57 to A-60 say how this project reads it and tests explanations on it")},
      ],
      "about": ("Chooses which simulated dataset the pipeline reads: NASA's two engine datasets or the battery "
                "cells. Every later step adapts to it: the sub-datasets, the signals that become graph nodes, "
@@ -313,7 +313,7 @@ FIELDS: tuple[dict[str, Any], ...] = (
                     "connections and the averaging, so it cannot isolate the value of physical knowledge."),
           "source": _choice("A-19", "our interpretation of the paper's variant without a physics prior")},
          {"value": "correlation", "label": "The 41 most correlated sensor pairs",
-          "about": ("Connects the 41 pairs (13 for the battery cells) with the strongest positive or negative linear association, "
+          "about": ("Connects the 41 pairs with the strongest positive or negative linear association, "
                     "measured on preprocessed training readings using Pearson correlation, a score from -1 "
                     "to 1 for how closely two readings follow a straight line. A strong association "
                     "does not prove causation. "
@@ -331,8 +331,15 @@ FIELDS: tuple[dict[str, Any], ...] = (
                     "in the paper's graph; on N-CMAPSS, 102 pairs of the 18 inputs."),
           "source": _choice("A-50", "Zhou et al. print rules, not a matrix; drawing them on these inputs, and "
                                     "reading their shaft-speed rule, is ours (A-45 for C-MAPSS)")},
+         {"value": "plating", "label": "Lithium plating",
+          "about": ("For the battery cells. Joins the negative electrode's loss to the other two losses, as the "
+                    "simulation's plating equations do: lithium plates onto a negative electrode that has become "
+                    "too small and is lost, and the positive electrode's loss moves the point where that starts. "
+                    "Lithium and the positive electrode do not act on each other there, so they are not joined."),
+          "source": _choice("A-60", "the source gives equations, not a graph; reading two connections from them "
+                                    "is ours")},
          {"value": "voltage", "label": "Neighbouring voltage ranges",
-          "about": ("For the battery cells. Joins each of the 14 voltage ranges to the next one up and the next "
+          "about": ("The battery cells' first design, kept for its stored runs. Joins each of the 14 voltage ranges to the next one up and the next "
                     "one down, 13 connections in a chain. When ageing shifts a cell's charge curve, charge can "
                     "leave a range only across a border it shares with a neighbour. This describes the curve, "
                     "not a mechanism, and it says nothing about which loss moves which range."),
@@ -583,6 +590,7 @@ _READ_MORE: dict[str, tuple[str, str]] = {
     "dataset=cmapss": ("docs/resources/cmapss.md", "C-MAPSS dataset (2008)"),
     "dataset=ncmapss": ("docs/resources/ncmapss.md", "N-CMAPSS dataset (2021)"),
     "dataset=battery": ("docs/resources/battery.md", "Battery cell dataset (2021)"),
+    "graph=plating": ("src/thesis_gnn_rul_xai/graph/README.md", "The three losses of a battery cell"),
     "graph=voltage": ("src/thesis_gnn_rul_xai/graph/README.md", "Neighbouring voltage ranges"),
     "procedure": (_TRAINING, "Validation is optional, and what changes without it"),
     "validation_fraction": (_TRAINING, "Validation is optional, and what changes without it"),
@@ -655,9 +663,9 @@ _STEP_DOCUMENTS = {
     **dict.fromkeys(("Average each flight", "Development engines", "Test engines to failure", "Read the labels", "Read the test labels",
                      "Keep the answer key aside", "Select 18 inputs for the model", "One condition for rescaling"),
                     "docs/resources/ncmapss.md"),
-    # The steps only the battery cells have (assumptions A-54 to A-57).
-    **dict.fromkeys(("Pick the cells", "Measure the charge in each voltage range", "Training cells", "Test cells",
-                     "Work out the labels", "Keep the true losses aside", "Use 14 voltage ranges as inputs",
+    # The steps only the battery cells have (assumptions A-55, A-57 and A-59).
+    **dict.fromkeys(("Pick the cells", "Read the three losses", "Training cells", "Test cells",
+                     "Work out the labels", "Keep the cause of death aside", "Use the three losses as inputs",
                      "One condition for every check-up"), "docs/resources/battery.md"),
     # ASSUMPTION A-46: the steps of the graph layers with labelled connections.
     "Label the connections": "src/thesis_gnn_rul_xai/graph/README.md",
@@ -691,8 +699,8 @@ _STEP_HEADINGS = {
     **dict.fromkeys(("Average each flight", "Development engines", "Test engines to failure", "Read the labels", "Read the test labels",
                      "Keep the answer key aside", "Select 18 inputs for the model", "One condition for rescaling"),
                     "How this project reads N-CMAPSS"),
-    **dict.fromkeys(("Pick the cells", "Measure the charge in each voltage range", "Training cells", "Test cells",
-                     "Work out the labels", "Keep the true losses aside", "Use 14 voltage ranges as inputs",
+    **dict.fromkeys(("Pick the cells", "Read the three losses", "Training cells", "Test cells",
+                     "Work out the labels", "Keep the cause of death aside", "Use the three losses as inputs",
                      "One condition for every check-up"), "How this project reads the cells"),
     **dict.fromkeys(("Labelled graph layer 1", "Labelled graph layer 2", "Labelled graph layer 3"),
                     "Graph layers with labelled connections"),
@@ -796,7 +804,7 @@ def dataset_refusal(settings: Mapping[str, Any]) -> str:
     spec = dataset_spec(settings["dataset"])
     if dataset_of_subset(settings["subset"]) != spec.key:
         return f"{settings['subset']} is not a sub-dataset of {spec.label}; choose one of {list(spec.subsets)}."
-    for key, offered in (("graph", spec.graphs), ("normalization", spec.normalizations)):
+    for key, offered in (("graph", spec.graphs_for(spec.sensor_sets[0])), ("normalization", spec.normalizations)):
         if settings[key] not in offered:
             return (f"{spec.label} cannot take {_BY_KEY[key]['label']} {settings[key]!r}; it offers "
                     f"{list(offered)} (data/datasets/README.md says why).")

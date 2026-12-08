@@ -44,20 +44,68 @@ measurement noise.
    6,636 different cells remain in the two sets: 5,937 for training and 699 for
    the test. The test cells age at rates no training cell has
    ([assumption A-57](../assumptions/A-57.md)).
-2. **Inputs.** The charge curve is cut into 14 voltage ranges that hold the
-   same charge in a fresh cell. The charge in each is one graph node
-   ([assumption A-54](../assumptions/A-54.md)).
-3. **Graph.** Each range is joined to its two neighbours, because charge can
-   only pass between ranges that share a border
-   ([assumption A-56](../assumptions/A-56.md)).
+2. **Inputs.** The dataset's readme files name three quantities that produce
+   the capacity loss: LLI (lithium), LAMPE (positive electrode) and LAMNE
+   (negative electrode). Each has its own LSTM and is one graph node
+   ([assumption A-59](../assumptions/A-59.md)).
+3. **Graph.** LAMNE is joined to the other two, as in the simulation's
+   equations for lithium plating ([assumption A-60](../assumptions/A-60.md)).
 4. **Label.** A life ends at 20 % lost capacity. The network sees three
    check-ups, 200 cycles apart, and predicts the cycles left
    ([assumption A-55](../assumptions/A-55.md)).
-5. **Answer key.** The three losses, what ended each life, and how much charge
-   each loss moved never reach the network
-   ([assumption A-58](../assumptions/A-58.md)).
+5. **Answer key.** What ended each life never reaches the network. One loss at
+   a time is switched off in the simulation, and the one whose absence adds the
+   most cycles is the cause ([assumption A-58](../assumptions/A-58.md)).
 
-## What an explanation is checked against
+## What came out: three losses as nodes
+
+Measured on 2026-12-08 with five seeds. The errors are in cycles, and no
+network can be better than 74 on these test cells.
+
+| Network | Test RMSE | R² |
+|---|---|---|
+| ESTGNN, plating graph | 81.7 ± 1.1 | 0.930 |
+| Without graph layers | 80.4 ± 1.6 | 0.933 |
+| ESTGNN, all three nodes joined | 90.4 ± 0.4 | 0.915 |
+| Gradient boosting on the same 9 numbers | 112.9 ± 2.9 | |
+
+The plating graph does not lower the error. Joining all three nodes raises it
+clearly, as expected: all nodes then carry the same number.
+
+How often the node that takes the most off the prediction is the true cause, at
+each cell's last window:
+
+| What ended the life | Test cells | Shapley values | Walks | No network: the loss largest for its average |
+|---|---|---|---|---|
+| Lithium | 317 | 100 % | 100 % | 80 % |
+| Positive electrode | 224 | 100 % | 100 % | 95 % |
+| Negative electrode | 49 | 0 % | 0 % | 6 % |
+
+1. **Lithium and positive electrode: the explanations follow the physics,** in
+   every seed. The blamed loss takes 326 and 355 cycles off the prediction,
+   the other two almost nothing.
+2. **Negative electrode: they blame the lithium.** A shrinking negative
+   electrode ends a life through lithium that plates onto it, and LLI counts
+   that lithium. The network reads the loss from LLI. So the explanation gives
+   the nearest cause and not the first one in the chain.
+3. **The network does react to the first cause.** With the negative electrode's
+   loss switched off in the simulation, its prediction rises most in 88 % of
+   those cells. Only the question asked of it was different.
+4. **The connection does not show the plating.** What passes between LLI and
+   LAMNE is barely larger in cells with plated lithium (area under the curve
+   0.60; 0.5 is chance).
+5. **Early in life it is harder.** At the first window Shapley values find
+   lithium in 50 % and the positive electrode in 100 % of the cells, walks in
+   88 % and 100 %.
+
+## The first design: 14 voltage ranges
+
+Until then the inputs were the charge a cell stores in 14 voltage ranges
+([assumption A-54](../assumptions/A-54.md)), joined in a chain
+([assumption A-56](../assumptions/A-56.md)). Fourteen was the paper's number of
+sensors, not the battery's. The rest of this section describes those runs.
+
+### What an explanation is checked against
 
 For each loss, the ranges it moves most, worked out from the training cells
 before any network was explained. The number is the size of the shift at a
@@ -74,7 +122,7 @@ the one for the negative electrode (rank correlation −0.68). The negative
 electrode's order shares three ranges with lithium's, because it acts through
 lost lithium.
 
-## What came out
+### What came out
 
 Measured on 2026-12-08 with five seeds. The errors are in cycles, and no
 network can be better than 74 on these test cells.
@@ -121,10 +169,9 @@ Guessing gives 33 %:
 - **The cells are simulated.** An explanation that passes follows the cause the
   simulation imposed. Real cells may behave differently. The authors
   say their paths may be broader than real life allows.
-- **The graph is thin.** Its connections are the order of the ranges along one
-  curve, not parts of a machine acting on each other.
-- **The ranking is not unique.** Fourteen inputs follow from three losses, so
-  networks can weight the ranges differently and predict equally well.
+- **The three losses are not measured.** In a real cell they are estimated from
+  a slow charge curve, with an error these inputs do not have.
+- **The graph is small.** Two connections, both from one mechanism.
 - **The lithium label is a model's bookkeeping.** For layered oxides such as
   NMC811, models of this kind get the curve right but overstate the lithium
   loss (Dubarry et al., 2023). That matters for statements about real cells.

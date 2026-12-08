@@ -57,7 +57,7 @@ and `scripts/explain.py`, but what they compute is theirs, stored by them in
 | `assets/playground.js` | The playground page: its form, its job list, its charts. |
 | `assets/engine-view.js` | The drawing of the engine with a marker for each sensor, on the Data page and under Explain predictions. |
 | `assets/engine-3d.js` | The same engine as a solid model that can be turned, made from the outlines of `engine-view.js`. |
-| `assets/cell-view.js` | For a battery run, in the engine's place: the cell's charge curve, the 14 voltage ranges as graph nodes, and what the simulation really did to the cell. |
+| `assets/cell-view.js` | For a battery run, in the engine's place: the cell's three losses as graph nodes, and what the simulation really did to the cell. For a run on the 14 voltage ranges it also draws the charge curve. |
 | `assets/shell.html` | The page the browser loads first: a menu, a search box, and an empty middle. |
 | `assets/app.css` | How it looks. The settings at the top decide it; the rules below only apply them. |
 | `assets/app.js` | What happens when you click something. |

@@ -22,6 +22,10 @@ the pipeline reads, and keeps the losses apart as the answer key.
      the answer key ([A-58](../../../../docs/assumptions/A-58.md)).
 3. **Returns a `BatteryData`**: `train`, `test` and `test_rul` as for C-MAPSS,
    plus the answer key. Nothing in the pipeline reads the answer key.
+   `train` and `test` also hold LLI, LAMPE and LAMNE at each check-up, which
+   `cell_losses` works out from the cell's eight parameters. They equal the
+   published values to rounding. A run reads these three
+   ([A-59](../../../../docs/assumptions/A-59.md)) or the 14 ranges, never both.
 
 A cell's number is its path's number in the published file.
 
@@ -29,7 +33,7 @@ A cell's number is its path's number in the published file.
 
 | Field | What it holds |
 |---|---|
-| `losses` | lithium, positive-electrode, negative-electrode and capacity loss at each check-up |
+| `losses` | the losses and the capacity loss of the simulated curve nearest to each check-up |
 | `cells` | each cell's life, and how many cycles longer it would live with one cause switched off |
 | `shifts` | how much charge each cause moved into or out of each range since the cell was fresh |
 | `curves` | the charge per 10 mV at each check-up, for drawing |

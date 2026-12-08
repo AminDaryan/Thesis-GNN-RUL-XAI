@@ -20,7 +20,13 @@ from ...utils.logging_setup import get_logger
 from ...utils.paths import processed_data_dir
 from ..datasets import BATTERY
 from ..loading import CMAPSSData
-from ..sensors import BATTERY_SENSOR_SYMBOLS, BATTERY_WINDOW_EDGES, CYCLE_COL, UNIT_COL
+from ..sensors import (
+    BATTERY_LOSS_SYMBOLS,
+    BATTERY_SENSOR_SYMBOLS,
+    BATTERY_WINDOW_EDGES,
+    CYCLE_COL,
+    UNIT_COL,
+)
 
 __all__ = [
     "CAUSES",
@@ -31,6 +37,7 @@ __all__ = [
     "SimulatedCurves",
     "battery_tables",
     "cause_fingerprints",
+    "cell_losses",
     "equal_charge_edges",
     "find_battery_files",
     "load_battery_subset",
@@ -112,8 +119,9 @@ class BatteryData(CMAPSSData):
     """The battery cells as the tables the pipeline reads, and the answer key beside them.
 
     ``train`` and ``test`` hold cell, cycle, the charge in the 14 voltage
-    windows and the label ``rul``; nothing else. ``losses`` holds the losses the
-    simulation imposed at the same check-ups, ``cells`` one row per cell with
+    windows, the three losses LLI, LAMPE and LAMNE, and the label ``rul``. A run
+    reads the windows or the losses, never both (A-54, A-59). ``losses`` holds
+    the losses of the simulated curve nearest to each check-up, ``cells`` one row per cell with
     its life and what ended it, ``shifts`` how much charge each cause moved into
     or out of each window since the cell was fresh (check-up, window, cause), and
     ``curves`` the charge every 10 mV at each check-up. The last four are for
@@ -299,6 +307,28 @@ def losses_over_time(
                      positive, negative], axis=-1)
 
 
+def cell_losses(
+    cells: pd.DataFrame, units: np.ndarray, cycles: np.ndarray,
+    active: tuple[bool, bool, bool] = (True, True, True),
+) -> np.ndarray:
+    """LLI, LAMPE and LAMNE of some cells at some cycles, with each cause switched on or off.
+
+    ``cells`` is the table of that name, which holds every cell's eight
+    parameters. Returns (check-ups, losses), the published LLIeq, LAMPEeq and
+    LAMNEeq when every cause is on.
+    """
+    table = cells.set_index(UNIT_COL)
+    parameters, levels = {}, []
+    for n in range(1, 8):
+        parameters[f"p{n}"], index = np.unique(table[f"p{n}"].to_numpy(), return_inverse=True)
+        levels.append(index + 1)
+    # p8 is how much of the plated lithium comes back, 100 % at level 1 and 50 % at level 2.
+    levels.append(table["p8"].map({100: 1, 50: 2}).to_numpy())
+    times, at = np.unique(cycles, return_inverse=True)
+    rows = table.index.get_indexer(units)
+    return losses_over_time(np.stack(levels, axis=1), times, parameters, active)[rows, at]
+
+
 class _LocalMap:
     """Reads a value between the simulated curves: a plane fitted through the 12 nearest ones."""
 
@@ -347,11 +377,14 @@ def _table_paths(cache_dir: Path, subset: str) -> dict[str, Path]:
             "source": cache_dir / f"{subset}_source.json"}
 
 
-def battery_tables(subset: str, cache_dir: str | Path | None = None) -> list[Path]:
+def battery_tables(
+    subset: str, cache_dir: str | Path | None = None, *, sensor_set: str = "battery",
+) -> list[Path]:
     """The prepared tables a battery run reads, whose checksums go into its record."""
     folder = Path(cache_dir) if cache_dir is not None else processed_data_dir() / "battery"
     paths = _table_paths(folder, subset)
-    return [paths["checkups"], paths["source"]]
+    # The three losses are worked out from each cell's parameters in the cells' table.
+    return [paths["checkups"], paths["source"], *([paths["cells"]] if sensor_set == "losses" else [])]
 
 
 def _recipe() -> dict[str, object]:
@@ -499,7 +532,9 @@ def load_battery_subset(
         _prepare(Path(data_dir), folder, subset)
         source = json.loads(paths["source"].read_text(encoding="utf-8"))
 
-    checkups = pd.read_csv(paths["checkups"])
+    checkups, cells = pd.read_csv(paths["checkups"]), pd.read_csv(paths["cells"])
+    checkups[list(BATTERY_LOSS_SYMBOLS)] = cell_losses(
+        cells, checkups[UNIT_COL].to_numpy(), checkups[CYCLE_COL].to_numpy()).round(4)
     train = checkups[checkups["split"] == "train"].drop(columns="split").reset_index(drop=True)
     test = checkups[checkups["split"] == "test"].drop(columns="split").reset_index(drop=True)
     test_rul = test.groupby(UNIT_COL)["rul"].last().astype(int)
@@ -512,5 +547,5 @@ def load_battery_subset(
     logger.info("Loaded %s: %d check-ups of %d training cells, %d check-ups of %d test cells.",
                 subset, len(train), train[UNIT_COL].nunique(), len(test), test[UNIT_COL].nunique())
     return BatteryData(subset=subset, train=train, test=test, test_rul=test_rul,
-                       losses=pd.read_csv(paths["losses"]), cells=pd.read_csv(paths["cells"]),
+                       losses=pd.read_csv(paths["losses"]), cells=cells,
                        shifts=shifts, curves=curves, diagnostics={"files": sorted(FILES), "counts": counts})

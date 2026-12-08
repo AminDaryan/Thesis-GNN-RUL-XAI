@@ -258,6 +258,8 @@ def _describe(path: Path, name: str | None = None) -> dict[str, Any] | None:
         # Which dataset the sub-dataset belongs to, so the page can word what
         # a test window is (assumption A-49); every run before 2026-12-05 is C-MAPSS.
         "dataset": dataset_of_subset(subset) if subset in known else None,
+        # Which signals the nodes are; a battery run has two designs (A-54, A-59).
+        "sensor_set": _read_yaml(path / "preprocessing_config.yaml").get("sensor_set", "paper"),
         "seeds": seeds,
         "exploratory": seeds < RESULT_SEEDS,
         "temporal": temporal,
@@ -408,13 +410,14 @@ def explanation_detail(root: Path, run: str, name: str) -> dict[str, Any]:
     summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
     layers = _spatial_of(path.parent) != "none"
     values = _read_csv(folder / "values.csv")
-    subset = str(_read_yaml(path.parent / "preprocessing_config.yaml").get("subset", ""))
+    settings = _read_yaml(path.parent / "preprocessing_config.yaml")
+    subset, sensor_set = str(settings.get("subset", "")), str(settings.get("sensor_set", "paper"))
     return _clean({
         "summary": summary,
         "values": values,
         # ASSUMPTION A-58: a battery explanation is shown beside what the
         # simulation really did to the cell.
-        **({"cells": cell_truth(subset, values)} if subset in BATTERY.subsets else {}),
+        **({"cells": cell_truth(subset, values, sensor_set)} if subset in BATTERY.subsets else {}),
         # Only a walk explanation writes this file; the others get an empty list.
         "top_walks": _read_csv(folder / "top_walks.csv"),
         # The GNN-LRP paper's own check, stored only with walk explanations.

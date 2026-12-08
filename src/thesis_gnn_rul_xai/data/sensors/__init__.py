@@ -17,6 +17,8 @@ from itertools import pairwise
 import pandas as pd
 
 __all__ = [
+    "BATTERY_LOSSES",
+    "BATTERY_LOSS_SYMBOLS",
     "BATTERY_SENSOR_SYMBOLS",
     "BATTERY_WINDOWS",
     "COMMON_SENSOR_SYMBOLS",
@@ -254,12 +256,23 @@ BATTERY_WINDOWS: tuple[VoltageWindow, ...] = tuple(
 )
 BATTERY_SENSOR_SYMBOLS: tuple[str, ...] = tuple(w.symbol for w in BATTERY_WINDOWS)
 
+# ASSUMPTION A-59: the three quantities whose growth costs a cell its capacity,
+# named as the dataset's own readme names them. One LSTM and one graph node
+# each. Written up in docs/assumptions/A-59.md.
+BATTERY_LOSSES: dict[str, str] = {
+    "LLI": "Lithium that no longer takes part, in percent",
+    "LAMPE": "Positive electrode that no longer takes part, in percent",
+    "LAMNE": "Negative electrode that no longer takes part, in percent",
+}
+BATTERY_LOSS_SYMBOLS: tuple[str, ...] = tuple(BATTERY_LOSSES)
+
 # The sets a run can be given, by the name its settings use for each.
 SENSOR_SET_SYMBOLS: dict[str, tuple[str, ...]] = {
     "paper": PAPER_SENSOR_SYMBOLS,
     "common": COMMON_SENSOR_SYMBOLS,
     "ncmapss": NCMAPSS_SENSOR_SYMBOLS,
     "battery": BATTERY_SENSOR_SYMBOLS,
+    "losses": BATTERY_LOSS_SYMBOLS,
 }
 
 # The dataset each set's names belong to.
@@ -268,6 +281,7 @@ _SENSOR_SET_DATASET: dict[str, str] = {
     "common": "cmapss",
     "ncmapss": "ncmapss",
     "battery": "battery",
+    "losses": "battery",
 }
 
 

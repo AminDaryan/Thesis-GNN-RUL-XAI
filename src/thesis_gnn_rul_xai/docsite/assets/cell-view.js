@@ -151,11 +151,10 @@
   function link(row, e) { return (Number(row["link_" + e[0] + "_" + e[1]]) || 0) + (Number(row["link_" + e[1] + "_" + e[0]]) || 0); }
 
   // What really ended the chosen cell's life, and the network's order of the ranges beside the order physics gives.
-  function verdict(data, opt, state, symbols) {
-    var truth = data.cells, row = data.values[opt.index], real = truth.rows[opt.index], cell = truth.cells[row.unit], walks = data.summary.method === "walks";
-    if (!cell || !real) { return '<p class="pg-faint">The simulation’s own record of this cell was not found, so nothing is set beside the explanation.</p>'; }
+  var NO_RECORD = '<p class="pg-faint">The simulation’s own record of this cell was not found, so nothing is set beside the explanation.</p>';
+  function ending(truth, row, real, cell) {
     var most = Math.max.apply(null, cell.gains.concat([1]));
-    var out = '<div class="cv-truth"><div><h4>What really ended this cell’s life</h4><p><strong>' + CAUSES[cell.cause].name + (cell.clear ? "." : ", but not by a clear margin.") +
+    return '<div class="cv-truth"><div><h4>What really ended this cell’s life</h4><p><strong>' + CAUSES[cell.cause].name + (cell.clear ? "." : ", but not by a clear margin.") +
       "</strong> The bars show how many cycles longer the cell would live with one loss switched off in the simulation. It lived " + whole(cell.life) + " cycles.</p><dl class=\"cv-gains\">" +
       truth.causes.map(function (c, k) {
         var gain = cell.gains[k];
@@ -163,6 +162,11 @@
           (gain > 0 ? "+" : "") + whole(gain) + "</span></dd></div>";
       }).join("") + "</dl><p class=\"pg-faint\">At cycle " + whole(row.end_cycle) + ": " + real.losses[0].toFixed(1) + "% of the lithium, " + real.losses[1].toFixed(1) + "% of the positive and " +
       real.losses[2].toFixed(1) + "% of the negative electrode lost; capacity down " + real.losses[3].toFixed(1) + "%.</p></div>";
+  }
+  function verdict(data, opt, state, symbols) {
+    var truth = data.cells, row = data.values[opt.index], real = truth.rows[opt.index], cell = truth.cells[row.unit], walks = data.summary.method === "walks";
+    if (!cell || !real) { return NO_RECORD; }
+    var out = ending(truth, row, real, cell);
     var used = sizes(row, symbols, walks), physics = moved(truth, opt.index, cell.cause), a = places(used), b = places(physics);
     var order = symbols.slice().sort(function (s, t) { return a[s] - a[t]; }), shared = symbols.filter(function (s) { return a[s] <= 5 && b[s] <= 5; }).length;
     out += '<div><h4>The network’s order beside physics</h4><p>' + shared + " of the network’s top 5 ranges are among the 5 that " + CAUSES[cell.cause].short + " loss moved most in this cell. Rank agreement over all 14: <strong>" +
@@ -193,11 +197,106 @@
     if (!chosen) { return ""; }
     var steps = host.ThesisEngineView.walkSteps(chosen.walk, symbols);
     return '<div class="ev-walk-steps" aria-label="Selected walk by network layer">' + steps.map(function (step, i) {
-      return "<div><small>" + (i ? "After graph layer " + i : "Input to graph layers") + "</small><strong>" + esc(step.map(function (s) { return s.replace("V", "") + " V"; }).join(" / ")) + "</strong></div>";
+      return "<div><small>" + (i ? "After graph layer " + i : "Input to graph layers") + "</small><strong>" + esc(step.map(function (s) { return /^V\d/.test(s) ? s.replace("V", "") + " V" : s; }).join(" / ")) + "</strong></div>";
     }).join('<span aria-hidden="true">→</span>') + "</div><p>Average share of the score: <strong>" + signed(chosen.mean, 3) + "</strong>; average size: <strong>" + Number(chosen.mean_abs).toFixed(3) + "</strong>, over all stored windows.</p>";
   }
 
+  // -- the network on the three losses (A-59): one node each, joined as the plating equations join them (A-60) --------
+
+  var LOSS = { LLI: "lithium", LAMPE: "positive", LAMNE: "negative" };
+  var SPOT = { LLI: 190, LAMNE: 580, LAMPE: 970 };
+
+  // The loss that takes the most off the prediction: the one the explanation blames.
+  function blamed(row, symbols, walks) {
+    return symbols.slice().sort(function (a, b) { return Number(row[(walks ? "start_" : "") + a]) - Number(row[(walks ? "start_" : "") + b]); })[0];
+  }
+
+  function lossPicture(data, opt, state, symbols, edges, limit) {
+    var V = host.ThesisEngineView, truth = data.cells, row = data.values[opt.index], real = truth.rows[opt.index];
+    var walks = data.summary.method === "walks", chosen = state.walk >= 0 && (data.top_walks || [])[state.walk], on = [], at = 150;
+    var steps = chosen ? V.walkSteps(chosen.walk, symbols) : [], paths = V.walkPairs(steps, edges);
+    steps.forEach(function (step) { on = on.concat(step); });
+    var fill = function (v) { return v >= 0 ? "var(--fig-accent)" : "var(--fig-warn)"; };
+    // Only a graph that joins LLI to LAMPE needs room above the nodes, for its arc.
+    var above = edges.some(function (e) { return Math.abs(SPOT[e[0]] - SPOT[e[1]]) > 400; }) ? 20 : 80;
+    var out = '<svg viewBox="0 ' + above + " " + W + " " + (270 - above) + '" class="ev-drawing cv-drawing" role="group" aria-label="The three losses of the cell as graph nodes, with the explanation of one prediction">';
+    edges.forEach(function (e) {
+      var a = SPOT[e[0]], b = SPOT[e[1]], v = link(row, e), far = Math.abs(a - b) > 400, active = !chosen || paths.indexOf(e) >= 0;
+      var known = truth.links.filter(function (l) { return l.pair.indexOf(e[0]) >= 0 && l.pair.indexOf(e[1]) >= 0; })[0];
+      out += '<g class="ev-edge" opacity="' + (active ? 0.9 : 0.15) + '"><title>' + esc(e.join(" ↔ ") + (walks ? ": " + signed(v, 3) + " of the score. " : ". ") + (known ? known.words : "")) + '</title><path d="M' + a + " " + at +
+        (far ? "Q" + (a + b) / 2 + " " + (at - 190) + " " : "L") + b + " " + at + '" fill="none" stroke="' + (walks ? fill(v) : "var(--fig-axis)") + '" stroke-width="' + (walks ? 2 + 14 * Math.abs(v) / (limit.links || 1) : 2.5).toFixed(2) + '"/>' +
+        (far ? "" : '<text x="' + (a + b) / 2 + '" y="' + (at - 22) + '" class="cv-tick">' + (e.indexOf("LLI") >= 0 ? "lithium plating" : "shifts where plating starts") + "</text>" +
+        (walks ? '<text x="' + (a + b) / 2 + '" y="' + (at + 34) + '" class="ev-value">' + esc(signed(v, 2)) + "</text>" : "")) + "</g>";
+    });
+    symbols.forEach(function (s, i) {
+      var v = row[(walks ? "start_" : "") + s], x = SPOT[s], quiet = chosen && on.indexOf(s) < 0, words = CAUSES[LOSS[s]].name + ": " + signed(v, walks ? 3 : 1) + (walks ? " of the score" : " cycles");
+      out += '<g class="ev-node' + (quiet ? " is-quiet" : "") + '"><title>' + esc(words) + '</title><circle cx="' + x + '" cy="' + at + '" r="54" class="ev-node-base"/><circle cx="' + x + '" cy="' + at + '" r="54" fill="' + fill(v) + '" fill-opacity="' +
+        (0.08 + 0.72 * (number(v) ? Math.abs(v) / (limit.nodes || 1) : 0)).toFixed(3) + '" class="ev-node-value"/><text x="' + x + '" y="' + (at - 2) + '" class="ev-symbol">' + s + '</text><text x="' + x + '" y="' + (at + 20) + '" class="ev-value">' +
+        esc(signed(v, walks ? 2 : 0)) + '</text><text x="' + x + '" y="' + (at + 84) + '" class="cv-title" text-anchor="middle">' + CAUSES[LOSS[s]].name + "</text>" +
+        (real ? '<text x="' + x + '" y="' + (at + 106) + '" class="cv-tick">' + real.losses[i].toFixed(1) + "% lost so far</text>" : "") + "</g>";
+    });
+    return out + "</svg>";
+  }
+
+  function lossVerdict(data, opt, symbols) {
+    var truth = data.cells, row = data.values[opt.index], real = truth.rows[opt.index], cell = truth.cells[row.unit], walks = data.summary.method === "walks";
+    if (!cell || !real) { return NO_RECORD; }
+    var named = blamed(row, symbols, walks), right = LOSS[named] === cell.cause;
+    return ending(truth, row, real, cell) + "<div><h4>What the network blames</h4><p><strong>" + CAUSES[LOSS[named]].name + ".</strong> It takes the most off this prediction, or adds the least. That is " + (right ? "" : "not ") +
+      'what ended this life.</p><table class="cv-ranks"><thead><tr><th>Loss</th><th>Lost so far</th><th>' + (walks ? "Share of the score" : "Adds to the prediction") + "</th></tr></thead><tbody>" + symbols.map(function (s, i) {
+        return '<tr class="' + (s === named && right ? "is-shared" : "") + '"><th scope="row">' + s + "</th><td>" + real.losses[i].toFixed(1) + "%</td><td>" + signed(Number(row[(walks ? "start_" : "") + s]), walks ? 2 : 0) + (walks ? "" : " cycles") + "</td></tr>";
+      }).join("") + "</tbody></table></div></div>";
+  }
+
+  // For the test cells one cause clearly ended, at each cell's last stored window: what each node adds, and how often the blamed one is the cause.
+  function lossesByCause(data, symbols) {
+    var truth = data.cells, walks = data.summary.method === "walks", last = {};
+    data.values.forEach(function (row) { if (!last[row.unit] || last[row.unit].end_cycle < row.end_cycle) { last[row.unit] = row; } });
+    return truth.causes.map(function (cause) {
+      var rows = Object.keys(last).filter(function (u) { var c = truth.cells[u]; return c && c.clear && c.cause === cause; }).map(function (u) { return last[u]; });
+      return { cause: cause, cells: rows.length, right: rows.filter(function (r) { return LOSS[blamed(r, symbols, walks)] === cause; }).length,
+        mean: symbols.map(function (s) { return rows.length ? rows.reduce(function (t, r) { return t + Number(r[(walks ? "start_" : "") + s]); }, 0) / rows.length : null; }) };
+    });
+  }
+
+  function lossOverview(data, symbols) {
+    var walks = data.summary.method === "walks";
+    return '<section class="cv-overview"><h4>All test cells, by what really ended their life</h4><p>Averaged over the cells with a clear cause, at each cell’s last check-ups. An explanation that follows the physics is lowest in the outlined boxes. Naming a cause at random is right for 33%. A shrinking negative electrode ends a life mostly through lithium that plates onto it, and LLI counts that lithium.</p>' +
+      '<div class="pg-data-table-wrap"><table class="pg-data-table cv-matrix"><thead><tr><th rowspan="2">True cause</th><th rowspan="2">Cells</th><th colspan="3">' + (walks ? "Average share of the score" : "Average effect on the prediction, in cycles") + '</th><th rowspan="2">Right cause blamed</th></tr><tr>' +
+      symbols.map(function (s) { return "<th>" + s + "</th>"; }).join("") + "</tr></thead><tbody>" + lossesByCause(data, symbols).map(function (r) {
+        return '<tr><th scope="row"><i class="cv-key" style="background:' + CAUSES[r.cause].colour + '"></i>' + CAUSES[r.cause].name + "</th><td>" + r.cells + "</td>" + r.mean.map(function (v, k) {
+          return "<td" + (LOSS[symbols[k]] === r.cause ? ' class="is-own"' : "") + ">" + (v === null ? "—" : signed(v, walks ? 2 : 0)) + "</td>";
+        }).join("") + "<td>" + (r.cells ? Math.round(100 * r.right / r.cells) + "%" : "—") + "</td></tr>";
+      }).join("") + "</tbody></table></div></section>";
+  }
+
+  function mountLosses(container, data, opt, state) {
+    var V = host.ThesisEngineView, walks = data.summary.method === "walks", symbols = data.cells.nodes;
+    var edges = V.edgesFor(data, symbols, opt.edges), limit = V.peaks(data, symbols, edges);
+    if (state.walk === undefined) { state.walk = -1; }
+    function render(focus) {
+      container.innerHTML = "<figcaption><strong>The cell’s three losses as the network’s graph.</strong> Each loss has its own LSTM and is one node, coloured by " +
+        (walks ? "the share of the score that starts in it; line width is the share passing along a connection." : "how many cycles it added to or took from the prediction.") + "</figcaption>" +
+        (walks && (data.top_walks || []).length ? '<label class="ev-walk-picker">Highlight a walk <select data-cv-walk><option value="-1">No walk selected</option>' + data.top_walks.map(function (w, i) {
+          return '<option value="' + i + '"' + (state.walk === i ? " selected" : "") + ">" + esc((i + 1) + ". " + w.walk.split(" -> ").join(" → ")) + "</option>";
+        }).join("") + "</select></label>" : "") +
+        '<div class="ev-scroll" tabindex="0" aria-label="Graph of the three losses; scroll horizontally on narrow screens">' + lossPicture(data, opt, state, symbols, edges, limit) + "</div>" +
+        '<div class="pg-legend"><span><i style="background:var(--fig-accent)"></i>raises the prediction</span><span><i style="background:var(--fig-warn)"></i>lowers it</span></div>' +
+        '<div data-cv-walk-note>' + walkNote(data, state, symbols) + "</div><div data-cv-verdict>" + lossVerdict(data, opt, symbols) + "</div>" + (data.summary.scope === "test" ? lossOverview(data, symbols) : "");
+      if (focus) { var next = container.querySelector(focus); if (next) { next.focus({ preventScroll: true }); } }
+    }
+    container.onclick = container.onkeydown = null;
+    container.onchange = function (event) { if (event.target.hasAttribute("data-cv-walk")) { state.walk = Number(event.target.value); render("[data-cv-walk]"); } };
+    render();
+    return { update: function (index) {
+      opt.index = index;
+      container.querySelector(".ev-scroll").innerHTML = lossPicture(data, opt, state, symbols, edges, limit);
+      container.querySelector("[data-cv-verdict]").innerHTML = lossVerdict(data, opt, symbols);
+    } };
+  }
+
   function mount(container, data, opt, state) {
+    if (data.cells && data.cells.nodes) { return mountLosses(container, data, opt, state); }
     var V = host.ThesisEngineView, walks = data.summary.method === "walks";
     if (!data.cells) {
       container.innerHTML = '<p class="pg-faint">The battery tables in data/processed/battery/ are missing, so the cell cannot be drawn.</p>';
@@ -244,20 +343,22 @@
   // in the page's text, so that no sentence is kept twice; a remaining life stays in cycles.
   var WORDS = [[/\btest engines\b/g, "test cells"], [/\bengine's\b/g, "cell's"], [/\bengines\b/g, "cells"], [/\bengine\b/g, "cell"], [/\bEngines\b/g, "Cells"], [/\bEngine\b/g, "Cell"],
     [/\bfourteen sensors\b/g, "fourteen voltage ranges"], [/\bsensors\b/g, "voltage ranges"], [/\bsensor\b/g, "voltage range"], [/\bSensors\b/g, "Voltage ranges"], [/\bSensor\b/g, "Voltage range"]];
-  function reword(text) { return WORDS.reduce(function (t, pair) { return t.replace(pair[0], pair[1]); }, text); }
-  function inCellWords(root) {
+  var LOSS_WORDS = WORDS.slice(0, 6).concat([[/\bfourteen sensors\b/g, "three losses"], [/\bsensors\b/g, "losses"], [/\bsensor\b/g, "loss"], [/\bSensors\b/g, "Losses"], [/\bSensor\b/g, "Loss"]]);
+  function reword(text, losses) { return (losses ? LOSS_WORDS : WORDS).reduce(function (t, pair) { return t.replace(pair[0], pair[1]); }, text); }
+  // ``losses``: the run's nodes are the cell's three losses and not voltage ranges.
+  function inCellWords(root, losses) {
     if (!root) { return; }
     var walker = host.document.createTreeWalker(root, 4), node;
     while ((node = walker.nextNode())) {
-      if (/engine|sensor/i.test(node.nodeValue)) { node.nodeValue = reword(node.nodeValue); }
+      if (/engine|sensor/i.test(node.nodeValue)) { node.nodeValue = reword(node.nodeValue, losses); }
     }
     Array.prototype.forEach.call(root.querySelectorAll("[aria-label], [title]"), function (element) {
       ["aria-label", "title"].forEach(function (name) {
         var text = element.getAttribute(name);
-        if (text && /engine|sensor/i.test(text)) { element.setAttribute(name, reword(text)); }
+        if (text && /engine|sensor/i.test(text)) { element.setAttribute(name, reword(text, losses)); }
       });
     });
   }
 
-  host.ThesisCellView = { mount: mount, inCellWords: inCellWords, reword: reword, agreement: agreement, places: places, byCause: byCause };
+  host.ThesisCellView = { mount: mount, inCellWords: inCellWords, reword: reword, agreement: agreement, places: places, byCause: byCause, lossesByCause: lossesByCause };
 })(typeof window === "undefined" ? module.exports : window);

@@ -61,6 +61,13 @@ class DatasetSpec:
     # The preprocessing settings whose default is another value for this
     # dataset than for C-MAPSS, by their names in config.py.
     defaults: Mapping[str, Any] = field(default_factory=dict)
+    # For a dataset whose sensor sets differ in their graphs: the graphs of each
+    # set, its default first. Empty where every graph fits every set.
+    set_graphs: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+
+    def graphs_for(self, sensor_set: str) -> tuple[str, ...]:
+        """The graphs one sensor set can be given, its default first."""
+        return self.set_graphs.get(sensor_set, self.graphs)
 
 
 # ASSUMPTION A-44 decides the two C-MAPSS sensor sets and A-19, A-27, A-41 and
@@ -106,21 +113,23 @@ NCMAPSS = DatasetSpec(
     source="Arias Chao et al. (2021), Data 6(1), 5",
 )
 
-# ASSUMPTION A-54: the simulated cells of Dubarry & Beck (2021), graphite
-# against NMC811. A cell is a unit, a slow-charge check-up is a row, and the 14
-# graph nodes are the charge the cell takes up in 14 voltage windows; the
-# losses the simulation imposed are kept aside as the answer key. Written up
-# in docs/assumptions/A-54.md.
-# ASSUMPTION A-56: the default graph joins neighbouring voltage windows, the
-# only pairs charge can move between when the curve shifts. Written up in
-# docs/assumptions/A-56.md.
+# ASSUMPTION A-59: the simulated cells of Dubarry & Beck (2021), graphite
+# against NMC811. A cell is a unit, a check-up is a row, and the three graph
+# nodes are the three losses that cost a cell its capacity. Written up in
+# docs/assumptions/A-59.md.
+# ASSUMPTION A-60: the default graph joins the losses the simulation's plating
+# equations join. Written up in docs/assumptions/A-60.md.
+# ASSUMPTION A-54, A-56: the first design, kept for its stored runs: the charge
+# in 14 voltage windows, each joined to its neighbours.
 BATTERY = DatasetSpec(
     key="battery",
     label="Battery cells",
     subsets=("NMC811",),
     default_subset="NMC811",
-    sensor_sets=("battery",),
-    graphs=("voltage", "correlation", "complete"),
+    sensor_sets=("losses", "battery"),
+    graphs=("plating", "complete", "correlation", "voltage"),
+    set_graphs={"losses": ("plating", "complete"),
+                "battery": ("voltage", "correlation", "complete")},
     normalizations=("zscore", "minmax_global"),
     test_windows="all",
     single_condition=True,

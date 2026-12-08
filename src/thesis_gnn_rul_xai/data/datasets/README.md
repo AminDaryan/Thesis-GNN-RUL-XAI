@@ -14,8 +14,8 @@ Every later stage asks the spec instead of the name:
 |---|---|---|---|---|
 | `subsets` | FD001 to FD004 | DS01 to DS07, DS08a to DS08e | NMC811 | `config.py`, `scripts/train.py`, the playground |
 | `default_subset` | FD001 | DS01 | NMC811 | `scripts/train.py`, the playground |
-| `sensor_sets` | `paper`, `common` (A-44) | `ncmapss` (A-47) | `battery` (A-54) | `config.py` |
-| `graphs` | the seven drawn for engine sensors | `complete`, `correlation` (A-47), `zhou` (A-50) | `voltage` (A-56), `correlation`, `complete` | `config.py`, `data/pipeline` |
+| `sensor_sets` | `paper`, `common` (A-44) | `ncmapss` (A-47) | `losses` (A-59), `battery` (A-54) | `config.py` |
+| `graphs` | the seven drawn for engine sensors | `complete`, `correlation` (A-47), `zhou` (A-50) | `plating` (A-60) and `complete` with `losses`; `voltage` (A-56), `correlation` and `complete` with `battery` (`set_graphs`) | `config.py`, `data/pipeline` |
 | `normalizations` | three | `zscore`, `minmax_global` (A-49) | `zscore`, `minmax_global` | `config.py` |
 | `test_windows` | `last` (A-23) | `all` (A-49) | `all` | `data/pipeline`, `scripts/train.py` |
 | `single_condition` | False | True (A-49) | True (A-54) | `data/pipeline` |
@@ -46,7 +46,10 @@ up with its sources:
 
 **Why the battery fields are what they are.**
 
-- The 14 voltage ranges ([assumption A-54](../../../../docs/assumptions/A-54.md)).
+- The three losses, the default, one node each
+  ([assumption A-59](../../../../docs/assumptions/A-59.md)), and the first
+  design, 14 voltage ranges
+  ([assumption A-54](../../../../docs/assumptions/A-54.md)).
 - The check-ups, windows and labels
   ([assumption A-55](../../../../docs/assumptions/A-55.md)).
 - The graph of neighbouring ranges

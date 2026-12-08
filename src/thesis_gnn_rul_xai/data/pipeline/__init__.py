@@ -21,7 +21,7 @@ from ...graph.adjacency import (
     build_physics_adjacency,
     normalize_adjacency,
 )
-from ...graph.battery import build_voltage_adjacency
+from ...graph.battery import build_plating_adjacency, build_voltage_adjacency
 from ...graph.controls import build_random_adjacency, build_rewired_adjacency
 from ...graph.published import build_ren_prior_adjacency, build_zhou_adjacency
 from ...utils.logging_setup import get_logger
@@ -394,6 +394,11 @@ def run_preprocessing(
         # ASSUMPTION A-56: each voltage window of a battery cell joined to its
         # two neighbours. Written up in docs/assumptions/A-56.md.
         adjacency_raw, symbols = build_voltage_adjacency()
+    elif config.graph == "plating":
+        # ASSUMPTION A-60: the three losses of a battery cell, joined where the
+        # simulation's plating equations tie them. Written up in
+        # docs/assumptions/A-60.md.
+        adjacency_raw, symbols = build_plating_adjacency()
     else:  # pragma: no cover - PreprocessingConfig refuses any other name
         raise ValueError(f"Unknown sensor graph {config.graph!r}.")
     adjacency_normalized = normalize_adjacency(

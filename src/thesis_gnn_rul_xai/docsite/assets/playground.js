@@ -1971,7 +1971,7 @@
   }
 
   // The same panel for the battery cells: which published paths were kept
-  // (A-57), the 14 voltage ranges (A-54) and what ended the cells' lives (A-58).
+  // (A-57), its three losses (A-59) and what ended the cells' lives (A-58).
   function batteryDetailsHtml(dataset) {
     var files = dataset && dataset.files, schema = (datasetInfo() || {}).schema || {}, sample = files && files.sample;
     var ready = !!dataset, counts = files && files.counts || {}, causes = files && files.causes || {};
@@ -1987,7 +1987,7 @@
       group("test", "Test cells", "Ageing rates no training cell has. Every window is scored.",
         files && files.test_rows, files && files.test_engines, files && files.test_history);
     var rangeRows = (schema.sensors || []).map(function (r) {
-      return '<tr class="is-used"><th scope="row">' + esc(r.symbol) + "</th><td>" + esc(r.station) + "</td><td>" + esc(r.description) + "</td><td>" + esc(r.unit) + "</td></tr>";
+      return '<tr class="is-used"><th scope="row">' + esc(r.symbol) + "</th><td>" + esc(r.description) + "</td><td>" + esc(r.unit) + "</td></tr>";
     }).join("");
     var sampleTable = sample ? '<div class="pg-data-table-wrap" tabindex="0" role="region" aria-label="All columns the network reads; scroll horizontally"><table class="pg-data-table pg-data-sample"><caption class="visually-hidden">Ten consecutive check-ups</caption><thead><tr>' +
       sample.columns.map(function (c) { return '<th scope="col"><span>' + esc(c.label) + '</span><span class="pg-data-column-key">' + esc(c.detail) + "</span></th>"; }).join("") +
@@ -2002,11 +2002,11 @@
       '<div class="pg-data-table-wrap" tabindex="0" role="region" aria-label="Training and test cells"><table class="pg-data-table pg-data-files"><caption class="visually-hidden">The training and test cells</caption><thead><tr><th>Use</th><th>Purpose</th><th>Paths in this set</th><th>Different cells</th><th>Cells kept</th><th>Check-ups</th><th>Check-ups per cell</th><th>Life ended by lithium · positive · negative</th></tr></thead><tbody>' +
       fileRows + "</tbody></table></div>" + missing + failed + "</section>" +
       '<section class="pg-data-sensors" aria-labelledby="pg-data-sensors-title"><div class="pg-data-sensors-head"><div><h4 id="pg-data-sensors-title">Network inputs</h4>' +
-      "<p>The charge stored in each of 14 voltage ranges during a slow charge. In a fresh cell every range holds about the same charge (" + refLink("A-54") + "). The answer key never reaches the network: " +
+      "<p>The three losses that produce the capacity loss. Each gets its own LSTM and its own graph node (" + refLink("A-59") + "). Kept from the network: " +
       esc((schema.held_aside || []).join(", ")) + ".</p></div></div>" +
-      '<div class="pg-data-table-wrap"><table class="pg-data-table"><caption class="visually-hidden">Every voltage range</caption><thead><tr><th>Node</th><th>Voltage range</th><th>Meaning</th><th>Unit</th></tr></thead><tbody>' +
+      '<div class="pg-data-table-wrap"><table class="pg-data-table"><caption class="visually-hidden">The three losses</caption><thead><tr><th>Node</th><th>Meaning</th><th>Unit</th></tr></thead><tbody>' +
       rangeRows + '</tbody></table></div></section><section class="pg-data-rows" aria-labelledby="pg-data-columns-title"><h4 id="pg-data-columns-title">Each check-up row</h4>' +
-      '<p class="pg-data-intro">One cell at one check-up, every 200 cycles. Scroll horizontally to see every range.</p>' + sampleTable + "</section></div></section>";
+      '<p class="pg-data-intro">One cell at one check-up, every 200 cycles.</p>' + sampleTable + "</section></div></section>";
   }
 
   // The same panel for an N-CMAPSS sub-dataset: one file holding both groups
@@ -4135,7 +4135,7 @@
       panel.innerHTML = '<div class="pg-run-page">' + runBack() + '<section class="pg-detail">' + runHeader(d) + runTabs(d, which) +
         '<div class="pg-run-part" role="tabpanel" id="pg-run-part" aria-labelledby="pg-run-tab-' + which + '">' + part +
         "</div></section></div>";
-      if (d.dataset === "battery") { window.ThesisCellView.inCellWords(panel); }
+      if (d.dataset === "battery") { window.ThesisCellView.inCellWords(panel, d.sensor_set === "losses"); }
       pageTitle();
     }).catch(function (error) {
       panel.innerHTML = '<div class="pg-run-page">' + runBack() + errorBox(error.message) + "</div>";
@@ -4886,7 +4886,7 @@
 
   // On a battery run the page speaks of cells and voltage ranges (cell-view.js).
   function inRunWords(box) {
-    if (((S.explain.detail || {}).dataset) === "battery" && window.ThesisCellView) { window.ThesisCellView.inCellWords(box); }
+    if (((S.explain.detail || {}).dataset) === "battery" && window.ThesisCellView) { window.ThesisCellView.inCellWords(box, S.explain.detail.sensor_set === "losses"); }
   }
 
   function mountEngine(box, data) {
