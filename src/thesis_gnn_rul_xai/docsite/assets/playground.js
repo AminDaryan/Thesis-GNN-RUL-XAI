@@ -275,6 +275,8 @@
     var next = address(), now = shownAddress(), whole = next + runPartAddress();
     if (next !== now) {
       var runPage = /\/runs\/./;
+      // Any page but a run's, once on show, comes between the run and the list.
+      if (!runPage.test(next)) { S.fromList = false; }
       history[runPage.test(next) || runPage.test(now) ? "pushState" : "replaceState"](null, "", whole);
     } else if (S.tab === "results" && S.selected && window.location.hash !== whole) {
       // The same run at another of its parts.
@@ -328,7 +330,7 @@
       return true;
     }
     if (want.selected && !before) { S.listScroll = beforeTab === "results" ? scrolledTo() : 0; }
-    S.fromList = !!want.selected && !before && beforeTab === "results";
+    S.fromList = !!want.selected && !before && beforeTab === "results" && S.resultsTab === "runs";
     if (want.selected !== before) { S.selected = want.selected; S.detail = null; }
     S.runTab = part;
     // Back on the list, its place is found again once its rows are drawn.
@@ -1299,11 +1301,16 @@
       S.explain.shown = button.getAttribute("data-name"); S.explain.values = null; S.explain.chart = "engine";
       showTab("explain");
     },
-    // Back to the list: the browser's own Back when the run was opened from
-    // it, so the list returns where it was left; otherwise a new step.
+    // "All runs" leads to the list of training runs, whatever the run was
+    // reached from. The browser's own Back is used only when the step before
+    // is that list, so it returns where it was left; otherwise a new step.
+    // Until 2026-12-08 it went to whichever list was last shown, the
+    // explanations included, and Back could reach a page visited in between.
     "back": function () {
-      if (S.fromList) { history.back(); return; }
-      S.selected = null; S.detail = null; setAddress(); drawResults(); scrollToTop(0);
+      var fromRuns = S.fromList && S.resultsTab === "runs";
+      S.resultsTab = "runs";
+      if (fromRuns) { history.back(); return; }
+      S.fromList = false; S.selected = null; S.detail = null; setAddress(); drawResults(); scrollToTop(0);
     },
     "copy-link": function () {
       var link = window.location.href.split("#")[0] + address() + runPartAddress();

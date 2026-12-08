@@ -11,7 +11,7 @@ engines, graphs or the paper.
 ## Files
 
 - `paths.py` — locates the project root and returns the standard data, report
-  and figure directories.
+  and figure directories, and measures a path against Windows' length limit.
 - `seeding.py` — sets random seeds and creates random number generators.
 - `logging_setup.py` — configures where log messages go and how they look.
 - `provenance.py` — names the commit a result was produced at, and the moment
@@ -47,6 +47,21 @@ Everything else here is built on that:
   entry is ever read as one. The website and `tests/test_paper_to_code.py`
   list the entries through this one function; `tests/test_log_layout.py`
   lists the folders its own way on purpose, to check it.
+- `windows_path_trouble(folder, longest_file)` → `None`, or why Windows would
+  refuse to make `folder` or to write a file of that name into it. Unless long
+  paths are switched on for the whole computer, Windows accepts at most 259
+  characters in a file's path and 247 in a folder's: 260 counting the closing
+  null character, and for a folder 12 fewer, so that a file name of eight plus
+  three characters still fits
+  ([Microsoft, Maximum Path Length Limitation](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation)).
+  `windows_long_paths()` reads whether they are switched on, from the registry
+  value `LongPathsEnabled`; Python accepts longer paths once they are
+  ([Using Python on Windows](https://docs.python.org/3.12/using/windows.html)).
+  Off Windows the limit never applies. `scripts/explain.py` asks before it
+  computes anything. On 2026-12-08 an explanation of a DS07 run, whose own
+  folder name is 120 characters long, computed for 94 s and then could not
+  write its first file, whose path had 262 characters; a second one could not
+  make its folder, at 248.
 
 **`data/raw` is read-only.** Nothing in this project ever writes into it. That
 is what guarantees the original measurements can always be recovered.

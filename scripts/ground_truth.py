@@ -21,7 +21,7 @@ from thesis_gnn_rul_xai.explain.ground_truth import (
     sensor_response,
     set_against_truth,
 )
-from thesis_gnn_rul_xai.utils.paths import raw_data_dir, reports_dir
+from thesis_gnn_rul_xai.utils.paths import processed_data_dir, raw_data_dir, reports_dir
 from thesis_gnn_rul_xai.utils.provenance import current_commit, utc_stamp
 
 
@@ -44,7 +44,9 @@ def main() -> int:
     parser.add_argument("--data-dir", type=Path, default=None)
     arguments = parser.parse_args()
 
-    data = load_ncmapss_subset(arguments.subset, data_dir=arguments.data_dir or raw_data_dir())
+    # The tables a sub-dataset was reduced to once, as the pipeline keeps them, so h5py is not needed again.
+    data = load_ncmapss_subset(arguments.subset, data_dir=arguments.data_dir or raw_data_dir(),
+                               cache_dir=processed_data_dir() / "ncmapss")
     flights = pd.concat([data.train, data.test], ignore_index=True)
     truth = sensor_response(flights, data.health)
     commit = current_commit()

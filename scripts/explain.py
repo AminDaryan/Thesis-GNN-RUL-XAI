@@ -7,7 +7,8 @@ Loads the weights one seed of a finished run saved, rebuilds the data it was
 trained on from the settings stored beside it, and works out how much each of
 its graph nodes moved its predictions: the 14 sensors of C-MAPSS, or the 14
 measured sensors and 4 flight conditions of N-CMAPSS (A-47). The answer is written into the run's own
-folder, under ``explanations/``, stamped with the commit that computed it.
+folder, under ``explanations/``, in a folder named by what was explained and when; the commit that
+computed it is in that folder's ``summary.json``.
 
 Three methods are available, and only the first is the paper's:
 
@@ -129,6 +130,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from thesis_gnn_rul_xai.utils.logging_setup import configure_logging
+from thesis_gnn_rul_xai.utils.paths import windows_path_trouble
 from thesis_gnn_rul_xai.utils.provenance import (
     capture_code_state,
     current_commit,
@@ -286,6 +288,15 @@ def main() -> int:
             )
         order = chosen[np.argsort(source.end_cycles[chosen])][:: arguments.every]
 
+    # The folder is named now and its paths are measured against Windows'
+    # limit, so a path that is too long stops the script before anything is
+    # computed. On 2026-12-08 a SHAP explanation of a DS07 run computed for
+    # 94 s and then could not write its first file.
+    output = _output_folder(arguments, run, unit, seed)
+    trouble = windows_path_trouble(output.absolute(), LONGEST_FILE)
+    if trouble:
+        raise SystemExit(trouble)
+
     features = source.features[order]
     symbols = list(prepared.sensor_symbols)
     progress("start", windows=len(order), method=arguments.method, scope=arguments.scope)
@@ -294,7 +305,7 @@ def main() -> int:
     if arguments.method == "walks":
         return _explain_walks(
             arguments, model, source, source_name, order, unit, seed, run,
-            features, symbols, started, progress, code_state, commit,
+            features, symbols, started, progress, code_state, commit, output,
         )
 
     # ASSUMPTION A-20: a sensor left out is replaced by its average window over
@@ -343,7 +354,7 @@ def main() -> int:
     # no such promise, and the gap says by how much it misses.
     gap = np.abs(values.sum(axis=1) - (predicted - base))
 
-    output = _output_folder(arguments, run, unit, seed, commit)
+    output.mkdir(parents=True, exist_ok=True)
     write_code_state_archive(output, code_state)
     table.to_csv(output / "values.csv", index=False)
     ranking = table[symbols].abs().mean().sort_values(ascending=False)
@@ -379,24 +390,31 @@ def main() -> int:
     return 0
 
 
-def _output_folder(arguments, run: Path, unit, seed: int, commit: str) -> Path:
-    """Make the explanation's own folder inside the run, named by what and when."""
+# The longest name of a file written into an explanation's folder, the one
+# its paths are measured with against Windows' limit.
+LONGEST_FILE = "code_state.zip"
+
+
+def _output_folder(arguments, run: Path, unit, seed: int) -> Path:
+    """The explanation's own folder inside the run, named by what and when, not yet made."""
+    # The engine's number stands for the scope that chose it; the commit is
+    # left to summary.json, which records it. Both used to be in the name,
+    # and with a run folder of 120 characters they took its path past the
+    # 247 characters Windows allows a folder (2026-12-08).
     name = (
-        f"{arguments.method}_{arguments.scope}"
-        + (f"_unit{unit}" if unit is not None else "")
+        arguments.method
+        + (f"_unit{unit}" if unit is not None else f"_{arguments.scope}")
         + (f"_every{arguments.every}" if arguments.every > 1 else "")
         + (f"_gamma-{arguments.gamma}"
            if arguments.gamma not in (None, GAMMA_SETTINGS[0]) else "")
-        + f"_seed{seed}_{commit}_{utc_stamp()}"
+        + f"_seed{seed}_{utc_stamp()}"
     )
-    output = run / "explanations" / name
-    output.mkdir(parents=True, exist_ok=True)
-    return output
+    return run / "explanations" / name
 
 
 def _explain_walks(
     arguments, model, source, source_name, order, unit, seed, run,
-    features, symbols, started, progress, code_state, commit,
+    features, symbols, started, progress, code_state, commit, output,
 ) -> int:
     """Split every window's score into walks and write what the playground draws."""
     from thesis_gnn_rul_xai.explain import (
@@ -451,7 +469,7 @@ def _explain_walks(
     table = pd.DataFrame(columns)
 
     walks_sum = np.abs(parts["stays"] + parts["moves"]).to_numpy()
-    output = _output_folder(arguments, run, unit, seed, commit)
+    output.mkdir(parents=True, exist_ok=True)
     write_code_state_archive(output, code_state)
     table.to_csv(output / "values.csv", index=False)
     top.to_csv(output / "top_walks.csv", index=False)

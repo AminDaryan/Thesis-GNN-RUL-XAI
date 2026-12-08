@@ -1494,13 +1494,13 @@ efficiency heats the turbine exit and slows the core, and P2, the fan inlet
 pressure, is set by the flight and not by the engine, so it does not move at
 all.
 
-The key agrees with a published physical model: Simon et al. (2008, Table 3)
-list how eight sensors respond to a 1 % fault in each module of the C-MAPSS
-engine model, and for DS01's HPT efficiency all eight move the same way in
-the key, T48 by +20.81 °R per 1 % lost against their +23.47 °R and Wf by
-+1.10 % against +1.09 %. The two experiments differ: their fault changes
-efficiency and flow together, at one cruise point, where DS01 changes
-efficiency only and the key averages whole flights (assumption A-52).
+Simon et al. (2008, Table 3) list how eight sensors respond to a 1 % fault
+in each module of the C-MAPSS engine model. For HPT wear (DS01) and HPC wear
+(DS05) all eight move the same way in the key, T48 by +20.81 °R per 1 % of
+HPT efficiency lost against their +23.47 °R; for fan wear (DS04) only four
+of the eight do, and for LPT wear (DS07) three. Their faults are defined
+differently, at one cruise point, so their table is an outside check for the
+HPT and HPC sub-datasets only (assumption A-52).
 
 `set_against_truth` puts an explanation's size for each sensor, the mean of
 the absolute Shapley values or the walks' share by starting sensor, beside the

@@ -309,14 +309,19 @@ test engines there are only 256 possible draws, so expect wide intervals.
 
 ---
 
-## P-41 — N-CMAPSS: DS01 is read and trained; the other files are not read yet
+## P-41 — N-CMAPSS: every file is read but one; only DS01 is trained
 
 Added 2026-12-05; updated 2026-12-07. The reader, the pipeline and the
 playground take N-CMAPSS (assumptions A-47, A-48 and A-49). DS01 has been read
 on the author's computer and trained in several five-seed configurations
-(`reports/ds01_ncmapss_*`). The other files are not read yet: the Python that
-starts the playground's jobs has no h5py, although `pyproject.toml` lists it
-(`python -m pip install -e .` with that Python fixes it). These are open:
+(`reports/ds01_ncmapss_*`). DS02 to DS07, DS08a and DS08c were read on
+2026-12-07, in the Claude desktop app's Linux machine, with the project's own
+reader; its DS01 table matched the one read on Windows value for value. Their
+tables are in `data/processed/ncmapss/`, so the playground loads them without
+h5py. DS08d's file is cut short (32 bytes fewer than its header says) and
+cannot be opened; DS08b and DS08e are not on the author's computer. These are
+open:
+
 
 - **The real files' layout.** Whether every real file has the variable names
   of Tables 4, 5, 7 and 8, and the engine counts of Table 2. The reader stops
@@ -334,7 +339,11 @@ starts the playground's jobs has no h5py, although `pyproject.toml` lists it
   mind, with the expected sensors written down before training (A-47, "What
   it does not settle"). The answer key now exists (assumption A-52, `scripts/ground_truth.py`):
   how far the wear moves each sensor, flight conditions held fixed. On DS01
-  it ranks T48, T50 and Nc first. One seed of one run has been set beside it
+  it ranks T48, T50 and Nc first; on DS04 T48, T50, Nc and T30; on DS05 Nc,
+  T48, T50 and T30; on DS07 T50, T48, Nc and T30. The same few sensors lead
+  in all four, so a test that only asks which sensors an explanation puts
+  first can hardly tell the modules apart; the signs and the sizes of the
+  responses differ more. One seed of one run has been set beside it
   (2026-12-07, the correlation graph with the LSTM stage, seed 46, validation
   engine 5): its Shapley values and its walks both put the same three sensors
   first, and below them follow neither the key nor each other. Open: every

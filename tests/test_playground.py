@@ -2378,6 +2378,75 @@ assert.deepEqual(JSON.parse(JSON.stringify(P.readAddress(''))), {tab: 'design', 
     assert rendered.returncode == 0, rendered.stderr
 
 
+def test_all_runs_always_leads_to_the_list_of_training_runs():
+    """The browser's own Back only when that list is the step before; otherwise the training runs as a new step, never the explanations."""
+    import shutil
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is needed to check the way back from a run's page.")
+    script = r"""
+const fs = require('fs'), vm = require('vm'), assert = require('node:assert/strict');
+const steps = [], panel = {innerHTML: ''};
+const page = {querySelector: key => key === '#pg-panel' ? panel : null, querySelectorAll: () => [], closest: () => null};
+const context = {
+  window: {location: {hash: ''}},
+  document: {title: '', scrollingElement: {scrollTo() {}, scrollTop: 0}},
+  history: {
+    back() { steps.push('back'); },
+    pushState(state, title, address) { steps.push('push ' + address); context.window.location.hash = address; },
+    replaceState(state, title, address) { steps.push('replace ' + address); context.window.location.hash = address; },
+  },
+};
+vm.createContext(context);
+const source = fs.readFileSync('src/thesis_gnn_rul_xai/docsite/assets/playground.js', 'utf8');
+vm.runInContext(source.replace('window.thesisPlayground = start;', `
+  window.test = {ACTIONS, setAddress, setup: function (helpers, state, element) { T = helpers; S = state; root = element; }};`), context);
+const P = context.window.test;
+const ROUTE = '#/explore/playground';
+const RUN = 'ds07_ncmapss_complete_row_minmax_global_uncap_5seed_varsplit_lstm32_train37e860_cfg59b425_07af390-dirty_20261208T134343Z';
+let S;
+// A run's page on show, opened from the list of training runs or not, with either list shown last.
+// The rows of the list never arrive: what is checked is which list is drawn and how the page gets there.
+const onRunPage = (fromList, resultsTab) => {
+  S = {tab: 'results', selected: RUN, detail: null, fromList, resultsTab, jobs: [], runs: null, baseTitle: 'Playground'};
+  P.setup({get: () => new Promise(() => {}), escapeHtml: s => String(s)}, S, page);
+  context.window.location.hash = ROUTE + '/runs/' + encodeURIComponent(RUN);
+  steps.length = 0; panel.innerHTML = '';
+};
+const trainingRunsShown = () =>
+  panel.innerHTML.includes('id="pg-results-tab-runs" data-results-tab="runs" aria-selected="true"');
+
+// Opened from the list of training runs, the step before: the browser's own Back, so the list returns where it was left.
+onRunPage(true, 'runs');
+P.ACTIONS.back();
+assert.deepEqual(steps, ['back']);
+assert.equal(S.resultsTab, 'runs');
+
+// Reached from the explanations, or any other way: the list of training runs, as a new step.
+for (const [fromList, resultsTab] of [[false, 'explanations'], [true, 'explanations'], [false, 'runs']]) {
+  onRunPage(fromList, resultsTab);
+  P.ACTIONS.back();
+  assert.deepEqual(steps, ['push ' + ROUTE + '/runs'], resultsTab);
+  assert.equal(S.resultsTab, 'runs');
+  assert.equal(S.selected, null);
+  assert.ok(trainingRunsShown(), resultsTab);
+}
+
+// Opened from the list, then another tab on show and the run again: the list is no longer the step before.
+onRunPage(true, 'runs');
+S.tab = 'explain'; P.setAddress();
+assert.equal(S.fromList, false);
+S.tab = 'results'; P.setAddress();
+steps.length = 0;
+P.ACTIONS.back();
+assert.deepEqual(steps, ['push ' + ROUTE + '/runs']);
+assert.ok(trainingRunsShown());
+"""
+    done = subprocess.run([node, "-e", script], cwd=ROOT, text=True, encoding="utf-8", capture_output=True)
+    assert done.returncode == 0, done.stderr
+
+
 def test_a_run_shows_one_part_at_a_time_and_lists_its_explanations():
     """The address names the part, the notes stay with the results, and a stored explanation's values stay off the run's page."""
     import shutil

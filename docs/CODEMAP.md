@@ -183,7 +183,7 @@ Each row's text is the module's own first docstring line.
 |---|---|
 | `src/thesis_gnn_rul_xai/utils/__init__.py` | Small helpers the rest of the project shares: paths, seeding, logging. |
 | `src/thesis_gnn_rul_xai/utils/logging_setup.py` | Sets up where the progress messages the rest of the code prints end up. |
-| `src/thesis_gnn_rul_xai/utils/paths.py` | Finds the project folder and the data, report and figure folders inside it. |
+| `src/thesis_gnn_rul_xai/utils/paths.py` | Finds the project folder and the data, report and figure folders inside it, and measures a path against Windows' limit. |
 | `src/thesis_gnn_rul_xai/utils/provenance.py` | Which code produced a stored result, and when: the stamp rule 3a asks every run to carry. |
 | `src/thesis_gnn_rul_xai/utils/seeding.py` | Fixes random numbers so a run can be repeated exactly. |
 

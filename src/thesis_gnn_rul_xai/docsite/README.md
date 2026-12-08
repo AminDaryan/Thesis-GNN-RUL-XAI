@@ -610,7 +610,13 @@ tab clicked. When the address changes while the playground is on show,
 function) instead of building the page again, which would lose the form and
 the list's place. A run's page is the one place with a link above its title,
 "All runs", because it is the one page that sits below another page rather
-than directly below the menu.
+than directly below the menu. The link always leads to the list of training
+runs. When that list is the step before in the browser's history, the link is
+the browser's own Back, so the list returns where it was left; when the run was
+reached from the list of explanations, from an explanation, or with another tab
+shown in between, the link opens the list of training runs as a new step.
+Until 2026-12-08 it showed whichever list had been shown last, the explanations
+included, and could step back to a page shown in between.
 
 **A run's page shows one part at a time.** Under the run's name a row of four
 tabs chooses between the overview (the four results and the notes that
