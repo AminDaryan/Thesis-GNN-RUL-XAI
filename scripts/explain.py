@@ -129,6 +129,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from thesis_gnn_rul_xai.data.datasets import dataset_spec
 from thesis_gnn_rul_xai.utils.logging_setup import configure_logging
 from thesis_gnn_rul_xai.utils.paths import windows_path_trouble
 from thesis_gnn_rul_xai.utils.provenance import (
@@ -272,12 +273,24 @@ def main() -> int:
 
     if arguments.scope == "test":
         source, source_name = prepared.test, "test"
-        order = np.argsort(source.units)
+        # Engine by engine, each engine's windows in order where it has several.
+        order = np.lexsort((source.end_cycles, source.units))
+        if stored.preprocessing.dataset == "battery":
+            # ASSUMPTION A-58: each test cell once, at its last window, where
+            # what is ending its life can be seen in the curve.
+            units = source.units[order]
+            order = order[np.append(units[1:] != units[:-1], True)]
         unit = None
     else:
         held_back = prepared.validation is not None and len(prepared.validation) > 0
         source = prepared.validation if held_back else prepared.train
         source_name = "validation" if held_back else "training"
+        # Where every window of a test engine is scored (N-CMAPSS, the battery
+        # cells), a test engine's life can be followed too, when it is named.
+        if (arguments.engine is not None and arguments.engine not in source.units
+                and dataset_spec(stored.preprocessing.dataset).test_windows == "all"
+                and arguments.engine in prepared.test.units):
+            source, source_name = prepared.test, "test"
         units, counts = np.unique(source.units, return_counts=True)
         unit = arguments.engine if arguments.engine is not None else int(units[np.argmax(counts)])
         chosen = np.flatnonzero(source.units == unit)

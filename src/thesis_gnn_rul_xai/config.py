@@ -45,8 +45,10 @@ NormalizationMethod = Literal["minmax_per_condition", "minmax_global", "zscore"]
 # For N-CMAPSS: its 14 measured sensors and 4 flight conditions (ASSUMPTION
 # A-47). data/sensors/ holds the names in each; data/datasets/ says which
 # dataset takes which.
-SensorSet = Literal["paper", "common", "ncmapss"]
-SENSOR_SETS: tuple[str, ...] = ("paper", "common", "ncmapss")
+# For the battery cells: the charge taken up in 14 voltage windows (ASSUMPTION
+# A-54).
+SensorSet = Literal["paper", "common", "ncmapss", "battery"]
+SENSOR_SETS: tuple[str, ...] = ("paper", "common", "ncmapss", "battery")
 
 # How NRc is joined in the engineering sensor graph of the common set
 # (ASSUMPTION A-44): to Nc and to every sensor Nc is joined to, as Table 3
@@ -68,10 +70,12 @@ NRC_CONNECTIONS: tuple[str, ...] = ("like_nc", "like_nc_and_t24")
 # every other). "zhou" and "ren" are two other studies' graphs drawn from engine
 # physics, rebuilt on the run's sensors: the coupling rules of Zhou et al.
 # (2027), and the pairs Ren et al. (2026) mark as physically coupled
-# (ASSUMPTION A-45).
-SensorGraph = Literal["physics", "complete", "correlation", "random", "rewired", "zhou", "ren"]
+# (ASSUMPTION A-45). "voltage" joins neighbouring voltage windows of a battery
+# cell's charge curve (ASSUMPTION A-56).
+SensorGraph = Literal["physics", "complete", "correlation", "random", "rewired", "zhou", "ren",
+                      "voltage"]
 SENSOR_GRAPHS: tuple[str, ...] = (
-    "physics", "complete", "correlation", "random", "rewired", "zhou", "ren")
+    "physics", "complete", "correlation", "random", "rewired", "zhou", "ren", "voltage")
 
 # The two ways of rescaling that graph before the network uses it.
 # ASSUMPTION A-21 covers the choice. Applied by normalize_adjacency() in
@@ -271,7 +275,7 @@ class PreprocessingConfig:
 
     @property
     def dataset(self) -> str:
-        """Which dataset the sub-dataset belongs to, "cmapss" or "ncmapss"; never saved, since the subset names it."""
+        """Which dataset the sub-dataset belongs to, "cmapss", "ncmapss" or "battery"; never saved, since the subset names it."""
         return dataset_of_subset(self.subset)
 
     def to_dict(self) -> dict[str, Any]:

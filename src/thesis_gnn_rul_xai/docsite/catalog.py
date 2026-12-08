@@ -90,6 +90,7 @@ _CODE: tuple[_Entry, ...] = (
     (f"{_PACKAGE}/data/datasets/README.md", "What each dataset offers", "reference", 1),
     (f"{_PACKAGE}/data/loading/README.md", "Reading the files", "reference", 1),
     (f"{_PACKAGE}/data/ncmapss/README.md", "Reading an N-CMAPSS file", "reference", 1),
+    (f"{_PACKAGE}/data/battery/README.md", "Reading the battery cells", "reference", 1),
     (f"{_PACKAGE}/data/sensors/README.md", "Choosing the sensors", "reference", 1),
     (f"{_PACKAGE}/data/labeling/README.md", "Capping the label", "reference", 1),
     (f"{_PACKAGE}/data/smoothing/README.md", "Smoothing", "reference", 1),
@@ -131,6 +132,7 @@ _CHECKS_AFTER: tuple[_Entry, ...] = (
 _RESOURCES: tuple[_Entry, ...] = (
     ("docs/resources/cmapss.md", "C-MAPSS dataset (2008)", "reference", 0),
     ("docs/resources/ncmapss.md", "N-CMAPSS dataset (2021)", "reference", 0),
+    ("docs/resources/battery.md", "Battery cell dataset (2021)", "reference", 0),
     ("docs/resources/lstm.md", "LSTM (1997)", "reference", 0),
     ("docs/resources/gcn.md", "GCN (2017)", "reference", 0),
     ("docs/resources/shap.md", "SHAP (2017)", "reference", 0),

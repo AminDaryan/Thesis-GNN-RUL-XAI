@@ -32,6 +32,7 @@ from sklearn.linear_model import LinearRegression
 from sklearn.neural_network import MLPRegressor
 
 from thesis_gnn_rul_xai.config import settings_without_notes
+from thesis_gnn_rul_xai.data.battery import battery_tables
 from thesis_gnn_rul_xai.data.ncmapss import find_subset_file
 from thesis_gnn_rul_xai.data.sensors import sensor_symbols
 from thesis_gnn_rul_xai.data.windowing import WindowedDataset
@@ -279,6 +280,8 @@ def data_files_of(preprocessing: Any, data_dir: Path) -> list[Path]:
     """The NASA files a run with these settings reads, as scripts/train.py lists them."""
     if preprocessing.dataset == "ncmapss":
         return [find_subset_file(preprocessing.subset, data_dir)]
+    if preprocessing.dataset == "battery":
+        return battery_tables(preprocessing.subset)
     return [data_dir / f"{kind}_{preprocessing.subset}.txt"
             for kind in ("train", "test", "RUL")]
 
@@ -291,7 +294,7 @@ def check_data_files(run: Any, data_dir: Path) -> None:
     # An N-CMAPSS file may lie in a folder under data_dir, so it is found the
     # way the reader finds it; C-MAPSS files are looked up by their recorded names.
     paths = (data_files_of(run.preprocessing, data_dir)
-             if run.preprocessing.dataset == "ncmapss"
+             if run.preprocessing.dataset != "cmapss"
              else [data_dir / name for name in recorded])
     today = file_fingerprints(paths)
     if today != recorded:

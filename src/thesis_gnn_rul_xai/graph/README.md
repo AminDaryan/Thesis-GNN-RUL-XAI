@@ -25,6 +25,8 @@ sensors the model may exchange information between directly.
 - `published.py` — two graphs other turbofan studies draw from engine
   physics, rebuilt on this project's sensors. See
   [Two other studies' physical graphs](#two-other-studies-physical-graphs).
+- `battery.py` — the graph of a battery cell's 14 voltage ranges, each joined
+  to its neighbours. See [Neighbouring voltage ranges](#neighbouring-voltage-ranges).
 - `relations.py` — a label on each connection of the two graphs built for
   stated reasons: on the paper's 41, the step of its construction that joins
   the pair, with where each label comes from; on Zhou et al.'s graph, the
@@ -541,6 +543,18 @@ has 8 neighbours under Table 3 and under Zhou's rules, so it keeps 1/9 =
 0.1111 of itself. Only 5 of those neighbours are the same: `Nc`, `P30`,
 `T24`, `W31` and `htBleed`. Table 3 alone adds `T50`, `phi` and `Ps30`;
 Zhou's rules alone add `Nf`, `NRf` and `W32`. Under Ren's pairs it has 7 and keeps 1/8 = 0.125.
+
+## Neighbouring voltage ranges
+
+The battery cells have no sensors to place on an engine. Their 14 graph nodes
+are the charge a cell stores in 14 neighbouring voltage ranges
+([A-54](../../../docs/assumptions/A-54.md)). `build_voltage_adjacency` in
+`battery.py` joins each range to the next one up and the next one down, 13
+connections in a chain. When ageing shifts the charge curve, charge can leave a
+range only across a border it shares with a neighbour, and the graph joins
+exactly those pairs ([A-56](../../../docs/assumptions/A-56.md)). It describes
+the curve, not a mechanism, and it is built without the losses the
+explanations are checked against.
 
 ## Labels for the connections
 

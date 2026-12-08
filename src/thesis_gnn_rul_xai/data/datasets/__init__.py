@@ -1,4 +1,4 @@
-"""The two datasets the pipeline can read, and every fact that differs between them, in one place.
+"""The three datasets the pipeline can read, and every fact that differs between them, in one place.
 
 Read README.md in this folder. It explains why these facts live together, what
 each field means, and where each value comes from.
@@ -6,10 +6,12 @@ each field means, and where each value comes from.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Literal
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any, Literal
 
 __all__ = [
+    "BATTERY",
     "CMAPSS",
     "DATASETS",
     "DATASET_KEYS",
@@ -21,7 +23,7 @@ __all__ = [
 ]
 
 # The names a configuration may give the dataset.
-DatasetKey = Literal["cmapss", "ncmapss"]
+DatasetKey = Literal["cmapss", "ncmapss", "battery"]
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,12 @@ class DatasetSpec:
     single_condition: bool
     # The document every fact above was read from.
     source: str
+    # What one unit is called, "engine" or "cell", and one row of its history.
+    unit: str = "engine"
+    step: str = "cycle"
+    # The preprocessing settings whose default is another value for this
+    # dataset than for C-MAPSS, by their names in config.py.
+    defaults: Mapping[str, Any] = field(default_factory=dict)
 
 
 # ASSUMPTION A-44 decides the two C-MAPSS sensor sets and A-19, A-27, A-41 and
@@ -98,12 +106,39 @@ NCMAPSS = DatasetSpec(
     source="Arias Chao et al. (2021), Data 6(1), 5",
 )
 
-DATASETS: dict[str, DatasetSpec] = {spec.key: spec for spec in (CMAPSS, NCMAPSS)}
+# ASSUMPTION A-54: the simulated cells of Dubarry & Beck (2021), graphite
+# against NMC811. A cell is a unit, a slow-charge check-up is a row, and the 14
+# graph nodes are the charge the cell takes up in 14 voltage windows; the
+# losses the simulation imposed are kept aside as the answer key. Written up
+# in docs/assumptions/A-54.md.
+# ASSUMPTION A-56: the default graph joins neighbouring voltage windows, the
+# only pairs charge can move between when the curve shifts. Written up in
+# docs/assumptions/A-56.md.
+BATTERY = DatasetSpec(
+    key="battery",
+    label="Battery cells",
+    subsets=("NMC811",),
+    default_subset="NMC811",
+    sensor_sets=("battery",),
+    graphs=("voltage", "correlation", "complete"),
+    normalizations=("zscore", "minmax_global"),
+    test_windows="all",
+    single_condition=True,
+    source="Dubarry & Beck (2021), Energies 14(9), 2371",
+    unit="cell",
+    step="check-up",
+    # ASSUMPTION A-55: three check-ups per window, no smoothing, because the
+    # simulated curves carry no measurement noise, and a label ceiling no label
+    # reaches. Written up in docs/assumptions/A-55.md.
+    defaults={"window_size": 3, "smoothing_alpha": None, "rul_max": 2500},
+)
+
+DATASETS: dict[str, DatasetSpec] = {spec.key: spec for spec in (CMAPSS, NCMAPSS, BATTERY)}
 DATASET_KEYS: tuple[str, ...] = tuple(DATASETS)
 
 
 def dataset_spec(key: str) -> DatasetSpec:
-    """The facts of one dataset by its key, "cmapss" or "ncmapss"."""
+    """The facts of one dataset by its key, "cmapss", "ncmapss" or "battery"."""
     try:
         return DATASETS[key]
     except KeyError as exc:
@@ -120,6 +155,7 @@ def dataset_of_subset(subset: str) -> str:
 
 
 # Checks that run the moment this file is imported.
-assert not set(CMAPSS.subsets) & set(NCMAPSS.subsets), "A sub-dataset name may belong to one dataset only."
+_names = [name for _spec in DATASETS.values() for name in _spec.subsets]
+assert len(_names) == len(set(_names)), "A sub-dataset name may belong to one dataset only."
 for _spec in DATASETS.values():
     assert _spec.default_subset in _spec.subsets, f"{_spec.key}: the default sub-dataset must be offered."

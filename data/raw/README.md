@@ -72,6 +72,23 @@ result to `data/processed/ncmapss/`; later runs read that copy as long as the
 `.h5` file is unchanged ([`data/ncmapss`](../../src/thesis_gnn_rul_xai/data/ncmapss/README.md)).
 The engine count is compared with Table 2 of Arias Chao et al. (2021) then.
 
+## Battery cells (2021)
+
+The simulated graphite/NMC811 cells of Dubarry and Beck (2021) are one record
+of six files, 1.74 GB: <https://data.mendeley.com/datasets/pb5xpv8z5r/1>
+(CC BY 4.0). The site refuses downloads by a script, so fetch them in a
+browser. Put them into `data/raw/battery/`, or leave them where they are and
+name their folder once:
+
+```bash
+python scripts/prepare_data.py --run --subset NMC811 --data-dir "<that folder>"
+```
+
+The first run checks the files against the checksums the record publishes and
+writes the prepared tables to `data/processed/battery/`. Later runs read those
+tables and do not need the files
+([`data/battery`](../../src/thesis_gnn_rul_xai/data/battery/README.md)).
+
 ## Keeping the dataset somewhere else
 
 If you would rather keep a single copy of the dataset elsewhere, leave this

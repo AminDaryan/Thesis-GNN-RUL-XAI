@@ -922,12 +922,15 @@
 
   // What each dataset paper lists for a sub-dataset, in the order the table
   // of sub-datasets shows it: C-MAPSS from Table 5 of Wen et al. (2026),
-  // N-CMAPSS from Table 2 of Arias Chao et al. (2021).
+  // N-CMAPSS from Table 2 of Arias Chao et al. (2021), the battery cells from
+  // the files of Dubarry and Beck (2021).
   var SUBSET_FACTS = {
     cmapss: [["train_engines", "Training engines"], ["test_engines", "Test engines"],
       ["conditions", "Operating conditions"], ["fault_modes", "Fault modes"]],
     ncmapss: [["units", "Engines"], ["flight_classes", "Flight classes"], ["failure_modes", "Failure modes"],
-      ["degraded", "Degraded modules (E efficiency, F flow)"], ["samples", "Size"]]
+      ["degraded", "Degraded modules (E efficiency, F flow)"], ["samples", "Size"]],
+    battery: [["positive", "Positive electrode"], ["negative", "Negative electrode"], ["charge", "Check-up charge"],
+      ["paths", "Published ageing paths"], ["curves", "Simulated curves"]]
   };
 
   // ---------------------------------------------------------- the dataset
@@ -956,9 +959,19 @@
 
   // After the dataset changes, every setting it does not offer moves to the
   // dataset's first choice for it. Returns the keys that moved.
-  function alignToDataset() {
+  // A dataset just chosen also brings its own window, smoothing and label
+  // ceiling where it has any (the battery cells, A-55); leaving it puts the
+  // form's own defaults back, so no other dataset inherits them.
+  function alignToDataset(from) {
     var info = datasetInfo(), moved = [];
     if (!info) { return moved; }
+    if (from !== undefined && from !== S.settings.dataset) {
+      var own = info.defaults || {}, left = (datasetInfo(from) || {}).defaults || {};
+      Object.keys(left).concat(Object.keys(own)).forEach(function (key) {
+        S.settings[key] = own[key] !== undefined ? own[key] : S.fields[key].default;
+        moved.push(key);
+      });
+    }
     if (info.subsets.indexOf(S.settings.subset) < 0) { S.settings.subset = info.default_subset; moved.push("subset"); }
     [["graph", "graphs"], ["normalization", "normalizations"], ["spatial", "spatials"]].forEach(function (pair) {
       var allowed = info[pair[1]];
@@ -1518,7 +1531,9 @@
   }
 
   function explanationCapped(data) {
-    return data.summary.scope === "engine" ? true : (S.explain.detail || {}).clip_test_labels;
+    var capped = data.summary.scope === "engine" ? true : (S.explain.detail || {}).clip_test_labels;
+    // A battery cell's labels never reach the ceiling (A-55), so nothing was cut.
+    return data.cells !== undefined && capped === true ? false : capped;
   }
 
   function explanationCaption(row) {
@@ -1895,6 +1910,7 @@
 
   function dataDetailsHtml(dataset) {
     if (S.settings.dataset === "ncmapss") { return ncmapssDetailsHtml(dataset); }
+    if (S.settings.dataset === "battery") { return batteryDetailsHtml(dataset); }
     var subset = S.settings.subset;
     var files = dataset && dataset.files;
     var schema = S.options.dataset_schema || {};
@@ -1952,6 +1968,45 @@
       esc(sample ? sample.source : "the training file") + ' show all ' + count(schema.raw_column_count) +
       ' columns in file order. Scroll horizontally to see every sensor.</p><dl class="pg-data-columns">' + groups + "</dl>" + sampleTable +
       "</section></div></section>";
+  }
+
+  // The same panel for the battery cells: which published paths were kept
+  // (A-57), the 14 voltage ranges (A-54) and what ended the cells' lives (A-58).
+  function batteryDetailsHtml(dataset) {
+    var files = dataset && dataset.files, schema = (datasetInfo() || {}).schema || {}, sample = files && files.sample;
+    var ready = !!dataset, counts = files && files.counts || {}, causes = files && files.causes || {};
+    var status = !ready ? "Reading the cells…" : dataset.error ? "Refresh failed" : files ? "" : "Tables not found";
+    var group = function (key, name, words, rows, cells, history) {
+      var c = counts[key] || {}, k = causes[key] || {};
+      return '<tr><th scope="row">' + name + "</th><td>" + words + "</td><td>" + count(c.paths) + "</td><td>" + count(c.different) + "</td><td>" + count(cells) +
+        "</td><td>" + count(rows) + "</td><td>" + esc(history ? history.shortest + " to " + history.longest : "") + "</td><td>" +
+        count(k.lithium) + " · " + count(k.positive) + " · " + count(k.negative) + "</td></tr>";
+    };
+    var fileRows = group("train", "Training cells", "Ageing rates from the training levels. Whole cells may be held back.",
+      files && files.train_rows, files && files.train_engines, files && files.train_history) +
+      group("test", "Test cells", "Ageing rates no training cell has. Every window is scored.",
+        files && files.test_rows, files && files.test_engines, files && files.test_history);
+    var rangeRows = (schema.sensors || []).map(function (r) {
+      return '<tr class="is-used"><th scope="row">' + esc(r.symbol) + "</th><td>" + esc(r.station) + "</td><td>" + esc(r.description) + "</td><td>" + esc(r.unit) + "</td></tr>";
+    }).join("");
+    var sampleTable = sample ? '<div class="pg-data-table-wrap" tabindex="0" role="region" aria-label="All columns the network reads; scroll horizontally"><table class="pg-data-table pg-data-sample"><caption class="visually-hidden">Ten consecutive check-ups</caption><thead><tr>' +
+      sample.columns.map(function (c) { return '<th scope="col"><span>' + esc(c.label) + '</span><span class="pg-data-column-key">' + esc(c.detail) + "</span></th>"; }).join("") +
+      "</tr></thead><tbody>" + sample.rows.map(function (row) {
+        return "<tr>" + sample.columns.map(function (c, i) { var tag = i ? "td" : "th"; return "<" + tag + ">" + esc(dataSampleValue(row[c.key], c.key)) + "</" + tag + ">"; }).join("") + "</tr>";
+      }).join("") + "</tbody></table></div>" : "";
+    var missing = ready && !dataset.error && !files ? '<p class="pg-data-note pg-data-note--warn">The prepared tables are not in data/processed/battery/. data/raw/README.md says where to get the files they are made from.</p>' : "";
+    var failed = dataset && dataset.error ? '<p class="pg-data-note pg-data-note--warn">The cells could not be read: ' + esc(dataset.error) + "</p>" : "";
+    return '<section class="pg-data-detail" id="pg-data-detail" aria-labelledby="pg-data-detail-title" aria-live="polite" aria-busy="' + (!ready) +
+      '"><header class="pg-data-detail-head"><div><h3 id="pg-data-detail-title">Simulated graphite / NMC811 cells</h3></div>' + (status ? '<span class="pg-data-status">' + esc(status) + "</span>" : "") +
+      '</header><div class="pg-data-detail-body"><section aria-labelledby="pg-data-files-title"><h4 id="pg-data-files-title">Cells</h4>' +
+      '<div class="pg-data-table-wrap" tabindex="0" role="region" aria-label="Training and test cells"><table class="pg-data-table pg-data-files"><caption class="visually-hidden">The training and test cells</caption><thead><tr><th>Use</th><th>Purpose</th><th>Paths in this set</th><th>Different cells</th><th>Cells kept</th><th>Check-ups</th><th>Check-ups per cell</th><th>Life ended by lithium · positive · negative</th></tr></thead><tbody>' +
+      fileRows + "</tbody></table></div>" + missing + failed + "</section>" +
+      '<section class="pg-data-sensors" aria-labelledby="pg-data-sensors-title"><div class="pg-data-sensors-head"><div><h4 id="pg-data-sensors-title">Network inputs</h4>' +
+      "<p>The charge stored in each of 14 voltage ranges during a slow charge. In a fresh cell every range holds about the same charge (" + refLink("A-54") + "). The answer key never reaches the network: " +
+      esc((schema.held_aside || []).join(", ")) + ".</p></div></div>" +
+      '<div class="pg-data-table-wrap"><table class="pg-data-table"><caption class="visually-hidden">Every voltage range</caption><thead><tr><th>Node</th><th>Voltage range</th><th>Meaning</th><th>Unit</th></tr></thead><tbody>' +
+      rangeRows + '</tbody></table></div></section><section class="pg-data-rows" aria-labelledby="pg-data-columns-title"><h4 id="pg-data-columns-title">Each check-up row</h4>' +
+      '<p class="pg-data-intro">One cell at one check-up, every 200 cycles. Scroll horizontally to see every range.</p>' + sampleTable + "</section></div></section>";
   }
 
   // The same panel for an N-CMAPSS sub-dataset: one file holding both groups
@@ -2992,7 +3047,7 @@
     if (key === "dataset") {
       // The lists of sub-datasets, graphs and scalings change with it, so
       // the whole form is drawn again, and the focus returns to the choice.
-      alignToDataset();
+      alignToDataset(before);
       saveSettings();
       drawDesign();
       var chosen = $('[data-field="dataset"]:checked');
@@ -4080,6 +4135,7 @@
       panel.innerHTML = '<div class="pg-run-page">' + runBack() + '<section class="pg-detail">' + runHeader(d) + runTabs(d, which) +
         '<div class="pg-run-part" role="tabpanel" id="pg-run-part" aria-labelledby="pg-run-tab-' + which + '">' + part +
         "</div></section></div>";
+      if (d.dataset === "battery") { window.ThesisCellView.inCellWords(panel); }
       pageTitle();
     }).catch(function (error) {
       panel.innerHTML = '<div class="pg-run-page">' + runBack() + errorBox(error.message) + "</div>";
@@ -4151,6 +4207,11 @@
     var paperRow = d.paper_row;
     var rmseOnly = !!paperRow && (paperRow.score === null || paperRow.score === undefined);
     var cards = MEASURES.map(function (m) {
+      // The NASA score grows with e to the error: made for a few flights, it
+      // says nothing about the battery cells' errors of tens of cycles (A-55).
+      if (d.dataset === "battery" && m[0] === "score") {
+        return '<div class="pg-metric"><div class="pg-metric-name">' + m[1] + '</div><div class="pg-metric-value">—</div><div class="pg-faint">no meaning at this scale (' + refLink("A-55") + ")</div></div>";
+      }
       var mean = (d.mean || {})[m[0]], sd = (d.std || {})[m[0]];
       var paper = paperRow ? paperRow[m[0]] : null;
       var published = paper !== null && paper !== undefined;
@@ -4168,7 +4229,7 @@
         // record how many, and with none it is not a number (assumption A-39).
         (m[0] === "asue" && (d.mean || {}).n_early !== undefined && (d.mean || {}).n_early !== null ?
           // An N-CMAPSS run scores every window of a test engine (A-49), so it counts windows.
-          '<div class="pg-faint">over ' + number(d.mean.n_early, 1) + (d.dataset === "ncmapss" ? " test windows" :
+          '<div class="pg-faint">over ' + number(d.mean.n_early, 1) + (d.dataset !== "cmapss" ? " test windows" :
             " engines") + " predicted early</div>" : "") + "</div>";
     }).join("");
     var lower = MEASURES.filter(function (m) { return m[0] !== "r2"; }).map(function (m) { return m[1]; });
@@ -4400,6 +4461,7 @@
           (d.explanations.length ? '<span class="pg-faint">click a row to open it</span>' : "") + "</div>" +
           (d.explanations.length ? explanationsTable(d.explanations) : '<div class="pg-empty">None yet.</div>') +
           '</section><div id="pg-e-view"></div></div>';
+        inRunWords(panel);
         if (e.shown) { drawExplanation(); }
       });
     }).catch(function (error) {
@@ -4632,7 +4694,9 @@
     var life = lifeLabel(explanationCapped(data));
     var label = forEngine ? "Engine cycle" : "Test engine";
     var item = forEngine ? "cycle" : "test engine";
-    var name = function (row) { return (forEngine ? "Cycle " : "Engine ") + (forEngine ? row.end_cycle : row.unit); };
+    // N-CMAPSS scores every window of a test engine, so one engine can fill several positions.
+    var several = !forEngine && rows.some(function (row, i) { return i > 0 && row.unit === rows[i - 1].unit; });
+    var name = function (row) { return (forEngine ? "Cycle " : "Engine ") + (forEngine ? row.end_cycle : row.unit) + (several ? ", cycle " + row.end_cycle : ""); };
     return '<section class="pg-selection" aria-label="Shared chart selection">' +
       '<div class="pg-selection-main"><label for="pg-explain-pick">' + label + '</label>' +
       '<div class="pg-selection-stepper"><button type="button" class="button" data-action="explain-previous" aria-label="Previous saved ' + item + '">' + BACK + '</button>' +
@@ -4646,9 +4710,10 @@
       '<div class="pg-selection-ends"><span>' + esc(name(rows[0])) + '</span><span data-selection-position></span><span>' + esc(name(rows[rows.length - 1])) + '</span></div></div>' +
       '<p id="pg-selection-help">' + (forEngine
         ? 'Engine ' + esc(rows[0].unit) + ': each position uses the readings ending at that cycle.'
+        : several ? 'Each position is one window of a test engine, engine by engine.'
         : 'Each position is a different test engine, using its last available readings—not a step in time.') +
       ' Drag to update the selected prediction live. Overview charts still show all saved ' + (forEngine ? 'cycles' : 'engines') + '.' +
-      (ceiling ? ' The remaining life shown is capped at ' + esc(fixed(ceiling, 0)) + ' cycles, the ceiling of the labels the network learned from: where it reads ' +
+      (ceiling && rows.some(function (row) { return row.rul >= ceiling; }) ? ' The remaining life shown is capped at ' + esc(fixed(ceiling, 0)) + ' cycles, the ceiling of the labels the network learned from: where it reads ' +
         esc(fixed(ceiling, 0)) + ', more may truly remain.' : '') + '</p></section>';
   }
 
@@ -4702,6 +4767,7 @@
       if (example) { example.innerHTML = walkExample(data, e.index); }
       if (historyCursor) { historyCursor(e.index); }
       if (e.chart === "history" && ribbonsRedraw) { ribbonsRedraw(); }
+      inRunWords(box);
     };
     updateExplanationSelection();
   }
@@ -4788,7 +4854,7 @@
           { key: "values", label: exact ? "SHAP summary" : "Occlusion summary", html: swarm },
           { key: "ranking", label: "Sensor ranking", html: strip },
           { key: "history", label: "Over time", html: history },
-          { key: "paper", label: "Paper comparison", html: exact ? paperComparison(rows, sensorOrder, sum) : "" }
+          { key: "paper", label: "Paper comparison", html: exact && data.cells === undefined ? paperComparison(rows, sensorOrder, sum) : "" }
         ]) + "</section>";
       } else {
         // The heat map takes the place of the history chart, which needs
@@ -4808,6 +4874,7 @@
       wireHistory(box, forEngine ? rows : [], symbols, W);
       wireRibbons(box, forEngine ? rows : [], symbols, W, exact ? "SHAP value" : "Occlusion value");
       wireExplanationSelection(box, data, sensorOrder, W);
+      inRunWords(box);
     }).catch(function (error) {
       box.innerHTML = errorBox(error.message);
     });
@@ -4817,12 +4884,19 @@
     return '<figure class="pg-figure pg-figure--wide ev-figure" data-engine-view></figure>';
   }
 
+  // On a battery run the page speaks of cells and voltage ranges (cell-view.js).
+  function inRunWords(box) {
+    if (((S.explain.detail || {}).dataset) === "battery" && window.ThesisCellView) { window.ThesisCellView.inCellWords(box); }
+  }
+
   function mountEngine(box, data) {
     var e = S.explain;
     if (e.engineViewName !== e.shown) { e.engineView = {}; e.engineViewName = e.shown; }
     // A network with no graph layers is sent no connections: its sensors
     // are drawn where they sit on the engine, with no line between them.
-    e.engineController = window.ThesisEngineView.mount(box.querySelector("[data-engine-view]"), data, {
+    // A battery explanation comes with the cell itself, which takes the engine's place.
+    var view = data.cells !== undefined ? window.ThesisCellView : window.ThesisEngineView;
+    e.engineController = view.mount(box.querySelector("[data-engine-view]"), data, {
       index: e.index, graph: S.options.graph,
       edges: data.graph_edges === undefined ? null : data.graph_edges
     }, e.engineView || (e.engineView = {}));
@@ -4831,15 +4905,15 @@
   // The paper's Fig. 7 for one engine: the capped and the predicted remaining
   // life at every window, the error between them shaded, the chosen window marked.
   function lifeFigure(rows, current, W) {
-    var subset = S.explain.detail ? S.explain.detail.subset : "";
+    var subset = S.explain.detail ? S.explain.detail.subset : "", cell = (S.explain.values || {}).cells !== undefined;
     var ceiling = (S.explain.values && S.explain.values.summary.rul_max) || (S.explain.detail || {}).rul_max;
     var lifePlot = plot({
       width: W, height: chartHeight(W), xlabel: "cycle at the end of the window", ylabel: "remaining life, and error (cycles)",
       label: "the prediction along the engine's life",
-      areas: [{ name: "predicted minus capped remaining life: the paper's \"new error area\"", colour: "var(--fig-lpc)", opacity: 0.35,
+      areas: [{ name: cell ? "predicted minus true remaining life" : "predicted minus capped remaining life: the paper's \"new error area\"", colour: "var(--fig-lpc)", opacity: 0.35,
         points: rows.map(function (r) { return [r.end_cycle, r.predicted - r.rul]; }) }],
       series: [
-        { name: lifeSeriesName(true, ceiling), colour: "var(--fig-accent)", dash: "7 4", width: 2, points: rows.map(function (r) { return [r.end_cycle, r.rul]; }) },
+        { name: lifeSeriesName(!cell, ceiling), colour: "var(--fig-accent)", dash: "7 4", width: 2, points: rows.map(function (r) { return [r.end_cycle, r.rul]; }) },
         { name: "predicted", colour: "var(--fig-lpt)", width: 1.8, points: rows.map(function (r) { return [r.end_cycle, r.predicted]; }) },
         { name: "selected engine cycle", colour: "var(--fig-ink)", line: false, dots: true, radius: 5.5, points: [[current.end_cycle, current.predicted]] }
       ]
@@ -5146,6 +5220,7 @@
     box.innerHTML = body;
     mountEngine(box, data);
     wireExplanationSelection(box, data, sensorOrder, W);
+    inRunWords(box);
   }
 
   // The authors' own check of the explanation (Schnake et al., Section 4.1):

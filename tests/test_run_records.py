@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from thesis_gnn_rul_xai.data.battery import battery_tables
 from thesis_gnn_rul_xai.utils.paths import reports_dir
 from thesis_gnn_rul_xai.utils.provenance import (
     capture_code_state,
@@ -88,8 +89,10 @@ def test_a_stored_network_still_gives_the_predictions_it_saved(path, raw_dir):
     run = read_run(path)
     recorded_data = run.summary.get("data_files")
     if recorded_data:
-        today = file_fingerprints([raw_dir / name for name in recorded_data])
-        assert today == recorded_data, "the NASA files differ from the ones this run read"
+        # A battery run reads prepared tables, not raw files.
+        files = (battery_tables(run.preprocessing.subset) if run.preprocessing.dataset == "battery"
+                 else [raw_dir / name for name in recorded_data])
+        assert file_fingerprints(files) == recorded_data, "the data files differ from the ones this run read"
 
     for seed in run.seeds:
         folder = path / f"seed_{seed}"

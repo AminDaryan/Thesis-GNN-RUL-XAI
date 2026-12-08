@@ -1385,7 +1385,7 @@ def test_the_3d_engine_keeps_every_marker_in_its_place_and_says_when_it_cannot_b
     node = shutil.which("node")
     if node is None:
         pytest.skip("Node.js is needed to check the browser's engine drawing.")
-    stored = next((p for p in sorted((ROOT / "reports").glob("*/explanations/*/summary.json"))
+    stored = next((p for p in sorted((ROOT / "reports").glob("fd*/explanations/*/summary.json"))
                    if json.loads(p.read_text(encoding="utf-8")).get("windows", 0) >= 1), None)
     if stored is None:
         pytest.skip("A stored explanation of the real FD001 data is needed.")
@@ -2583,7 +2583,7 @@ def test_the_values_over_time_are_drawn_per_sensor_and_in_three_dimensions():
     node = shutil.which("node")
     if node is None:
         pytest.skip("Node.js is needed to check the charts of an explanation.")
-    stored = next((p for p in sorted((ROOT / "reports").glob("*/explanations/*/summary.json"))
+    stored = next((p for p in sorted((ROOT / "reports").glob("fd*/explanations/*/summary.json"))
                    if (s := json.loads(p.read_text(encoding="utf-8"))).get("method") == "shap"
                    and s.get("scope") == "engine" and s.get("windows", 0) >= 30), None)
     if stored is None:
@@ -2717,7 +2717,7 @@ def test_a_walk_explanation_s_tabs_draw_the_stored_numbers_and_say_what_they_are
     node = shutil.which("node")
     if node is None:
         pytest.skip("Node.js is needed to check the tabs of a walk explanation.")
-    stored = next((p for p in sorted((ROOT / "reports").glob("*/explanations/*/summary.json"))
+    stored = next((p for p in sorted((ROOT / "reports").glob("fd*/explanations/*/summary.json"))
                    if (s := json.loads(p.read_text(encoding="utf-8"))).get("method") == "walks"
                    and s.get("scope") == "engine" and s.get("flipping_aufc") and s.get("sensors")), None)
     if stored is None:

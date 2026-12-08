@@ -108,6 +108,46 @@ diagnostics. *Data*, *6*(1), 5. https://doi.org/10.3390/data6010005
 > Not held: no copy is kept in `docs/references/`. The publisher's page,
 > https://doi.org/10.3390/data6010005, gives the PDF free.
 
+**Dubarry, M., & Beck, D. (2021).** Analysis of synthetic voltage vs. capacity
+datasets for big data Li-ion diagnosis and prognosis. *Energies*, *14*(9),
+2371. https://doi.org/10.3390/en14092371
+
+> The paper behind the battery cells, the third dataset this project can read
+> since 2026-12-08: the simulated cells (Table A1), the equations and the
+> scanned values of the ageing paths (Equations A1 to A3 and Table A2), and
+> how well single features follow each loss (Tables 1, A4 and A7). Read in
+> full on 2026-12-08 for [the battery page](resources/battery.md) and the
+> reader in `src/thesis_gnn_rul_xai/data/battery/`. The data are record
+> https://doi.org/10.17632/pb5xpv8z5r.1, CC BY 4.0.
+>
+> Not held: no copy is kept in `docs/references/`. The publisher's page,
+> https://doi.org/10.3390/en14092371, gives the PDF free.
+
+**Dubarry, M., Agrawal, V., Hüske, M., & Kuipers, M. (2023).** Accurate LLI and
+LAMPE estimation using the mechanistic modeling approach with layered oxides.
+*Journal of The Electrochemical Society*, *170*(7), 070503.
+https://doi.org/10.1149/1945-7111/ace21c
+
+> Says that for layered oxides such as NMC811, models of the kind that made
+> the battery cells get the voltage curve and the positive electrode's loss
+> right but overstate the lithium loss. Read on 2026-12-08 through an
+> automatic account of its page, without the equations; check the paper
+> before quoting a number from it.
+>
+> Not held: no copy is kept in `docs/references/`. The publisher's page,
+> https://doi.org/10.1149/1945-7111/ace21c, gives the PDF free.
+
+**van Vlijmen, B., Lam, V. N., Asinger, P. A., et al. (2025).** Aging matrix
+visualizes complexity of battery aging across hundreds of cycling protocols.
+*Energy & Environmental Science*, *18*, 6641–6654.
+https://doi.org/10.1039/d4ee05609d
+
+> Ages 359 real cells and ends their life at 80 % of the capacity, the rule
+> taken over for the battery cells (assumption A-55). Read on 2026-12-08.
+>
+> Not held: no copy is kept in `docs/references/`. The publisher's page,
+> https://doi.org/10.1039/d4ee05609d, gives the PDF free.
+
 **NASA Prognostics Center of Excellence Data Set Repository.**
 https://www.nasa.gov/intelligent-systems-division/discovery-and-systems-health/pcoe/pcoe-data-set-repository/
 

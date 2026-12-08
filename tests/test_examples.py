@@ -62,7 +62,7 @@ def test_example_engine_overlay_preserves_real_walk_values_and_grouped_paths():
         pytest.skip("Node.js is needed to check the browser's engine drawing.")
     # A short check made at another setting of the walk rule (explain.py
     # --gamma) is not an explanation these examples read; a full one is.
-    stored = next((p for p in sorted((root / "reports").glob("*/explanations/*/summary.json"))
+    stored = next((p for p in sorted((root / "reports").glob("fd*/explanations/*/summary.json"))
                    if (s := json.loads(p.read_text(encoding="utf-8"))).get("method") == "walks"
                    and s.get("windows", 0) >= 3 and s.get("gamma_setting", "authors") == "authors"), None)
     if stored is None:
@@ -576,7 +576,7 @@ def test_example_shared_selection_updates_on_input_without_replacing_controls(sc
         pytest.skip("Node.js is needed to check the browser's live selection.")
     # At least three windows, since the slider moves to the third; and not a
     # short check made at another setting of the walk rule (explain.py --gamma).
-    stored = next((p for p in sorted((root / "reports").glob("*/explanations/*/summary.json"))
+    stored = next((p for p in sorted((root / "reports").glob("fd*/explanations/*/summary.json"))
                    if (s := json.loads(p.read_text(encoding="utf-8"))).get("method") == "walks"
                    and s.get("scope") == scope and s.get("windows", 0) >= 3
                    and s.get("gamma_setting", "authors") == "authors"), None)

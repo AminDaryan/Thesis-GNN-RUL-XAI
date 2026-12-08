@@ -741,3 +741,19 @@ comparison does not cover:
 **What finishing looks like:** each item run and written up with the
 comparison (assumption A-45), or decided against by the author, and this
 entry deleted.
+
+---
+
+## P-45 — Battery cells: 14 nodes and a chain are not physical choices
+
+The battery cells are read and measured ([A-54](assumptions/A-54.md) to
+[A-58](assumptions/A-58.md), [the battery page](resources/battery.md)). Two
+choices came from the network and not from the battery: 14 nodes, the paper's
+number of sensors, and a chain that joins neighbouring voltage ranges. Five
+ranges hold the same information, and the graph layers do not help.
+
+**How to check:** the tables in A-54 and on the battery page.
+
+**What finishing looks like:** a decision whether the cells stay a side test
+of the explanations as they are, get a smaller graph whose nodes and
+connections come from the two electrodes, or are dropped.

@@ -1,4 +1,4 @@
-"""Names the 21 C-MAPSS sensors and the 18 N-CMAPSS inputs, and holds every named set a run can be given.
+"""Names the 21 C-MAPSS sensors, the 18 N-CMAPSS inputs and the 14 voltage windows of the battery cells, and holds every named set a run can be given.
 
 The order of those lists must not change. The sensor graph is stored as a plain
 grid of numbers, so its rows are matched to sensors by position alone;
@@ -12,10 +12,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 import pandas as pd
 
 __all__ = [
+    "BATTERY_SENSOR_SYMBOLS",
+    "BATTERY_WINDOWS",
     "COMMON_SENSOR_SYMBOLS",
     "CYCLE_COL",
     "NCMAPSS_FLIGHT_CONDITIONS",
@@ -32,6 +35,7 @@ __all__ = [
     "UNIT_COL",
     "NcmapssSignal",
     "SensorInfo",
+    "VoltageWindow",
     "column_to_symbol",
     "dataset_of_sensor_set",
     "detect_uninformative_sensors",
@@ -214,11 +218,48 @@ NCMAPSS_SENSOR_SYMBOLS: tuple[str, ...] = tuple(
     s.symbol for s in (*NCMAPSS_MEASUREMENTS, *NCMAPSS_FLIGHT_CONDITIONS)
 )
 
+
+@dataclass(frozen=True)
+class VoltageWindow:
+    """One graph node of the battery network: the charge a cell takes up between two voltages.
+
+    Its column in a loaded battery table is named by its symbol, such as "V4.02".
+    """
+
+    low: float
+    high: float
+
+    @property
+    def symbol(self) -> str:
+        """The window's name: V and the voltage it starts at."""
+        return f"V{self.low:.2f}"
+
+    @property
+    def description(self) -> str:
+        """What the window holds, in words."""
+        return f"Charge taken up between {self.low:.2f} and {self.high:.2f} V"
+
+
+# ASSUMPTION A-54: 14 windows that each hold the same share of a fresh cell's
+# charge, their borders rounded to 10 mV; the first reaches down to the lowest
+# voltage and the last up to the highest, so the 14 add up to the capacity.
+# data/battery/ works the borders out from the fresh curve and refuses to run on
+# any others. Written up in docs/assumptions/A-54.md.
+BATTERY_WINDOW_EDGES: tuple[float, ...] = (
+    2.75, 3.41, 3.48, 3.56, 3.62, 3.67, 3.72, 3.79, 3.87, 3.93, 3.98, 4.06, 4.11, 4.14, 4.32,
+)
+BATTERY_WINDOWS: tuple[VoltageWindow, ...] = tuple(
+    VoltageWindow(low, high)
+    for low, high in pairwise(BATTERY_WINDOW_EDGES)
+)
+BATTERY_SENSOR_SYMBOLS: tuple[str, ...] = tuple(w.symbol for w in BATTERY_WINDOWS)
+
 # The sets a run can be given, by the name its settings use for each.
 SENSOR_SET_SYMBOLS: dict[str, tuple[str, ...]] = {
     "paper": PAPER_SENSOR_SYMBOLS,
     "common": COMMON_SENSOR_SYMBOLS,
     "ncmapss": NCMAPSS_SENSOR_SYMBOLS,
+    "battery": BATTERY_SENSOR_SYMBOLS,
 }
 
 # The dataset each set's names belong to.
@@ -226,6 +267,7 @@ _SENSOR_SET_DATASET: dict[str, str] = {
     "paper": "cmapss",
     "common": "cmapss",
     "ncmapss": "ncmapss",
+    "battery": "battery",
 }
 
 
@@ -240,15 +282,15 @@ def sensor_symbols(sensor_set: str = "paper") -> tuple[str, ...]:
 
 
 def dataset_of_sensor_set(sensor_set: str) -> str:
-    """The dataset a named sensor set belongs to, "cmapss" or "ncmapss"."""
+    """The dataset a named sensor set belongs to, "cmapss", "ncmapss" or "battery"."""
     sensor_symbols(sensor_set)  # refuses an unknown name with the full list
     return _SENSOR_SET_DATASET[sensor_set]
 
 
 def sensor_columns(sensor_set: str = "paper") -> tuple[str, ...]:
-    """The sensors of one named set as column names: "sensor_2" in C-MAPSS, the symbol itself in N-CMAPSS."""
+    """The sensors of one named set as column names: "sensor_2" in C-MAPSS, the symbol itself elsewhere."""
     symbols = sensor_symbols(sensor_set)
-    if dataset_of_sensor_set(sensor_set) == "ncmapss":
+    if dataset_of_sensor_set(sensor_set) != "cmapss":
         return symbols
     return tuple(symbol_to_column(s) for s in symbols)
 
@@ -271,6 +313,8 @@ assert [
 assert len(NCMAPSS_MEASUREMENTS) == 14, "Table 5 of Arias Chao et al. (2021) lists 14 measured sensors."
 assert len(NCMAPSS_FLIGHT_CONDITIONS) == 4, "Table 4 of Arias Chao et al. (2021) lists 4 flight conditions."
 assert len(set(NCMAPSS_SENSOR_SYMBOLS)) == 18, "The N-CMAPSS inputs hold 18 different names."
+assert len(set(BATTERY_SENSOR_SYMBOLS)) == 14, "The battery network has 14 voltage windows, as the paper's has 14 sensors."
+assert list(BATTERY_WINDOW_EDGES) == sorted(set(BATTERY_WINDOW_EDGES)), "The voltage windows rise without a gap."
 assert set(SENSOR_SET_SYMBOLS) == set(_SENSOR_SET_DATASET), "Every sensor set names its dataset."
 
 

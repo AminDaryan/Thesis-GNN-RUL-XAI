@@ -1984,6 +1984,36 @@ button.pg-vstep-value:hover { text-decoration: underline; }
 .ev-walk-steps small, .ev-walk-steps strong { display: block; }
 .ev-walk-steps small { color: var(--ink-faint); }
 
+/* The battery cell in the engine's place: its charge curve, the 14 voltage
+   ranges as graph nodes and what the simulation really did (cell-view.js). */
+[data-cv-walk-note]:not(:empty) { margin-top: 16px; }
+.cv-title { font: 600 15px var(--sans); fill: var(--ink); }
+.cv-tick { font: 13px var(--sans); fill: var(--ink-faint); text-anchor: middle; }
+.cv-border { stroke: var(--line); stroke-width: 1; }
+.cv-axis { stroke: var(--fig-axis); stroke-width: 1.2; }
+.cv-fresh { fill: none; stroke: var(--fig-muted); stroke-width: 1.8; }
+.cv-now { fill: none; stroke: var(--fig-ink); stroke-width: 2.4; }
+.pg-legend i.cv-line { width: 18px; height: 0; border-radius: 0; border-top: 3px solid var(--fig-ink); vertical-align: 3px; }
+.pg-legend i.cv-line--fresh { border-top: 2px solid var(--fig-muted); }
+.cv-truth { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.cv-truth h4, .cv-overview h4 { margin: 0 0 4px; font-size: 14px; }
+.cv-truth p, .cv-overview p { margin: 0 0 8px; font-size: 13px; line-height: 1.5; color: var(--ink-soft); max-width: var(--measure); }
+.cv-truth strong { color: var(--ink); }
+.cv-gains { margin: 0 0 8px; font-size: 13px; }
+.cv-gains > div { display: grid; grid-template-columns: 160px 1fr; align-items: center; gap: 8px; padding: 2px 0; }
+.cv-gains dt { color: var(--ink-soft); }
+.cv-gains dd { display: flex; align-items: center; gap: 8px; margin: 0; }
+.cv-gains i { flex: 0 1 auto; height: 12px; min-width: 2px; border-radius: 2px; }
+.cv-gains span { flex: none; font-variant-numeric: tabular-nums; }
+.cv-ranks { width: 100%; max-width: 360px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cv-ranks th, .cv-ranks td { padding: 4px 8px; text-align: left; border-bottom: 1px solid var(--line); font-weight: 400; }
+.cv-ranks thead th { color: var(--ink-faint); font-size: 12px; }
+.cv-ranks .is-shared > * { background: var(--good-soft); font-weight: 600; }
+.cv-overview { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
+.cv-matrix td { font-variant-numeric: tabular-nums; }
+.cv-matrix .is-own { outline: 2px solid var(--accent); outline-offset: -3px; font-weight: 600; }
+.cv-key { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 2px; }
+
 /* The tabs of a walk explanation. Each opens with the question it answers,
    in the largest text of the panel, then what is drawn. */
 .pg-tabhead { margin: 4px 0 16px; }

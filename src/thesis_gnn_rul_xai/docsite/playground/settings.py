@@ -6,7 +6,14 @@ import math
 from collections.abc import Mapping
 from typing import Any
 
-from ...data.datasets import CMAPSS, DATASETS, NCMAPSS, dataset_of_subset, dataset_spec
+from ...data.datasets import (
+    BATTERY,
+    CMAPSS,
+    DATASETS,
+    NCMAPSS,
+    dataset_of_subset,
+    dataset_spec,
+)
 from ...evaluation.published import TRAINING_SETTINGS, published_row
 from ...graph.relations import rgcn_refusal
 
@@ -69,10 +76,16 @@ FIELDS: tuple[dict[str, Any], ...] = (
                     "measured sensors and 4 flight conditions, averaged to one row per flight; the wear values "
                     "are kept aside to check explanations against."),
           "source": _project("assumptions A-47 to A-49 say how this project reads it")},
+         {"value": BATTERY.key, "label": "Battery cells (2021)",
+          "about": ("Simulated lithium-ion cells (Dubarry and Beck, 2021), aged until they have lost 20% of their "
+                    "capacity. The network takes the charge a cell stores in 14 voltage ranges at a slow-charge "
+                    "check-up every 200 cycles. The three losses the simulation imposed are kept aside, so "
+                    "explanations can be checked against what really ended each cell's life."),
+          "source": _project("assumptions A-54 to A-58 say how this project reads it and tests explanations on it")},
      ],
-     "about": ("Chooses which of NASA's two simulated engine datasets the pipeline reads. Every later step "
-               "adapts to it: the sub-datasets, the sensors that become graph nodes, the sensor graphs and "
-               "scalings that can be used, and how test engines are scored."),
+     "about": ("Chooses which simulated dataset the pipeline reads: NASA's two engine datasets or the battery "
+               "cells. Every later step adapts to it: the sub-datasets, the signals that become graph nodes, "
+               "the graphs and scalings that can be used, and how the test set is scored."),
      "source": None},
     {"key": "subset", "group": "data", "label": "Sub-dataset", "kind": "choice",
      "default": "FD001",
@@ -122,7 +135,7 @@ FIELDS: tuple[dict[str, Any], ...] = (
                "of this setting."),
      "source": _choice("A-05", "")},
     {"key": "rul_max", "group": "preprocessing", "label": "Label ceiling (cycles)",
-     "kind": "int", "default": 125, "min": 10, "max": 400,
+     "kind": "int", "default": 125, "min": 10, "max": 3000,
      "about": ("The largest remaining-life target used for training. Any longer remaining life is replaced "
                "by this ceiling, so the model is not asked to distinguish among those longer lifetimes. The "
                "model's output is also limited to this ceiling. This is a labeling choice, not a measurement "
@@ -300,7 +313,7 @@ FIELDS: tuple[dict[str, Any], ...] = (
                     "connections and the averaging, so it cannot isolate the value of physical knowledge."),
           "source": _choice("A-19", "our interpretation of the paper's variant without a physics prior")},
          {"value": "correlation", "label": "The 41 most correlated sensor pairs",
-          "about": ("Connects the 41 pairs with the strongest positive or negative linear association, "
+          "about": ("Connects the 41 pairs (13 for the battery cells) with the strongest positive or negative linear association, "
                     "measured on preprocessed training readings using Pearson correlation, a score from -1 "
                     "to 1 for how closely two readings follow a straight line. A strong association "
                     "does not prove causation. "
@@ -318,6 +331,12 @@ FIELDS: tuple[dict[str, Any], ...] = (
                     "in the paper's graph; on N-CMAPSS, 102 pairs of the 18 inputs."),
           "source": _choice("A-50", "Zhou et al. print rules, not a matrix; drawing them on these inputs, and "
                                     "reading their shaft-speed rule, is ours (A-45 for C-MAPSS)")},
+         {"value": "voltage", "label": "Neighbouring voltage ranges",
+          "about": ("For the battery cells. Joins each of the 14 voltage ranges to the next one up and the next "
+                    "one down, 13 connections in a chain. When ageing shifts a cell's charge curve, charge can "
+                    "leave a range only across a border it shares with a neighbour. This describes the curve, "
+                    "not a mechanism, and it says nothing about which loss moves which range."),
+          "source": _choice("A-56", "no published graph exists for these inputs")},
      ],
      "about": ("A graph is a set of sensors and connections between them. Each graph layer combines a "
                "sensor's current numbers with those of its connected neighbours. The connections and mixing "
@@ -563,6 +582,8 @@ _READ_MORE: dict[str, tuple[str, str]] = {
     "dataset": ("docs/resources/ncmapss.md", "N-CMAPSS and C-MAPSS side by side"),
     "dataset=cmapss": ("docs/resources/cmapss.md", "C-MAPSS dataset (2008)"),
     "dataset=ncmapss": ("docs/resources/ncmapss.md", "N-CMAPSS dataset (2021)"),
+    "dataset=battery": ("docs/resources/battery.md", "Battery cell dataset (2021)"),
+    "graph=voltage": ("src/thesis_gnn_rul_xai/graph/README.md", "Neighbouring voltage ranges"),
     "procedure": (_TRAINING, "Validation is optional, and what changes without it"),
     "validation_fraction": (_TRAINING, "Validation is optional, and what changes without it"),
     "early_stopping": (_TRAINING, "Validation is optional, and what changes without it"),
@@ -634,6 +655,10 @@ _STEP_DOCUMENTS = {
     **dict.fromkeys(("Average each flight", "Development engines", "Test engines to failure", "Read the labels", "Read the test labels",
                      "Keep the answer key aside", "Select 18 inputs for the model", "One condition for rescaling"),
                     "docs/resources/ncmapss.md"),
+    # The steps only the battery cells have (assumptions A-54 to A-57).
+    **dict.fromkeys(("Pick the cells", "Measure the charge in each voltage range", "Training cells", "Test cells",
+                     "Work out the labels", "Keep the true losses aside", "Use 14 voltage ranges as inputs",
+                     "One condition for every check-up"), "docs/resources/battery.md"),
     # ASSUMPTION A-46: the steps of the graph layers with labelled connections.
     "Label the connections": "src/thesis_gnn_rul_xai/graph/README.md",
     **dict.fromkeys(("Labelled graph layer 1", "Labelled graph layer 2", "Labelled graph layer 3"),
@@ -666,6 +691,9 @@ _STEP_HEADINGS = {
     **dict.fromkeys(("Average each flight", "Development engines", "Test engines to failure", "Read the labels", "Read the test labels",
                      "Keep the answer key aside", "Select 18 inputs for the model", "One condition for rescaling"),
                     "How this project reads N-CMAPSS"),
+    **dict.fromkeys(("Pick the cells", "Measure the charge in each voltage range", "Training cells", "Test cells",
+                     "Work out the labels", "Keep the true losses aside", "Use 14 voltage ranges as inputs",
+                     "One condition for every check-up"), "How this project reads the cells"),
     **dict.fromkeys(("Labelled graph layer 1", "Labelled graph layer 2", "Labelled graph layer 3"),
                     "Graph layers with labelled connections"),
 }
@@ -801,7 +829,7 @@ def paper_row_for(
     if subset not in CMAPSS.subsets:
         # Wen et al. (2026) report C-MAPSS only (their Table 5).
         return None, (f"The paper reports C-MAPSS only, so no row describes a run on {subset} "
-                      "(N-CMAPSS).")
+                      f"({dataset_spec(dataset_of_subset(subset)).label}).")
     # A run stored before the graph layers could be left out recorded no
     # choice, and every such run has them.
     spatial = spatial or "gcn"

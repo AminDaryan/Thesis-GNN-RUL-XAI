@@ -1517,6 +1517,28 @@ hardly moves, whose order is noise in both lists; the top of the two lists
 is the part to read first. The four flight conditions are left out: the key
 has nothing to say about them.
 
+## The answer key on the battery cells
+
+The battery cells come with the losses the simulation imposed, so an
+explanation can be tested and not only looked at.
+`scripts/battery_truth.py --run <run>` does it for every seed of a stored run
+with the functions of `battery_truth.py`:
+
+- `window_shifts`: how far each cause moved each voltage range at each
+  check-up of a window, in the units the network reads.
+- `cause_effects`: how many cycles the prediction gains when one cause's share
+  is taken back out of the input. This asks the network, not an explanation.
+- `agreement`: how well a ranking of the ranges agrees with the one each cause
+  is expected to give.
+- `border_crossings`: how much charge each cause moved across each border
+  between two ranges, to set beside a ranking of the connections.
+- `named_causes`: how often the best match is the true cause.
+
+How the true cause is found, the expected rankings and the controls have
+their own page ([A-58](../../../docs/assumptions/A-58.md)). The result goes to
+`battery_truth/` in the run's folder. The playground's Cell tab shows the same
+comparison for one explanation.
+
 ## Judgement calls made in this folder
 
 - **What "a sensor not considered" means.** Equation 15 needs a prediction with

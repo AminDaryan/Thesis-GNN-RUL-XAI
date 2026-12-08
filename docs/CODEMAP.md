@@ -30,8 +30,8 @@ change its docstring and the line here together.
 scripts/train.py
   └─ config.py: PreprocessingConfig (the subset decides the dataset)
       └─ data/pipeline: run_preprocessing
-          ├─ data/datasets: DatasetSpec of C-MAPSS or N-CMAPSS
-          ├─ step 1    data/loading (C-MAPSS .txt) or data/ncmapss (N-CMAPSS .h5)
+          ├─ data/datasets: DatasetSpec of C-MAPSS, N-CMAPSS or the battery cells
+          ├─ step 1    data/loading (C-MAPSS .txt), data/ncmapss (N-CMAPSS .h5) or data/battery (.mat)
           ├─ step 2    data/sensors: diagnose the signals
           ├─ steps 3-4 data/sensors picks the graph nodes; data/labeling caps the label
           ├─ step 5    data/smoothing
@@ -39,7 +39,7 @@ scripts/train.py
           ├─ step 7    data/normalization: fitted on training engines only
           ├─ step 8    data/windowing: windows
           ├─ step 9    the split of step 6 applied
-          └─ graph/adjacency, graph/controls, graph/published: the sensor graph
+          └─ graph/adjacency, graph/controls, graph/published, graph/battery: the sensor graph
   └─ models/estgnn (+ models/temporal, models/layers, graph/relations for R-GCN)
   └─ training/run: train, predict, score with evaluation/metrics
   └─ reports/<run>/: summary.json, results.csv, the two configs; seed_<n>/model.pt and predictions
@@ -54,6 +54,7 @@ scripts/docs_ui.py ─ docsite/server: the app; the playground runs the scripts 
 | Which datasets exist, and what each offers (subsets, sensor sets, graphs, rescalings, how test engines are scored) | `src/thesis_gnn_rul_xai/data/datasets/__init__.py` |
 | The C-MAPSS sensors, the N-CMAPSS inputs, and every named sensor set | `src/thesis_gnn_rul_xai/data/sensors/__init__.py` |
 | The N-CMAPSS file layout, health parameters, Table 2 facts and download link | `src/thesis_gnn_rul_xai/data/ncmapss/__init__.py` |
+| The battery files, which cells are kept, the simulation's equations and the answer key | `src/thesis_gnn_rul_xai/data/battery/__init__.py` |
 | The C-MAPSS file layout, expected counts and download link | `src/thesis_gnn_rul_xai/data/loading/__init__.py` |
 | Every preprocessing setting and its default | `src/thesis_gnn_rul_xai/config.py` |
 | Every network setting | `src/thesis_gnn_rul_xai/models/config.py` |
@@ -119,6 +120,7 @@ Each row's text is the module's own first docstring line.
 | `src/thesis_gnn_rul_xai/data/datasets/__init__.py` | The two datasets the pipeline can read, and every fact that differs between them, in one place. |
 | `src/thesis_gnn_rul_xai/data/labeling/__init__.py` | Caps the label at a ceiling, so a healthy engine is just labelled "healthy". |
 | `src/thesis_gnn_rul_xai/data/loading/__init__.py` | Reads the three raw C-MAPSS text files and works out a label for every row. |
+| `src/thesis_gnn_rul_xai/data/battery/__init__.py` | Reads the simulated NMC811 battery cells and turns every check-up into one row, with the answer key kept apart. |
 | `src/thesis_gnn_rul_xai/data/ncmapss/__init__.py` | Reads one N-CMAPSS file and turns it into one row per flight, with the answer key kept apart. |
 | `src/thesis_gnn_rul_xai/data/normalization/__init__.py` | Puts the 14 sensors on a comparable scale before the network sees them. |
 | `src/thesis_gnn_rul_xai/data/pipeline/__init__.py` | Runs every preparation step in order and hands back arrays ready for training. |
@@ -133,6 +135,7 @@ Each row's text is the module's own first docstring line.
 | `src/thesis_gnn_rul_xai/graph/__init__.py` | Builds the sensor graph the network passes messages over. |
 | `src/thesis_gnn_rul_xai/graph/adjacency.py` | The table of which sensors are wired to which, and the tools to inspect it. |
 | `src/thesis_gnn_rul_xai/graph/controls.py` | Sensor graphs with the engineering graph's number of connections but none of its knowledge. |
+| `src/thesis_gnn_rul_xai/graph/battery.py` | The graph of a battery cell's 14 voltage windows: each window joined to the next one up and the next one down. |
 | `src/thesis_gnn_rul_xai/graph/published.py` | Sensor graphs that other published turbofan studies draw from engine physics, rebuilt on this project's sensors; for Zhou et al.'s, the physical process behind each connection too. |
 | `src/thesis_gnn_rul_xai/graph/relations.py` | A label for each connection of the two graphs built for stated reasons: the paper's 41 by its five construction steps, Zhou et al.'s by their five physical processes. Not in the paper. |
 
@@ -169,6 +172,7 @@ Each row's text is the module's own first docstring line.
 |---|---|
 | `src/thesis_gnn_rul_xai/explain/__init__.py` | Works out how much each sensor, and each walk through the sensor graph, moved a prediction. |
 | `src/thesis_gnn_rul_xai/explain/connections.py` | How far the prediction moves when one connection of the sensor graph is removed and the graph rescaled. Not in the paper. |
+| `src/thesis_gnn_rul_xai/explain/battery_truth.py` | Sets the explanations of a battery run beside what the simulation really did to each cell. |
 | `src/thesis_gnn_rul_xai/explain/ground_truth.py` | How far each N-CMAPSS sensor moves with the simulated wear, flight conditions held fixed: the answer key for the explanations. |
 | `src/thesis_gnn_rul_xai/explain/flipping.py` | The GNN-LRP paper's own check of an explanation: add or remove sensors in the order it ranks them and follow the score. Not in the main paper. |
 | `src/thesis_gnn_rul_xai/explain/occlusion.py` | How far the prediction moves when one sensor at a time is swapped for its baseline. Not in the paper. |
@@ -198,6 +202,7 @@ Each row's text is the module's own first docstring line.
 | `src/thesis_gnn_rul_xai/docsite/notebooks.py` | Shows a notebook in the browser, and starts JupyterLab when asked to. |
 | `src/thesis_gnn_rul_xai/docsite/playground/__init__.py` | The playground behind the website: checks settings, runs the real scripts, and reads what they stored. |
 | `src/thesis_gnn_rul_xai/docsite/playground/commands.py` | The commands a checked request becomes, and everything the page needs to draw its form. |
+| `src/thesis_gnn_rul_xai/docsite/playground/battery.py` | The battery cells' answer key, set beside an explanation: each cell's curve, its true losses and what ended its life. |
 | `src/thesis_gnn_rul_xai/docsite/playground/design.py` | What the Design tab shows before anything runs: the data, the cautions, the network and each box's flowchart. |
 | `src/thesis_gnn_rul_xai/docsite/playground/jobs.py` | The queue that runs one playground script at a time, follows its progress and stops it. |
 | `src/thesis_gnn_rul_xai/docsite/playground/runs.py` | The runs and explanations stored in reports/, read for the page, and two runs compared. |
@@ -215,6 +220,7 @@ Each row's text is the module's own first docstring line.
 | `src/thesis_gnn_rul_xai/docsite/assets/playground.js` | The playground: the settings form, the pipeline boxes and their flowcharts, runs and explanations. |
 | `src/thesis_gnn_rul_xai/docsite/assets/engine-view.js` | The engine drawing with each sensor's place, for C-MAPSS and N-CMAPSS, and the explanation overlay. |
 | `src/thesis_gnn_rul_xai/docsite/assets/engine-3d.js` | The 3D engine view. |
+| `src/thesis_gnn_rul_xai/docsite/assets/cell-view.js` | A battery cell's charge curve, its explanation and what the simulation really did to it. |
 | `src/thesis_gnn_rul_xai/docsite/assets/app.css` | All styles. |
 
 ## Every script
@@ -226,6 +232,7 @@ Each row's text is the module's own first docstring line.
 | `scripts/docs_ui.py` | Open the documentation in a browser. |
 | `scripts/explain.py` | Explain a stored training run. |
 | `scripts/fetch_references.py` | Fetch the cited papers. |
+| `scripts/battery_truth.py` | Do the explanations of a battery run point to the true cause? |
 | `scripts/ground_truth.py` | Measure how far each N-CMAPSS sensor moves with the simulated wear, and set a run's stored explanations beside it. |
 | `scripts/list_runs.py` | Write one table of every stored training run in reports/, with all its settings and both errors. |
 | `scripts/measure_walks.py` | Measure walk explanations over every saved seed of a stored run. |

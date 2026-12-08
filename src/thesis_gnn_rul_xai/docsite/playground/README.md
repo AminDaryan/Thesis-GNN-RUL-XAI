@@ -21,9 +21,10 @@ it computed in `reports/`, and `runs.py` reads it back.
 | `settings.py` | Every setting the form offers (`FIELDS`), in the order it draws them, with where each default comes from; the two training procedures, and the variants of the paper's Table 11 written as settings; where each "Read more" leads; and `validate_settings`, which checks what the page sent before anything runs. |
 | `commands.py` | The command a checked request becomes (`train_arguments`, `explain_arguments`), and `options()`, everything the page needs to draw its form before anything is chosen. |
 | `design.py` | What the Design tab shows before anything runs: the facts about the chosen sub-dataset's files, the cautions (`caveats`), the network those settings build (`preview`), and each box of the pipeline drawn as a flowchart of its own (`stage_detail`). |
+| `battery.py` | For an explanation of a battery run: each explained cell's charge curve, its true losses and what ended its life (`cell_truth`), for `cell-view.js` to draw beside the network's values. |
 | `runs.py` | The runs and explanations stored in `reports/`, read back for the page, and two runs compared seed by seed. It also checks a request to explain a stored run, since that means finding the run. |
 | `jobs.py` | The queue: it runs one command at a time, follows its progress through the file the script writes as it goes, and stops it when asked. |
-| `__init__.py` | Nothing of its own. It imports the names the server and the tests use from the five files and offers them under the folder's name, so `playground.validate_settings(...)` works without saying which file it is in. |
+| `__init__.py` | Nothing of its own. It imports the names the server and the tests use from the files above and offers them under the folder's name, so `playground.validate_settings(...)` works without saying which file it is in. |
 
 The table is in the order the files depend on one another: each one imports
 only from files above it.
@@ -32,7 +33,8 @@ only from files above it.
 settings.py   imports from none of the others
 commands.py   imports from settings.py
 design.py     imports from settings.py and commands.py
-runs.py       imports from settings.py and design.py
+battery.py    imports from none of the others
+runs.py       imports from settings.py, design.py and battery.py
 jobs.py       imports from settings.py, commands.py and runs.py
 ```
 

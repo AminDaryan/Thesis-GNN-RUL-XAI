@@ -179,12 +179,37 @@ def _ncmapss_schema() -> dict[str, Any]:
     }
 
 
+def _battery_schema() -> dict[str, Any]:
+    """What one check-up of a battery cell holds, and every voltage range's meaning (A-54)."""
+    from ...data.sensors import BATTERY_WINDOWS
+
+    return {
+        "raw_column_count": 2 + len(BATTERY_WINDOWS),
+        "column_groups": [
+            {"name": "Cell number", "count": 1, "columns": "unit"},
+            {"name": "Cycle number", "count": 1, "columns": "cycle"},
+            {"name": "Charge per voltage range", "count": len(BATTERY_WINDOWS),
+             "columns": f"{BATTERY_WINDOWS[0].symbol} to {BATTERY_WINDOWS[-1].symbol}"},
+        ],
+        "sensors": [
+            {"used": True, "symbol": w.symbol, "column": w.symbol, "description": w.description,
+             "unit": "% of fresh capacity", "station": f"{w.low:.2f} to {w.high:.2f} V"}
+            for w in BATTERY_WINDOWS
+        ],
+        "held_aside": ["lithium loss", "positive-electrode loss", "negative-electrode loss", "capacity loss"],
+    }
+
+
 def _datasets() -> dict[str, Any]:
     """What each dataset offers the form, read from data/datasets/: the page filters its options by it."""
+    from ...data.battery import SUBSET_DESCRIPTION as BATTERY_DESCRIPTION
     from ...data.datasets import DATASETS
     from ...data.ncmapss import SUBSET_DESCRIPTION
     from ...data.sensors import sensor_symbols
     from ...graph.relations import rgcn_refusal
+
+    facts = {"cmapss": DATASET_DESCRIPTION, "ncmapss": SUBSET_DESCRIPTION, "battery": BATTERY_DESCRIPTION}
+    schemas = {"cmapss": _dataset_schema, "ncmapss": _ncmapss_schema, "battery": _battery_schema}
 
     def spatials(spec: Any) -> list[str]:
         # The labelled graph layers are offered only where one of the dataset's
@@ -201,8 +226,12 @@ def _datasets() -> dict[str, Any]:
             # How many graph nodes a run of the dataset has: 14 sensors, or 18 inputs (A-47).
             "nodes": len(sensor_symbols(spec.sensor_sets[0])),
             "test_windows": spec.test_windows, "source": spec.source,
-            "facts": DATASET_DESCRIPTION if spec.key == "cmapss" else SUBSET_DESCRIPTION,
-            "schema": _dataset_schema() if spec.key == "cmapss" else _ncmapss_schema(),
+            "facts": facts[spec.key],
+            "schema": schemas[spec.key](),
+            # The settings this dataset starts from in place of the form's own
+            # defaults; smoothing is one switch and one weight in the form.
+            "defaults": {("smoothing" if key == "smoothing_alpha" else key): (value is not None
+                         if key == "smoothing_alpha" else value) for key, value in spec.defaults.items()},
         }
         for spec in DATASETS.values()
     }

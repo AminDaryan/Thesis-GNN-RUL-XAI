@@ -11,10 +11,12 @@ A small command-line tool with two jobs:
     distributes (the engine counts are also in Wen et al.'s Table 5; NASA's
     readme swaps FD004's two). For an N-CMAPSS sub-dataset (DS01 to DS08e) it
     reports whether its .h5 file is present; its engine count is checked when
-    the file is first read (data/ncmapss/README.md).
+    the file is first read (data/ncmapss/README.md). For the battery cells
+    (NMC811) it reports whether the prepared tables or the files are present.
 
 ``--run``
-    Execute the full preprocessing pipeline and save the result.
+    Execute the full preprocessing pipeline and save the result. With
+    ``--subset NMC811`` it prepares the battery tables instead, once.
 
 Examples
 --------
@@ -43,6 +45,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from thesis_gnn_rul_xai.config import PreprocessingConfig, load_config
+from thesis_gnn_rul_xai.data.battery import (
+    battery_tables,
+    find_battery_files,
+    load_battery_subset,
+)
 from thesis_gnn_rul_xai.data.datasets import dataset_of_subset
 from thesis_gnn_rul_xai.data.loading import (
     DOWNLOAD_URL,
@@ -73,11 +80,27 @@ def check_ncmapss_file(subset: str, directory: Path) -> int:
     return 0
 
 
+def check_battery_files(subset: str, directory: Path) -> int:
+    """Report whether the battery cells can be read, from prepared tables or raw files. Returns an exit code."""
+    if all(path.is_file() for path in battery_tables(subset)):
+        print(f"The prepared tables are in {battery_tables(subset)[0].parent}; the raw files are not needed.")
+        return 0
+    try:
+        files = find_battery_files(directory)
+    except FileNotFoundError as exc:
+        print(exc)
+        return 1
+    print(f"Found the {len(files)} battery files under {directory}. --run prepares them.")
+    return 0
+
+
 def check_raw_data(subset: str, directory: Path | None = None) -> int:
     """Report the state of the raw data directory. Returns an exit code."""
     directory = directory or raw_data_dir()
     if dataset_of_subset(subset) == "ncmapss":
         return check_ncmapss_file(subset, directory)
+    if dataset_of_subset(subset) == "battery":
+        return check_battery_files(subset, directory)
     print(f"Looking for {subset} files in: {directory}\n")
 
     names = [f"train_{subset}.txt", f"test_{subset}.txt", f"RUL_{subset}.txt"]
@@ -135,7 +158,7 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
-    parser.add_argument("--subset", default="FD001", help="Sub-dataset name, FD001 to FD004 or DS01 to DS08e (default: FD001)")
+    parser.add_argument("--subset", default="FD001", help="Sub-dataset name, FD001 to FD004, DS01 to DS08e or NMC811 (default: FD001)")
     parser.add_argument("--check", action="store_true", help="Report on the raw data files")
     parser.add_argument("--run", action="store_true", help="Run the preprocessing pipeline")
     parser.add_argument("--config", type=Path, default=None, help="Path to a YAML settings file")
@@ -160,6 +183,11 @@ def main() -> int:
         exit_code |= check_raw_data(arguments.subset, arguments.data_dir)
 
     if arguments.run:
+        if arguments.config is None and dataset_of_subset(arguments.subset) == "battery":
+            data = load_battery_subset(arguments.subset, data_dir=arguments.data_dir or raw_data_dir())
+            print(f"{data.train['unit'].nunique()} training cells and {data.test['unit'].nunique()} test cells "
+                  f"are ready in {battery_tables(arguments.subset)[0].parent}.")
+            return exit_code
         config = load_config(arguments.config) if arguments.config else PreprocessingConfig()
         prepared = run_preprocessing(config, data_dir=arguments.data_dir)
         print()

@@ -122,7 +122,7 @@ def test_example_engine_connections_come_from_the_selected_saved_network(tmp_pat
     from thesis_gnn_rul_xai.docsite.playground.runs import _explanation_edges
 
     root = Path(__file__).resolve().parents[1]
-    saved = next(iter(sorted((root / "reports").glob("*correlation*/seed_*/model.pt"))), None)
+    saved = next(iter(sorted((root / "reports").glob("fd*correlation*/seed_*/model.pt"))), None)
     if saved is None:
         pytest.skip("A stored run on a correlation graph is needed for this example.")
     seed = int(saved.parent.name.removeprefix("seed_"))

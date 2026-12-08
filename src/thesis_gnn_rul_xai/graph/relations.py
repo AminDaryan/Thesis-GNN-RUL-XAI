@@ -190,9 +190,13 @@ def rgcn_refusal(graph: str | None, sensor_set: str | None = "paper") -> str:
     """Why the labelled graph layers cannot run on this graph or sensor set, or an empty string when they can."""
     graph = graph or "physics"
     # ASSUMPTION A-51: Zhou et al. (2027)'s rules name the process behind
-    # every connection they draw, for any of the three sensor sets.
-    if graph == "zhou":
+    # every connection they draw, for any of the three engine sensor sets.
+    if graph == "zhou" and sensor_set != "battery":
         return ""
+    if sensor_set == "battery":
+        return ("The graph layers with labelled connections (R-GCN) need a graph whose connections carry "
+                "labels, and the labels this project has belong to engine sensors (assumptions A-46 and "
+                "A-51); a battery cell's voltage windows have none.")
     if sensor_set == "ncmapss":
         return ("On N-CMAPSS, the graph layers with labelled connections (R-GCN) need the zhou graph: its "
                 "connections carry the physical process of Zhou et al. (2027, Table 2) that joins each pair "
@@ -239,6 +243,8 @@ assert len(ZHOU_RELATIONS) == len(RELATIONS), (
     "Both labelled graphs must have five kinds of connection, the layer's six matrices less the tie to itself."
 )
 for _sensor_set, _symbols in SENSOR_SET_SYMBOLS.items():
+    if _sensor_set == "battery":
+        continue  # Zhou et al.'s rules name engine variables; a battery cell has none (A-56).
     assert np.array_equal(relation_table(_symbols, "zhou") > 0, build_zhou_adjacency(_sensor_set)[0] > 0), (
         f"The zhou label table must join exactly the pairs the zhou graph joins, on the {_sensor_set} set."
     )

@@ -12,7 +12,8 @@ from typing import Any
 import yaml
 
 from ...config import settings_without_notes
-from ...data.datasets import DATASETS, dataset_of_subset
+from ...data.datasets import BATTERY, DATASETS, dataset_of_subset
+from .battery import cell_truth
 from .design import caveats
 from .settings import (
     _METHOD_NAMES,
@@ -406,9 +407,14 @@ def explanation_detail(root: Path, run: str, name: str) -> dict[str, Any]:
         raise SettingsError(f"Run {run!r} has no explanation called {name!r}.")
     summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
     layers = _spatial_of(path.parent) != "none"
+    values = _read_csv(folder / "values.csv")
+    subset = str(_read_yaml(path.parent / "preprocessing_config.yaml").get("subset", ""))
     return _clean({
         "summary": summary,
-        "values": _read_csv(folder / "values.csv"),
+        "values": values,
+        # ASSUMPTION A-58: a battery explanation is shown beside what the
+        # simulation really did to the cell.
+        **({"cells": cell_truth(subset, values)} if subset in BATTERY.subsets else {}),
         # Only a walk explanation writes this file; the others get an empty list.
         "top_walks": _read_csv(folder / "top_walks.csv"),
         # The GNN-LRP paper's own check, stored only with walk explanations.

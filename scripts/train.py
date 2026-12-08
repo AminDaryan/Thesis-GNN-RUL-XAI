@@ -90,6 +90,7 @@ from thesis_gnn_rul_xai.config import (
     load_config,
     settings_without_notes,
 )
+from thesis_gnn_rul_xai.data.battery import battery_tables
 from thesis_gnn_rul_xai.data.datasets import DATASETS, dataset_spec
 from thesis_gnn_rul_xai.data.ncmapss import find_subset_file
 from thesis_gnn_rul_xai.data.pipeline import PreparedData, run_preprocessing
@@ -209,12 +210,14 @@ def print_graph_note(preprocessing: PreprocessingConfig) -> None:
 
 def adopt_dataset_defaults(preprocessing: PreprocessingConfig,
                            arguments: argparse.Namespace) -> None:
-    """Give an N-CMAPSS run its dataset's sensor set, graph and rescaling where none was asked for.
+    """Give a run on another dataset that dataset's sensor set, graph and rescaling where none was asked for.
 
-    The C-MAPSS defaults (the paper's sensors, Table 3's graph) do not exist for
-    N-CMAPSS, so a run started with only --subset DS01 takes the first choice
+    The C-MAPSS defaults (the paper's sensors, Table 3's graph) exist for
+    C-MAPSS only, so a run started with only --subset DS01 takes the first choice
     data/datasets/ lists for it, and says so. A setting given on the command
-    line is never replaced; one the dataset cannot take is refused.
+    line is never replaced; one the dataset cannot take is refused. Without a
+    settings file, the dataset's own window, smoothing and label ceiling are
+    taken too, where it names any.
     """
     spec = dataset_spec(preprocessing.dataset)
     asked = {"sensor_set": arguments.sensor_set, "graph": arguments.graph,
@@ -225,11 +228,24 @@ def adopt_dataset_defaults(preprocessing: PreprocessingConfig,
             print(f"{spec.label}: {name} {getattr(preprocessing, name)!r} is not offered "
                   f"for this dataset; using {offered[0]!r} (data/datasets/).")
             setattr(preprocessing, name, offered[0])
+    if arguments.config is None:
+        for name, value in spec.defaults.items():
+            print(f"{spec.label}: {name} {value!r} (data/datasets/).")
+            setattr(preprocessing, name, value)
+
+
+def data_files_of(preprocessing: PreprocessingConfig, data_dir: Path) -> list[Path]:
+    """The files a run read, whose checksums go into its record."""
+    if preprocessing.dataset == "ncmapss":
+        return [find_subset_file(preprocessing.subset, data_dir)]
+    if preprocessing.dataset == "battery":
+        return battery_tables(preprocessing.subset)
+    return [data_dir / f"{kind}_{preprocessing.subset}.txt" for kind in ("train", "test", "RUL")]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Train the ESTGNN graph stage on C-MAPSS or N-CMAPSS and score it.",
+        description="Train the ESTGNN graph stage on C-MAPSS, N-CMAPSS or the battery cells and score it.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
@@ -255,7 +271,10 @@ def main() -> int:
                              "al. (2027) and Ren et al. (2026) rebuilt on "
                              "the run's sensors (A-45). N-CMAPSS takes "
                              "'complete' (its default), 'correlation' and "
-                             "'zhou' (A-47, A-50)")
+                             "'zhou' (A-47, A-50); the battery cells take "
+                             "'voltage', each voltage window joined to its "
+                             "neighbours (A-56, their default), 'correlation' "
+                             "and 'complete'")
     parser.add_argument("--adjacency-norm", choices=("symmetric", "row"),
                         default=None,
                         help="Overrides the config. See assumption A-21")
@@ -330,7 +349,7 @@ def main() -> int:
                         choices=[s for spec in DATASETS.values() for s in spec.subsets],
                         default=None,
                         help="Overrides the config. FD001-FD004 are C-MAPSS, DS01-DS08e "
-                             "N-CMAPSS; see data/datasets/README.md")
+                             "N-CMAPSS, NMC811 the battery cells; see data/datasets/README.md")
     parser.add_argument("--batch-size", type=int, default=None,
                         help="Windows per update (Table 6: 32)")
     parser.add_argument("--learning-rate", type=float, default=None,
@@ -703,12 +722,7 @@ def main() -> int:
     # difference itself is kept, so the run can be rebuilt from the commit.
     changed_code = write_code_state(output, code_state)
     data_dir = Path(arguments.data_dir) if arguments.data_dir else raw_data_dir()
-    data_files = (
-        [find_subset_file(preprocessing.subset, data_dir)]
-        if preprocessing.dataset == "ncmapss"
-        else [data_dir / f"{kind}_{preprocessing.subset}.txt"
-              for kind in ("train", "test", "RUL")]
-    )
+    data_files = data_files_of(preprocessing, data_dir)
     (output / "summary.json").write_text(
         json.dumps(
             {

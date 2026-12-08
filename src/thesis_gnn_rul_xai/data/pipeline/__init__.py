@@ -21,10 +21,12 @@ from ...graph.adjacency import (
     build_physics_adjacency,
     normalize_adjacency,
 )
+from ...graph.battery import build_voltage_adjacency
 from ...graph.controls import build_random_adjacency, build_rewired_adjacency
 from ...graph.published import build_ren_prior_adjacency, build_zhou_adjacency
 from ...utils.logging_setup import get_logger
 from ...utils.paths import processed_data_dir, raw_data_dir
+from ..battery import load_battery_subset
 from ..datasets import DatasetSpec, dataset_spec
 from ..labeling import apply_piecewise_rul
 from ..loading import CMAPSSData, load_subset
@@ -55,11 +57,18 @@ def _load(spec: DatasetSpec, subset: str, data_dir: Path) -> CMAPSSData:
     if spec.key == "ncmapss":
         return load_ncmapss_subset(
             subset, data_dir=data_dir, cache_dir=processed_data_dir() / "ncmapss")
+    if spec.key == "battery":
+        return load_battery_subset(
+            subset, data_dir=data_dir, cache_dir=processed_data_dir() / "battery")
     return load_subset(subset, data_dir=data_dir)
 
 
 def _condition_encoder(spec: DatasetSpec, seed: int) -> OperatingConditionEncoder:
     """How the rows are grouped into operating conditions before rescaling."""
+    if spec.key == "battery":
+        # ASSUMPTION A-54: every simulated check-up is the same slow charge, so
+        # there is one condition and no setting to group by.
+        return OperatingConditionEncoder(n_conditions=1, setting_columns=(), seed=seed)
     if spec.single_condition:
         # ASSUMPTION A-49: N-CMAPSS flight conditions vary continuously and are
         # themselves inputs of the network, so all rows are rescaled as one
@@ -178,6 +187,8 @@ def run_preprocessing(
     data = _load(spec, config.subset, data_dir)
     if spec.key == "ncmapss":
         diagnostics["ncmapss_file"] = data.diagnostics  # type: ignore[attr-defined]
+    if spec.key == "battery":
+        diagnostics["battery_files"] = data.diagnostics  # type: ignore[attr-defined]
 
     # -- 2. diagnose the sensor selection ---------------------------------
     # ASSUMPTION A-44: which 14 sensors are kept is a setting, the paper's set
@@ -316,6 +327,11 @@ def run_preprocessing(
             config.sensor_set, config.nrc_connections
         )
         n_engineering_edges = int(engineering.sum() // 2)
+    elif spec.key == "battery":
+        # ASSUMPTION A-56: the correlation graph takes as many pairs as the
+        # graph of neighbouring voltage windows joins, so the two differ in
+        # which windows they join and not in how many.
+        n_engineering_edges = int(build_voltage_adjacency()[0].sum() // 2)
     else:
         # ASSUMPTION A-47: Table 3 is drawn for C-MAPSS's sensors only, so the
         # N-CMAPSS correlation graph takes as many pairs as Table 3 joins for
@@ -374,6 +390,10 @@ def run_preprocessing(
         # there; 55 connections for the paper's sensors. Written up in
         # docs/assumptions/A-45.md.
         adjacency_raw, symbols = build_ren_prior_adjacency(config.sensor_set)
+    elif config.graph == "voltage":
+        # ASSUMPTION A-56: each voltage window of a battery cell joined to its
+        # two neighbours. Written up in docs/assumptions/A-56.md.
+        adjacency_raw, symbols = build_voltage_adjacency()
     else:  # pragma: no cover - PreprocessingConfig refuses any other name
         raise ValueError(f"Unknown sensor graph {config.graph!r}.")
     adjacency_normalized = normalize_adjacency(
